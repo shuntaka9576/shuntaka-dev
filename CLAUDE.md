@@ -68,6 +68,16 @@ docs/             # Sphinx ドキュメント (Python/uv)
 
 apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。
 
+## AI-DLC
+
+[AI-DLC](https://github.com/awslabs/aidlc-workflows) を copy channel（runtime をリポジトリ内に置き Bun で実行する方式）で導入している。ネイティブの `aidlc` CLI は不要。`/aidlc <作りたいもの>` で開始する。
+
+- 実体は `.claude/`（`aidlc-*` の skills / agents / hooks / tools 等）と `aidlc/`（ワークフロー記録とメモリ）。プロジェクト固有のルールは `aidlc/spaces/default/memory/project.md` に書く
+- `.gitignore` の `.claude/skills/*` は APM 用。AI-DLC のスキルのみ `!.claude/skills/aidlc*/` で追跡している
+- `aidlc/` は cspell / vp fmt / prettier の対象外（AI-DLC 管理ファイルを手で整形すると更新時に衝突する）
+- 診断: `bun .claude/tools/aidlc.ts doctor`
+- 更新: 新リリースの `aidlc-copy-runtime-X.Y.Z.tar.gz` を `gh attestation verify` と `.sha256` で検証して展開し、`bun .claude/tools/aidlc.ts config --from <展開先>/runtime --harness claude --yes` を実行する。`cp -R` で上書きしないこと（`.claude/settings.json` が置き換わり既存の hooks / env が消える）
+
 ## Cluster Operations
 
 `cluster/` 配下で自作MiniPCクラスタ (k8s + TiDB + Tailscale) の Kubernetes マニフェストと運用スクリプトを管理する。
