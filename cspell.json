@@ -22,13 +22,15 @@
     "tools/dsql-cli/dsl-tidb/backfill/**",
     "packages/markdown-wasm/pkg/**",
     "packages/markdown-wasm/.pkg-fresh/**",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "aidlc/**"
   ],
   "language": "en",
   "words": [
     "acpi",
     "adoc",
     "aidd",
+    "aidlc",
     "alertmanager",
     "alertmanagerconfigs",
     "alertmanagers",
