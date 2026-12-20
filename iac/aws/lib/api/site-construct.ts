@@ -9,6 +9,7 @@ import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import { WebFunction } from '../web-function.js';
 import { webWebFunctionCode } from '../web-function-package.js';
+import { devSiteAuth } from './dev-site-auth.js';
 
 // 公開サイト (apex) の CloudFront。Vercel と api.<fqdn> (API Gateway) を置き換える。
 // - default        → apps/web (Next.js) の Web Function
@@ -21,6 +22,7 @@ export class SiteConstruct extends Construct {
     id: string,
     props: {
       physicalPrefix: string;
+      stage: string;
       fqdn: string;
       hostedZone: route53.IHostedZone;
       /** us-east-1 の apex 用証明書 */
@@ -36,16 +38,32 @@ export class SiteConstruct extends Construct {
     super(scope, id);
 
     const siteUrl = `https://${props.fqdn}`;
+    const dev = props.stage === 'dev';
+    if (dev !== (props.fqdn === 'shuntaka.me')) {
+      throw new Error('Unexpected dev site domain or stage');
+    }
+    const auth = dev ? devSiteAuth(this) : undefined;
+    const webAuth = auth
+      ? { functionAssociations: [auth.web], responseHeadersPolicy: auth.headers }
+      : {};
+    const webSecret = dev ? '/dev/shuntaka/site-auth/web' : undefined;
 
     const web = new WebFunction(this, 'WebFunction', {
       functionName: `${props.physicalPrefix}-web`,
       codeBucket: props.webFunctionCodeBucket,
-      code: webWebFunctionCode(props.buildEnv),
+      code: webWebFunctionCode(props.buildEnv, webSecret),
       timeoutSeconds: 30,
       maxEnvironments: props.webFunctionMaxEnvironments,
       environment: {
         // サーバー側の fetch は相対 URL を解決できないため、CloudFront 経由の API を絶対 URL で指す
         API_URL: `${siteUrl}/api`,
+        // テンプレートには動的参照だけを渡す。Web 専用の読み取り用資格情報。
+        ...(webSecret && {
+          DEV_WEB_API_BASIC: new cdk.CfnDynamicReference(
+            cdk.CfnDynamicReferenceService.SECRETS_MANAGER,
+            `${webSecret}:SecretString`,
+          ).toString(),
+        }),
       },
     });
 
@@ -80,17 +98,20 @@ export class SiteConstruct extends Construct {
     });
 
     // blog-api のルートは /users/... /webhooks/github など接頭辞なしのため、/api を外して転送する
-    const stripApiPrefixFunction = new cloudfront.Function(this, 'StripApiPrefixFunction', {
-      functionName: `${props.physicalPrefix}-strip-api-prefix`,
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      code: cloudfront.FunctionCode.fromInline(`
+    const apiViewer = auth?.api ?? {
+      eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
+      function: new cloudfront.Function(this, 'StripApiPrefixFunction', {
+        functionName: `${props.physicalPrefix}-strip-api-prefix`,
+        runtime: cloudfront.FunctionRuntime.JS_2_0,
+        code: cloudfront.FunctionCode.fromInline(`
 function handler(event) {
   var request = event.request;
   request.uri = request.uri.replace(/^\\/api/, '') || '/';
   return request;
 }
 `),
-    });
+      }),
+    };
 
     const webOrigin = web.origin(oac.attrId);
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
@@ -102,6 +123,7 @@ function handler(event) {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
       defaultBehavior: {
+        ...webAuth,
         origin: webOrigin,
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         cachePolicy: pageCachePolicy,
@@ -110,6 +132,7 @@ function handler(event) {
       },
       additionalBehaviors: {
         '/_next/static/*': {
+          ...webAuth,
           origin: webOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
@@ -122,12 +145,8 @@ function handler(event) {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
           cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          functionAssociations: [
-            {
-              function: stripApiPrefixFunction,
-              eventType: cloudfront.FunctionEventType.VIEWER_REQUEST,
-            },
-          ],
+          functionAssociations: [apiViewer],
+          responseHeadersPolicy: auth?.headers,
         },
       },
     });

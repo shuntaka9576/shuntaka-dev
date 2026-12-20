@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -83,7 +83,10 @@ export const blogApiWebFunctionCode = (): s3deploy.ISource => {
  * next build はビルドごとに build ID が変わるため、出力ではなくソースと buildEnv で
  * ハッシュを取る。そうしないと synth のたびに revision が作り直される
  */
-export const webWebFunctionCode = (buildEnv: Record<string, string>): s3deploy.ISource => {
+export const webWebFunctionCode = (
+  buildEnv: Record<string, string>,
+  devWebSecret?: string,
+): s3deploy.ISource => {
   const webDir = path.join(repoRoot, 'apps/web');
   const sourceHash = cdk.FileSystem.fingerprint(webDir, {
     exclude: [
@@ -112,10 +115,39 @@ export const webWebFunctionCode = (buildEnv: Record<string, string>): s3deploy.I
       outputType: cdk.BundlingOutput.ARCHIVED,
       local: {
         tryBundle(outputDir) {
+          // dev の事前生成も同じ API を読む。値を assetHash・引数・ログに含めない。
+          const env: NodeJS.ProcessEnv = {
+            ...process.env,
+            ...buildEnv,
+            NEXT_TELEMETRY_DISABLED: '1',
+          };
+          delete env.DEV_WEB_API_BASIC;
+          if (devWebSecret && buildEnv.API_URL === 'https://shuntaka.me/api') {
+            try {
+              env.DEV_WEB_API_BASIC = execFileSync(
+                'aws',
+                [
+                  'secretsmanager',
+                  'get-secret-value',
+                  '--secret-id',
+                  devWebSecret,
+                  '--query',
+                  'SecretString',
+                  '--output',
+                  'text',
+                  '--region',
+                  'ap-northeast-1',
+                ],
+                { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+              ).trim();
+            } catch {
+              throw new Error('Failed to read dev web API credentials');
+            }
+          }
           execSync('bun run build', {
             cwd: webDir,
             stdio: 'inherit',
-            env: { ...process.env, ...buildEnv, NEXT_TELEMETRY_DISABLED: '1' },
+            env,
           });
           const packageDir = path.join(webDir, '.next/web-function');
           fs.rmSync(packageDir, { recursive: true, force: true });

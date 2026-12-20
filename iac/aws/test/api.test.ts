@@ -44,12 +44,12 @@ vi.mock('../lib/web-function-package.js', async () => {
 });
 
 describe('MainStack', () => {
-  it('snapshot', () => {
+  function makeStack(stage = 'development', fqdn = 'example.com') {
     const app = new cdk.App();
     const stack = new MainStack(app, 'TestMainStack', {
       projectName: { long: 'test-project', short: 'tp' },
-      stageName: { long: 'development', short: 'dev' },
-      fqdn: 'example.com',
+      stageName: { long: stage, short: 'dev' },
+      fqdn,
       domain: {
         images: 'images.example.com',
       },
@@ -64,7 +64,7 @@ describe('MainStack', () => {
         healthcheckProbeIntervalMinutes: 30,
       },
       web: {
-        buildApiUrl: 'https://example.com/api',
+        buildApiUrl: `https://${fqdn}/api`,
         googleTagManagerId: 'GTM-TEST',
       },
       ssmParameters: {
@@ -112,7 +112,11 @@ describe('MainStack', () => {
 
     const report = new AwsSolutionsChecks(undefined, { verbose: true }).validateScope(stack);
     expect(report.violations).toEqual([]);
+    return Template.fromStack(stack);
+  }
 
+  it('snapshot', () => {
+    const template = makeStack();
     // NEXT_PUBLIC_* はビルド時に焼き込まれるため、next build に渡る値を確認する。未設定の ID は渡さない
     expect(webBuildEnvs).toEqual([
       {
@@ -122,7 +126,64 @@ describe('MainStack', () => {
       },
     ]);
 
-    const template = Template.fromStack(stack);
     expect(template.toJSON()).toMatchSnapshot();
+  });
+
+  it('dev はキャッシュ検索前に全 behavior を保護し、API のみ書き換える', () => {
+    const template = makeStack('dev', 'shuntaka.me');
+    const functions = template.findResources('AWS::CloudFront::Function');
+    expect(Object.keys(functions)).toHaveLength(2);
+    const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+    const config = dist.Properties.DistributionConfig;
+    expect(config.Aliases).toEqual(['shuntaka.me']);
+    expect(config.Logging).toBeUndefined();
+    expect(config.CacheBehaviors.map((b: { PathPattern: string }) => b.PathPattern).sort()).toEqual(
+      ['/_next/static/*', '/api/*'],
+    );
+    for (const behavior of [config.DefaultCacheBehavior, ...config.CacheBehaviors]) {
+      const isApi = behavior.PathPattern === '/api/*';
+      expect(behavior.FunctionAssociations).toHaveLength(1);
+      const [association] = behavior.FunctionAssociations;
+      expect(association.EventType).toBe('viewer-request');
+      const fn = functions[association.FunctionARN['Fn::GetAtt'][0]].Properties;
+      expect(fn.FunctionConfig.KeyValueStoreAssociations).toHaveLength(1);
+      expect(fn.FunctionCode).toContain(`const api = ${isApi};`);
+      expect(behavior.ResponseHeadersPolicyId).toBeDefined();
+      expect(behavior.ViewerProtocolPolicy).toBe(isApi ? 'https-only' : 'redirect-to-https');
+      if (isApi)
+        expect(behavior.CachePolicyId).toBe(
+          cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
+        );
+    }
+    template.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: {
+        CustomHeadersConfig: {
+          Items: [{ Header: 'Cache-Control', Value: 'private, no-store', Override: true }],
+        },
+      },
+    });
+    for (const origin of config.Origins) expect(origin.OriginAccessControlId).toBeDefined();
+    template.resourcePropertiesCountIs(
+      'AWS::Lambda::WebFunctionEndpoint',
+      { AuthType: 'IamAuth' },
+      2,
+    );
+    template.hasResourceProperties('AWS::CloudFront::OriginAccessControl', {
+      OriginAccessControlConfig: { SigningBehavior: 'always-amz-auth' },
+    });
+    expect(JSON.stringify(template.toJSON())).toContain(
+      '{{resolve:secretsmanager:/dev/shuntaka/site-auth/web:SecretString}}',
+    );
+  });
+
+  it('prd は従来の API プレフィックス除去だけで認証を追加しない', () => {
+    const template = makeStack('prd', 'shuntaka.dev');
+    template.resourceCountIs('AWS::CloudFront::Function', 1);
+    const json = JSON.stringify(template.toJSON());
+    expect(json).toContain('StripApiPrefixFunction');
+    expect(json).not.toMatch(
+      /DevWebAuth|site-auth|DEV_WEB_API_BASIC|www-authenticate|KeyValueStoreAssociations/,
+    );
+    expect(() => makeStack('dev', 'shuntaka.dev')).toThrow('Unexpected dev site domain');
   });
 });
