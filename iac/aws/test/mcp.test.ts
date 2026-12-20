@@ -15,12 +15,12 @@ vi.mock('../lib/web-function-package.js', async () => {
 });
 
 describe('McpStack', () => {
-  it('snapshot', () => {
+  function makeStack(fqdn = 'example.com') {
     const app = new cdk.App();
     const stack = new McpStack(app, 'TestMcpStack', {
       physicalPrefix: 'tp-dev',
-      fqdn: 'example.com',
-      mcpDomain: 'mcp.example.com',
+      fqdn,
+      mcpDomain: 'mcp.' + fqdn,
       blogUserName: 'shuntaka',
       webFunctionMaxEnvironments: 2,
       ssmParameters: {
@@ -42,7 +42,29 @@ describe('McpStack', () => {
     const report = new AwsSolutionsChecks(undefined, { verbose: true }).validateScope(stack);
     expect(report.violations).toEqual([]);
 
-    const template = Template.fromStack(stack);
+    return Template.fromStack(stack);
+  }
+
+  it('dev だけが専用シークレットの ARN を受け取り、記事の取得先と公開経路は変えない', () => {
+    const dev = makeStack('shuntaka.me');
+    const json = JSON.stringify(dev.toJSON());
+    expect(json).toContain('/dev/shuntaka/site-auth/mcp-secret-arn');
+    expect(json).not.toContain('DEV_WEB_API_BASIC');
+    expect(json).not.toContain('DEV_MCP_API_BASIC');
+    dev.hasResourceProperties('AWS::Lambda::WebFunctionRevision', {
+      ServiceConfig: {
+        EnvironmentVariables: {
+          BLOG_API_URL: 'https://shuntaka.me/api',
+          MCP_BASE_URL: 'https://mcp.shuntaka.me',
+          DEV_MCP_API_SECRET_ARN: cdk.assertions.Match.anyValue(),
+        },
+      },
+    });
+    expect(JSON.stringify(makeStack('shuntaka.dev').toJSON())).not.toMatch(/site-auth|DEV_MCP_API/);
+  });
+
+  it('snapshot', () => {
+    const template = makeStack();
     // Bearer トークンを OAC の署名で上書きさせないため、OAC を付けずにアプリが認証する
     template.hasResourceProperties('AWS::Lambda::WebFunctionEndpoint', {
       AuthType: 'ApplicationManaged',
