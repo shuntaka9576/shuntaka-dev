@@ -7,6 +7,7 @@
 | 起票日     | タイトル                                                                                                                                                          |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0000-00-00 | [タイトル](0000-00-00-topic/index.md)                                                                                                                             |
+| 2026-12-22 | [次期構成: Mini PC・管理系・moments の撤去、DSQL への移行、Better Auth による認証の庭](2026-12-22-next-architecture/index.md)                                     |
 | 2026-10-30 | [証明書を us-east-1 のワイルドカード 1 枚にまとめる](2026-10-30-unify-certificates/index.md)                                                                      |
 | 2026-10-30 | [ブログの MCP サーバー（mcp.<fqdn>）の追加と Muse からの接続確認](2026-10-30-blog-mcp-server/index.md)                                                            |
 | 2026-10-15 | [Lambda Web Functions + CloudFront OAC への移行検討（blog-api / apps/web / admin-api）](2026-10-15-lambda-web-functions-survey/index.md)                          |
