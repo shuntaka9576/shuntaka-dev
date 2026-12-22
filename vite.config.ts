@@ -35,7 +35,6 @@ export default defineConfig({
       '**/*.json',
       '**/*.yaml',
       '.claude',
-      'aidlc',
       '.legacy',
       '**/.venv',
       '**/cdk.out',
