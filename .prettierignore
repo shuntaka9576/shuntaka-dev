@@ -11,5 +11,4 @@
 **/target
 bun.lock
 .claude
-aidlc
 apm.lock.yaml
