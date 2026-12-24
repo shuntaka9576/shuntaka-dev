@@ -3,7 +3,7 @@
 export async function fetchDevApi(
   url: string,
   options: RequestInit | undefined,
-  token: string | undefined,
+  password: string | undefined,
   send: (url: string, options: RequestInit) => Promise<Response> = fetch,
 ) {
   const target = new URL(url);
@@ -15,9 +15,10 @@ export async function fetchDevApi(
   if (
     response.status !== 401 ||
     response.headers.get('www-authenticate') !== 'Basic realm="shuntaka-dev"' ||
-    !token ||
-    !/^[A-Za-z0-9+/]+={0,2}$/.test(token)
+    !password ||
+    !/^[A-Za-z0-9]{40}$/.test(password)
   )
     return response;
+  const token = btoa('web:' + password);
   return send(url, { ...request, headers: { Authorization: `Basic ${token}` } });
 }

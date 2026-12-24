@@ -3,14 +3,14 @@ import { expect, test } from 'bun:test';
 import { BlogApiClient } from './blog-api.js';
 
 const base = 'https://shuntaka.me/api';
-const dummy = btoa('fixture:mcp');
+const dummy = 'x'.repeat(40);
 
 function fixture(baseUrl: string, status = 401, challenge = 'Basic realm="shuntaka-dev"') {
   const calls: { url: string; init: RequestInit }[] = [];
   const client = new BlogApiClient({
     baseUrl,
     userName: 'shuntaka',
-    devApiBasic: dummy,
+    devApiPassword: dummy,
     fetch: (async (url: string, init: RequestInit) => {
       calls.push({ url, init });
       if (new Headers(init.headers).has('authorization')) return Response.json({});
@@ -37,7 +37,7 @@ test('dev MCP は既存の 4 種の GET にだけ challenge 後に認証し、�
     expect(pair[0].init.headers).toEqual({ accept: 'application/json' });
     expect(pair[1].init.headers).toEqual({
       accept: 'application/json',
-      Authorization: 'Basic ' + dummy,
+      Authorization: 'Basic ' + btoa('mcp:' + dummy),
     });
   }
   for (const slug of ['..', '../moments', '%2f', 'a/b'])

@@ -121,10 +121,10 @@ export const webWebFunctionCode = (
             ...buildEnv,
             NEXT_TELEMETRY_DISABLED: '1',
           };
-          delete env.DEV_WEB_API_BASIC;
+          delete env.DEV_WEB_API_PASSWORD;
           if (devWebSecret && buildEnv.API_URL === 'https://shuntaka.me/api') {
             try {
-              env.DEV_WEB_API_BASIC = execFileSync(
+              env.DEV_WEB_API_PASSWORD = execFileSync(
                 'aws',
                 [
                   'secretsmanager',

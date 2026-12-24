@@ -2,7 +2,7 @@ import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 
-// 外部で準備する KVS には、十分に長いランダムなパスワードを使った Basic の
+// DevSiteAuthStack が初期化する KVS には、十分に長いランダムなパスワードを使った Basic の
 // base64 部分の SHA-256 (hex) だけを保存する。関数・テンプレートに値を埋め込まない。
 export function devViewerCode(api: boolean): string {
   return String.raw`

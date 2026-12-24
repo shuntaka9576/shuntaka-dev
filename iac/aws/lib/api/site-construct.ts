@@ -59,7 +59,7 @@ export class SiteConstruct extends Construct {
         API_URL: `${siteUrl}/api`,
         // テンプレートには動的参照だけを渡す。Web 専用の読み取り用資格情報。
         ...(webSecret && {
-          DEV_WEB_API_BASIC: new cdk.CfnDynamicReference(
+          DEV_WEB_API_PASSWORD: new cdk.CfnDynamicReference(
             cdk.CfnDynamicReferenceService.SECRETS_MANAGER,
             `${webSecret}:SecretString`,
           ).toString(),

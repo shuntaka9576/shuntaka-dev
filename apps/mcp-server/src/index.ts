@@ -18,7 +18,7 @@ const clientId = requireEnv('COGNITO_CLIENT_ID');
 const observer = createRequestObserver();
 
 const blogApiUrl = requireEnv('BLOG_API_URL');
-const [keySecret, clientSecret, devApiBasic] = await Promise.all([
+const [keySecret, clientSecret, devApiPassword] = await Promise.all([
   getSecretString(region, requireEnv('KEY_SECRET_ARN')),
   getCognitoClientSecret({ region, userPoolId, clientId }),
   blogApiUrl === 'https://shuntaka.me/api'
@@ -45,7 +45,7 @@ const oauth = createOAuth({
 const userName = requireEnv('BLOG_USER_NAME');
 const app = createApp({
   baseUrl,
-  blogApi: new BlogApiClient({ baseUrl: blogApiUrl, userName, devApiBasic }),
+  blogApi: new BlogApiClient({ baseUrl: blogApiUrl, userName, devApiPassword }),
   siteUrl: requireEnv('SITE_URL'),
   userName,
   oauth,

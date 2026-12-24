@@ -47,7 +47,7 @@ server.route(
     blogApi: new BlogApiClient({
       baseUrl: `${siteUrl}/api`,
       userName,
-      devApiBasic: process.env.DEV_MCP_API_BASIC,
+      devApiPassword: process.env.DEV_MCP_API_PASSWORD,
     }),
     siteUrl,
     userName,

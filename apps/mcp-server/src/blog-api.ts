@@ -55,7 +55,7 @@ export interface BlogApiClientOptions {
   /** 例: https://shuntaka.dev/api */
   baseUrl: string;
   userName: string;
-  devApiBasic?: string;
+  devApiPassword?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
@@ -142,15 +142,16 @@ export class BlogApiClient {
     };
     let response = await this.fetch(url, init);
     // MCP クライアントの Bearer は転送しない。dev の記事取得だけ専用の Basic で再試行する。
-    const token = this.options.devApiBasic;
+    const password = this.options.devApiPassword;
     if (
       dev &&
-      token &&
-      /^[A-Za-z0-9+/]+={0,2}$/.test(token) &&
+      password &&
+      /^[A-Za-z0-9]{40}$/.test(password) &&
       response.status === 401 &&
       response.headers.get('www-authenticate') === 'Basic realm="shuntaka-dev"' &&
       /^\/api\/users\/shuntaka\/articles(?:\/[^/]+)?$/.test(new URL(url).pathname)
     ) {
+      const token = btoa('mcp:' + password);
       response = await this.fetch(url, {
         ...init,
         headers: { ...init.headers, Authorization: `Basic ${token}` },

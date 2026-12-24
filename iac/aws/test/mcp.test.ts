@@ -49,8 +49,8 @@ describe('McpStack', () => {
     const dev = makeStack('shuntaka.me');
     const json = JSON.stringify(dev.toJSON());
     expect(json).toContain('/dev/shuntaka/site-auth/mcp-secret-arn');
-    expect(json).not.toContain('DEV_WEB_API_BASIC');
-    expect(json).not.toContain('DEV_MCP_API_BASIC');
+    expect(json).not.toContain('DEV_WEB_API_PASSWORD');
+    expect(json).not.toContain('DEV_MCP_API_PASSWORD');
     dev.hasResourceProperties('AWS::Lambda::WebFunctionRevision', {
       ServiceConfig: {
         EnvironmentVariables: {

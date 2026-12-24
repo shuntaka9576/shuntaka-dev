@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { fetchDevApi } from './fetchDevApi';
 
 const url = 'https://shuntaka.me/api/users/shuntaka/articles';
-const dummy = btoa('fixture:web');
+const dummy = 'x'.repeat(40);
 const realm = 'Basic realm="shuntaka-dev"';
 
 test('dev のビルド・サーバー取得は challenge 後だけ認証し、転送・キャッシュを禁止する', async () => {
@@ -17,7 +17,11 @@ test('dev のビルド・サーバー取得は challenge 後だけ認証し、�
   expect((await fetchDevApi(url, undefined, dummy, send)).status).toBe(200);
   expect(calls).toEqual([
     { redirect: 'error', cache: 'no-store' },
-    { redirect: 'error', cache: 'no-store', headers: { Authorization: 'Basic ' + dummy } },
+    {
+      redirect: 'error',
+      cache: 'no-store',
+      headers: { Authorization: 'Basic ' + btoa('web:' + dummy) },
+    },
   ]);
 });
 

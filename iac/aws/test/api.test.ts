@@ -171,9 +171,15 @@ describe('MainStack', () => {
     template.hasResourceProperties('AWS::CloudFront::OriginAccessControl', {
       OriginAccessControlConfig: { SigningBehavior: 'always-amz-auth' },
     });
-    expect(JSON.stringify(template.toJSON())).toContain(
-      '{{resolve:secretsmanager:/dev/shuntaka/site-auth/web:SecretString}}',
-    );
+    template.hasResourceProperties('AWS::Lambda::WebFunctionRevision', {
+      ServiceConfig: {
+        EnvironmentVariables: {
+          DEV_WEB_API_PASSWORD:
+            '{{resolve:secretsmanager:/dev/shuntaka/site-auth/web:SecretString}}',
+        },
+      },
+    });
+    expect(JSON.stringify(template.toJSON())).toContain('/dev/shuntaka/site-auth/store-arn');
   });
 
   it('prd は従来の API プレフィックス除去だけで認証を追加しない', () => {
@@ -182,7 +188,7 @@ describe('MainStack', () => {
     const json = JSON.stringify(template.toJSON());
     expect(json).toContain('StripApiPrefixFunction');
     expect(json).not.toMatch(
-      /DevWebAuth|site-auth|DEV_WEB_API_BASIC|www-authenticate|KeyValueStoreAssociations/,
+      /DevWebAuth|site-auth|DEV_WEB_API_PASSWORD|www-authenticate|KeyValueStoreAssociations/,
     );
     expect(() => makeStack('dev', 'shuntaka.dev')).toThrow('Unexpected dev site domain');
   });

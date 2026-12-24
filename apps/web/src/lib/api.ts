@@ -144,7 +144,7 @@ const API_BASE_URL =
 
 function fetchApi(url: string, options?: RequestInit) {
   if (typeof window === 'undefined' && API_BASE_URL === 'https://shuntaka.me/api') {
-    return fetchDevApi(url, options, process.env.DEV_WEB_API_BASIC);
+    return fetchDevApi(url, options, process.env.DEV_WEB_API_PASSWORD);
   }
   return fetch(url, options);
 }
