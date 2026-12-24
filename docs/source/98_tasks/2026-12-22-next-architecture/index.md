@@ -9,6 +9,8 @@
   - [ブログの MCP サーバー](../2026-10-30-blog-mcp-server/index.md)（Cognito を Better Auth に替える）
   - [Lambda Web Functions + CloudFront OAC への移行検討](../2026-10-15-lambda-web-functions-survey/index.md)（今の配信構成）
   - [リフレッシュトークンを HttpOnly Cookie に入れる](https://zenn.dev/yumemi_inc/articles/refresh-token-in-httponly-cookie)（Web の認証方式の下敷き）
+  - [Search Console で記事の正規 URL がずれた原因と開発サイトの検索対策](../2026-12-20-search-console/index.md)（開発サイトの Basic 認証と検索対策。次期構成の前提にする）
+  - [MCP サーバーを Next.js の /mcp に統合する案](../../97_survey/2026-12-25-next-mcp-integration/index.md)（未決。MCP の認可を Better Auth に移すと前提が変わる）
 - ステータス: 構成検討中（構成図の確定待ち）
 
 ## 起票理由
@@ -20,6 +22,8 @@
 - moments を削除する
 - 管理系の仕組み（admin.<fqdn>、web-todo、labs）をすべて削除する
 - iOS アプリを作る。認証は Better Auth で作り、Web とネイティブそれぞれに合った方式を試す庭にする。可能な限りセキュリティに注意した構成にする
+
+2026-12-25 に、開発サイト（`shuntaka.me`）の Basic 認証と検索対策（#918、#919）を次期構成の前提に加えた（[開発サイトの保護と検索対策](#開発サイトの保護と検索対策)）。
 
 ## 決定事項
 
@@ -49,7 +53,8 @@
 今の構成（[architecture.drawio.png](../../01_開発ドキュメント/assets/architecture.drawio.png)）との違い。
 
 - VPC が無くなる。DSQL は IAM 認証の公開エンドポイントで繋がるため、tidb-proxy（squid / tsnet / otel-collector / FireLens）と egress network connector が要らない。Lambda はインターネットへ直接出る
-- `admin.<fqdn>` と `images.<fqdn>` の CloudFront、API Gateway、Cognito、DynamoDB、Secrets Manager が無くなる
+- `admin.<fqdn>` と `images.<fqdn>` の CloudFront、API Gateway、Cognito、DynamoDB、MCP 用の Secrets Manager が無くなる（開発サイトの認証用の Secrets Manager は dev に残る）
+- 図は本番（`shuntaka.dev`）を描いている。開発（`shuntaka.me`）だけにある Basic 認証は[開発環境の差分](dev-site-routing)の図を参照
 - `shuntaka.dev` の CloudFront に `/api/auth/*` と `/.well-known/*` の behavior が増える。`/api/*` より先に評価されるよう並べる
 - 右側の k8s クラスタ（TiDB / PLaMo / Grafana）と Tailnet が無くなる
 
@@ -77,16 +82,18 @@ Cognito は `/auth/mcp` のログインにも使っているため、MCP を Bet
 
 ## 残すもの
 
-| 対象                                              | 変わる点                                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `shuntaka.dev` の CloudFront + apps/web           | `/api/auth/*` と `/.well-known/*` の behavior を足す                           |
-| blog-api（Web Function + Event Function）         | sqlx を MySQL から Postgres（DSQL）へ。VPC を外す。検索を Ruri + S3 Vectors に |
-| mcp-server の `/mcp`（認証なし）                  | 変わらない                                                                     |
-| mcp-server の `/auth/mcp`                         | リソースサーバーだけになる。認可サーバーは Better Auth                         |
-| Cloudinary（OGP 画像）、GitHub App                | lab-contents へのインストールを外す                                            |
-| Route 53、ワイルドカード証明書                    | admin / images のレコードを消す                                                |
-| CloudWatch のダッシュボードと `/health/db` の監視 | tidb-proxy のパネルを消す。`/health/db` は DSQL を叩く                         |
-| OIDC のデプロイロール、tagpr のリリース           | デプロイ対象のスタックから tidb-proxy / logs / admin を外す                    |
+| 対象                                                  | 変わる点                                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `shuntaka.dev` の CloudFront + apps/web               | `/api/auth/*` と `/.well-known/*` の behavior を足す                                      |
+| blog-api（Web Function + Event Function）             | sqlx を MySQL から Postgres（DSQL）へ。VPC を外す。検索を Ruri + S3 Vectors に            |
+| mcp-server の `/mcp`（認証なし）                      | 変わらない                                                                                |
+| mcp-server の `/auth/mcp`                             | リソースサーバーだけになる。認可サーバーは Better Auth                                    |
+| Cloudinary（OGP 画像）、GitHub App                    | lab-contents へのインストールを外す                                                       |
+| Route 53、ワイルドカード証明書                        | admin / images のレコードを消す                                                           |
+| CloudWatch のダッシュボードと `/health/db` の監視     | tidb-proxy のパネルを消す。`/health/db` は DSQL を叩く                                    |
+| OIDC のデプロイロール、tagpr のリリース               | デプロイ対象のスタックから tidb-proxy / logs / admin を外す                               |
+| 開発サイトの Basic 認証（`d-st-site-auth`、dev のみ） | Web・API の viewer-request 関数に、次期構成で増える経路の例外を足す。moments の許可を外す |
+| 検索対策（canonical、robots.txt、サイトマップ）       | 変わらない。新しいページにも同じ方針を当てる                                              |
 
 ## DB（Aurora DSQL）
 
@@ -294,16 +301,54 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - Web の DBSC（Device Bound Session Credentials）
 - BFF（トークンをすべてサーバーに置く）方式との比較
 
+## 開発サイトの保護と検索対策
+
+2026-12-25 に、開発サイト `shuntaka.me` を Basic 認証で保護し、本番の canonical・robots.txt・サイトマップを直した（[経緯](../2026-12-20-search-console/index.md)、#918、#919）。Google が本番の記事の代わりに開発側の同じ記事を正規 URL に選んでいたため。次期構成はこれをそのまま前提にする。
+
+### 引き継ぐもの
+
+| 対象                                                                                             | 次期構成での扱い                                                                                                                        |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `d-st-site-auth`（Secrets Manager の 3 つのパスワード、照合用ハッシュの取り込み、KVS）           | dev だけに残す。本番には作らない                                                                                                        |
+| 開発の CloudFront の viewer-request 関数（Web 用と API 用）                                      | 残す。下の「ぶつかる点」の例外を足す                                                                                                    |
+| 資格情報の使い分け（`viewer` は閲覧者、`web` は Web のビルドと SSR、`mcp` は公開 MCP）           | 残す。moments を消すときに `web` の moments の許可を外す                                                                                |
+| 公開 MCP（`mcp.shuntaka.me/mcp`）が開発の公開記事を読めること                                    | 残す。開発の公開記事に機密を載せない                                                                                                    |
+| canonical（各ページが自身の URL）、robots.txt の `Allow: /_next/static/`、サイトマップの全件取得 | 残す。ログイン・アカウント・`/ios/callback` など新しいページは `noindex` にし、サイトマップに載せない。`/api/` は robots.txt で拒否済み |
+
+### ぶつかる点
+
+開発の関数は `Authorization: Basic` を確かめ、オリジンへ送る前に `Authorization` を消す。次期構成では同じヘッダーで Bearer を送り、Basic を持たないクライアント（iOS アプリ、MCP クライアント、Apple の CDN）も来る。
+
+| 次期構成で増えるもの                             | ぶつかる点                                                                                                                                                                             | 案                                                                                                                                                                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web の保護ルート（`/api/me/*` に Bearer）        | JS が `Authorization: Bearer` を付けると、ブラウザは Basic を送らない。関数は 401 を返す。通しても関数が `Authorization` を消すので、Bearer はオリジンに届かない                       | 保護ルートに限り、Bearer の形（JWT の 3 つの部分）だけを関数で確かめて通し、`Authorization` を消さずに転送する。署名・`aud`・期限の検証はリソースサーバーが必ず行う（Webhook の例外と同じ考え方）        |
+| Better Auth（`/api/auth/*`）のブラウザからの利用 | 画面の遷移と同一オリジンの fetch には、ブラウザが覚えた Basic が付くので通る見込み                                                                                                     | 例外を足さない（要検証）                                                                                                                                                                                 |
+| iOS アプリ                                       | ログイン画面は ASWebAuthenticationSession で Basic を入力できる。アプリから直接呼ぶ token エンドポイントとリソース API には Basic が無い。開発用のパスワードをアプリに埋め込みたくない | token エンドポイント（`POST /api/auth/oauth2/token`）を例外にする。code + PKCE か refresh token で認証される。リソース API は上の Bearer の例外で通る。経路 2 の apple-app-site-association も例外にする |
+| MCP（認証あり）                                  | MCP クライアントは Basic を持たない。認可サーバーのメタデータ、JWKS、クライアント登録、token を取りに来る                                                                              | `/.well-known/oauth-authorization-server/api/auth`、JWKS、登録と token のエンドポイントを例外にする。同意画面はブラウザなので Basic を入力する                                                           |
+| moments の削除                                   | 関数が `web` の資格情報に `/api/users/shuntaka/moments` の GET を許している                                                                                                            | moments を消す Phase で、関数とテストから外す                                                                                                                                                            |
+
+例外にするのは、記事の本文を返さず、下流で別の方法で認証される経路だけにする（Webhook は HMAC、token は PKCE か refresh token、保護ルートは JWT）。ページと公開記事の API は、未認証なら今までどおり 401 を返す。クローラーから開発の本文を隠すという目的は変わらない。
+
+### 2026-12-25 の 503 から引き継ぐこと
+
+#918 の配信で、開発サイトがすべて 503 になった。CloudFront Functions（JS 2.0）が `catch {`（引数を省いた catch）を構文エラーとして扱ったため。Node の VM を使うテストでは通っていた。直すには再デプロイが要るが、Web のビルド（`generateStaticParams`）が稼働中の開発 API から記事を取るので、壊れたサイトに依存してデプロイも失敗した。関数だけを AWS で直接直して復旧した（記録は[引き継ぎメモ](../2026-12-20-search-console/index.md)。`docs/seo-dev-handoff` ブランチで更新中）。
+
+- 関数を変える Phase（moments の削除、Better Auth と MCP と iOS の例外）では、公開前に `TestFunction` で確かめる。未認証の 401、例外の経路が通ること、計算量を見る。Node のテストだけで判断しない
+- デプロイの成否は CDK の終了状態だけで決めない。実際のサイト・API・公開 MCP の応答で確かめる
+- Web のビルドが開発 API に依存する循環は、次期構成でも残る。関数を壊したときの戻し方を先に決める（未決事項）
+
 ## 未決事項
 
-| 論点                               | 案                                                                                                                                                                     |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 認証で守る機能                     | 当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS と Web で共有する機能（あとで読むなど）を足すかは別途決める                        |
-| iOS アプリの範囲                   | 公開 API での記事の閲覧 + ログイン + アカウント画面から始める                                                                                                          |
-| Apple Developer Program の加入時期 | 経路 1（無料 + カスタムスキーム）で Phase H を始め、Better Auth との接続を確かめる。Universal Link・ネイティブのパスキー・App Attest を試す段階で加入して経路 2 に移る |
-| 計装                               | otel-collector が無くなる。まずは Lambda 標準のログ・メトリクスに寄せ、トレースが要るなら CloudWatch の OTLP エンドポイントへ直接送る                                  |
-| CSP                                | Next.js の nonce はページの動的レンダリングが要り、キャッシュと両立しない。CloudFront のレスポンスヘッダーポリシーとハッシュで組めるか調べる                           |
-| 保護ルートの置き場所               | blog-api に `/api/me/*` を足す想定。下の OAC の検証で Authorization が届かなければ、別の endpoint に分ける                                                             |
+| 論点                               | 案                                                                                                                                                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 認証で守る機能                     | 当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS と Web で共有する機能（あとで読むなど）を足すかは別途決める                                                                  |
+| iOS アプリの範囲                   | 公開 API での記事の閲覧 + ログイン + アカウント画面から始める                                                                                                                                                    |
+| Apple Developer Program の加入時期 | 経路 1（無料 + カスタムスキーム）で Phase H を始め、Better Auth との接続を確かめる。Universal Link・ネイティブのパスキー・App Attest を試す段階で加入して経路 2 に移る                                           |
+| 開発の関数を壊したときの戻し方     | Web のビルドが開発 API を読むので、関数が壊れるとデプロイで直せない。案は 2 つ。(1) 今回のように関数だけを AWS で先に直す手順を文書に残す。(2) dev のビルドでは記事の事前生成が API の失敗で止まらないようにする |
+| 開発の関数に足す例外の範囲         | 上の「ぶつかる点」の案で進める。例外の経路は記事の本文を返さず、下流で認証されるものに限る                                                                                                                       |
+| 計装                               | otel-collector が無くなる。まずは Lambda 標準のログ・メトリクスに寄せ、トレースが要るなら CloudWatch の OTLP エンドポイントへ直接送る                                                                            |
+| CSP                                | Next.js の nonce はページの動的レンダリングが要り、キャッシュと両立しない。CloudFront のレスポンスヘッダーポリシーとハッシュで組めるか調べる                                                                     |
+| 保護ルートの置き場所               | blog-api に `/api/me/*` を足す想定。下の OAC の検証で Authorization が届かなければ、別の endpoint に分ける                                                                                                       |
 
 ## 要検証
 
@@ -318,6 +363,9 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - 経路 1 で、ASWebAuthenticationSession のログイン画面からパスキー（rpID `shuntaka.dev`）でログインできるか
 - 経路 2 で、`.https(host:path:)` のコールバックに要る Associated Domains のサービスが `applinks` と `webcredentials` のどちらか。Apple のドキュメントは「アプリに関連付けたドメイン」としか書いていない
 - 経路 2 で、`/ios/callback` への 302 をセッションが読み込まずに受け取るか。読み込むなら code がクエリで CloudFront のログに残るので、そのパスはログでクエリを落とす
+- 開発サイトで、同一オリジンの fetch（`/api/auth/*`）にブラウザが覚えた Basic を付けるか（Chrome と Safari）
+- 開発サイトで、ASWebAuthenticationSession のログイン画面に Basic の入力が出るか
+- 開発の関数で Bearer を残して転送したとき、OAC の署名と両立してオリジンに届くか（上の OAC の項目と同じ論点）
 
 ## 実装フェーズ
 
@@ -326,11 +374,11 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - [ ] Phase A: 構成図と方針の確定（この文書）
 - [ ] Phase B: DSQL のスキーマ（`app`）とデータ移行、blog-api の Postgres 化と VPC の取り外し
 - [ ] Phase C: 検索の載せ替え（Ruri の Lambda、S3 Vectors、全記事の再埋め込み）
-- [ ] Phase D: moments・labs・web-todo・admin 画面の削除（Cognito はまだ残す）
+- [ ] Phase D: moments・labs・web-todo・admin 画面の削除（Cognito はまだ残す）。開発の関数とテストから moments の許可を外し、TestFunction で確かめてから公開する
 - [ ] Phase E: tidb-proxy とログ分析のスタックを消す。自宅クラスタは最終ダンプを S3 に置いてから止める
-- [ ] Phase F: apps/auth（Better Auth、`auth` スキーマ、パスキー / GitHub）と Web の refresh token
-- [ ] Phase G: MCP の認可サーバーを Better Auth に移し、Cognito・DynamoDB・Secrets Manager を消す
-- [ ] Phase H: iOS アプリ（ASWebAuthenticationSession + PKCE、Keychain）。経路 1 で始め、Apple Developer Program に入ったら Associated Domains を付けて経路 2 に移る
+- [ ] Phase F: apps/auth（Better Auth、`auth` スキーマ、パスキー / GitHub）と Web の refresh token。開発の関数に保護ルートの Bearer の例外を足す。ログイン・アカウント画面は `noindex`
+- [ ] Phase G: MCP の認可サーバーを Better Auth に移し、Cognito・DynamoDB・MCP 用の Secrets Manager を消す。開発の関数にメタデータ・JWKS・登録・token の例外を足す
+- [ ] Phase H: iOS アプリ（ASWebAuthenticationSession + PKCE、Keychain）。経路 1 で始め、Apple Developer Program に入ったら Associated Domains を付けて経路 2 に移る。経路 2 では開発の関数に apple-app-site-association の例外を足す
 - [ ] Phase I: ドキュメントの更新（`CLAUDE.md`、`01_development.md`、`02_cluster.md` の扱い、構成図の drawio、tbls）。prd の残ったバケットとユーザープールを退避してから消す
 
 ## 作業ログ
@@ -346,3 +394,4 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - 個人のアプリで Apple Developer Program が要るかを確かめた。設計どおりの Universal Link の HTTPS コールバック、ネイティブのパスキー、App Attest は、どれも無料のアカウントでは使えない機能（Associated Domains、App Attest）に依存していた
 - 確かめた資料は [Supported capabilities (iOS)](https://developer.apple.com/help/account/reference/supported-capabilities-ios)、[`ASWebAuthenticationSession.Callback.https(host:path:)`](<https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)>)、[Compare memberships](https://developer.apple.com/support/compare-memberships/)、[Apple Developer Program](https://developer.apple.com/programs/)（年 99 ドル）。対応表はテキストでは取れなかったので、ブラウザで表を読んだ
 - コールバックを 2 つの経路（無料 + カスタムスキーム、有料 + Universal Link）に分けて書き、移り方と加入時期の案を足した
+- 開発サイトの Basic 認証と検索対策（#918、#919）を次期構成の前提に加えた。開発の関数が `Authorization` を Basic に使うので、Better Auth の Bearer、iOS、MCP、apple-app-site-association とぶつかる点を洗い出し、例外の案を書いた。同日の 503 の教訓（関数は TestFunction で確かめる、ビルドが開発 API に依存する循環）も引き継いだ
