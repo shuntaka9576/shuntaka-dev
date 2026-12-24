@@ -44,7 +44,11 @@ server.route(
   '/',
   createApp({
     baseUrl,
-    blogApi: new BlogApiClient({ baseUrl: `${siteUrl}/api`, userName }),
+    blogApi: new BlogApiClient({
+      baseUrl: `${siteUrl}/api`,
+      userName,
+      devApiPassword: process.env.DEV_MCP_API_PASSWORD,
+    }),
     siteUrl,
     userName,
     oauth: createOAuth({

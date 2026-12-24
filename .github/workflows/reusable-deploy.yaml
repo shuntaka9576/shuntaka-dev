@@ -99,6 +99,12 @@ jobs:
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET_KEY_NAME: ${{ vars.CLOUDINARY_API_SECRET_KEY_NAME }}
 
+      # dev の next build は synth 中にシークレットを読むので、別の CDK 呼び出しで先に作成する。
+      - name: CDK Deploy (dev site auth)
+        if: inputs.stageName == 'dev' && (inputs.stack == 'all' || inputs.stack == 'main' || inputs.stack == 'mcp')
+        working-directory: iac/aws
+        run: bunx cdk deploy d-st-site-auth --exclusively -c stageName=dev --require-approval never
+
       # blog-api (Web Function + Event Function) と公開サイト (CloudFront + apps/web の Web Function)。
       # synth 時に cargo zigbuild と next build が走る。us-east-1 の証明書スタックは依存として先にデプロイされる
       - name: CDK Deploy (main)

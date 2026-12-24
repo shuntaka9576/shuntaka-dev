@@ -1,7 +1,18 @@
+import type { Metadata } from 'next';
 import Image from 'next/image';
 import { BaseLayout } from '@/components/BaseLayout';
 import { HashiMascot } from '@/components/HashiMascot';
 import { PageReady } from '@/components/PageReady';
+import { SITE_URL } from '@/lib/constants';
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: `${SITE_URL}/about`,
+    types: {
+      'application/rss+xml': '/feed',
+    },
+  },
+};
 
 const links = [
   {

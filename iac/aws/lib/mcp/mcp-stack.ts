@@ -100,6 +100,13 @@ export class McpStack extends cdk.Stack {
     });
 
     const siteUrl = `https://${props.fqdn}`;
+    const devApiSecretArn =
+      props.fqdn === 'shuntaka.me'
+        ? ssm.StringParameter.valueForStringParameter(
+            this,
+            '/dev/shuntaka/site-auth/mcp-secret-arn',
+          )
+        : undefined;
     const server = new WebFunction(this, 'WebFunction', {
       functionName: `${props.physicalPrefix}-mcp-server`,
       codeBucket: webFunctionCodeBucket,
@@ -113,6 +120,7 @@ export class McpStack extends cdk.Stack {
         MCP_BASE_URL: `https://${props.mcpDomain}`,
         SITE_URL: siteUrl,
         BLOG_API_URL: `${siteUrl}/api`,
+        ...(devApiSecretArn && { DEV_MCP_API_SECRET_ARN: devApiSecretArn }),
         BLOG_USER_NAME: props.blogUserName,
         TOKEN_TABLE_NAME: tokenTable.tableName,
         KEY_SECRET_ARN: keySecret.secretArn,
@@ -125,6 +133,14 @@ export class McpStack extends cdk.Stack {
     });
     tokenTable.grantReadWriteData(server.role);
     keySecret.grantRead(server.role);
+    if (devApiSecretArn) {
+      server.role.addToPolicy(
+        new iam.PolicyStatement({
+          actions: ['secretsmanager:GetSecretValue'],
+          resources: [devApiSecretArn],
+        }),
+      );
+    }
     // Cognito のクライアントシークレットは環境変数に載せず、起動時に読む
     server.role.addToPolicy(
       new iam.PolicyStatement({
