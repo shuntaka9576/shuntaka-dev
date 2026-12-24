@@ -38,6 +38,12 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   return {
     title: article.title,
     description: article.description,
+    alternates: {
+      canonical: `${SITE_URL}/${userName}/articles/${slug}`,
+      types: {
+        'application/rss+xml': '/feed',
+      },
+    },
     openGraph: {
       title: article.title,
       description: article.description,

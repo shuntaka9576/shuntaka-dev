@@ -55,6 +55,7 @@ export interface BlogApiClientOptions {
   /** 例: https://shuntaka.dev/api */
   baseUrl: string;
   userName: string;
+  devApiPassword?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
@@ -107,6 +108,11 @@ export class BlogApiClient {
 
   /** 存在しない (または非公開の) slug は null を返す */
   async getArticle(slug: string): Promise<Article | null> {
+    if (
+      this.options.baseUrl === 'https://shuntaka.me/api' &&
+      (slug === '.' || slug === '..' || !slug || /[/\\%?#]/.test(slug))
+    )
+      return null;
     try {
       return await this.get<Article>(`/articles/${encodeURIComponent(slug)}`, {});
     } catch (error) {
@@ -128,10 +134,29 @@ export class BlogApiClient {
       .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
       .join('&');
     const url = `${this.options.baseUrl}/users/${encodeURIComponent(this.options.userName)}${path}${search ? `?${search}` : ''}`;
-    const response = await this.fetch(url, {
+    const dev = this.options.baseUrl === 'https://shuntaka.me/api';
+    const init = {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(this.timeoutMs),
-    });
+      ...(dev && { redirect: 'error' as const }),
+    };
+    let response = await this.fetch(url, init);
+    // MCP クライアントの Bearer は転送しない。dev の記事取得だけ専用の Basic で再試行する。
+    const password = this.options.devApiPassword;
+    if (
+      dev &&
+      password &&
+      /^[A-Za-z0-9]{40}$/.test(password) &&
+      response.status === 401 &&
+      response.headers.get('www-authenticate') === 'Basic realm="shuntaka-dev"' &&
+      /^\/api\/users\/shuntaka\/articles(?:\/[^/]+)?$/.test(new URL(url).pathname)
+    ) {
+      const token = btoa('mcp:' + password);
+      response = await this.fetch(url, {
+        ...init,
+        headers: { ...init.headers, Authorization: `Basic ${token}` },
+      });
+    }
     if (!response.ok) {
       // blog-api のエラーは { error, message } を返す。それ以外 (CloudFront などの HTML) は本文を返さない
       const body = (await response.json().catch(() => null)) as { message?: unknown } | null;

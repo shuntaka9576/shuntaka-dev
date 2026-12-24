@@ -170,6 +170,7 @@ export class MainStack extends cdk.Stack {
     const siteUrl = `https://${props.fqdn}`;
     new SiteConstruct(this, 'Site', {
       physicalPrefix,
+      stage: props.stageName.long,
       fqdn: props.fqdn,
       hostedZone,
       certificate: webCertificate,

@@ -1,3 +1,5 @@
+import { fetchDevApi } from './fetchDevApi';
+
 export interface Article {
   articleId: string;
   title: string;
@@ -140,6 +142,13 @@ export interface MomentsQueryOptions {
 const API_BASE_URL =
   typeof window === 'undefined' ? process.env.API_URL || 'http://localhost:43003' : '/api';
 
+function fetchApi(url: string, options?: RequestInit) {
+  if (typeof window === 'undefined' && API_BASE_URL === 'https://shuntaka.me/api') {
+    return fetchDevApi(url, options, process.env.DEV_WEB_API_PASSWORD);
+  }
+  return fetch(url, options);
+}
+
 /**
  * tags 配列を API 仕様に合わせてクエリ文字列部分に変換する。
  * 各タグ内の "/" を encodeURIComponent でエンコードし、タグ間の区切りはカンマ（生のまま）。
@@ -171,7 +180,7 @@ export async function getArticles(
     ? { cache: 'no-store' as const, signal: opts.signal }
     : { signal: opts.signal };
 
-  const res = await fetch(url, fetchOpts);
+  const res = await fetchApi(url, fetchOpts);
 
   if (!res.ok) {
     throw new Error(`Failed to fetch articles: ${res.status}`);
@@ -199,7 +208,7 @@ export async function getTagFacets(
     ? { cache: 'no-store' as const, signal: opts.signal }
     : { signal: opts.signal };
 
-  const res = await fetch(url, fetchOpts);
+  const res = await fetchApi(url, fetchOpts);
 
   if (!res.ok) {
     throw new Error(`Failed to fetch tag facets: ${res.status}`);
@@ -226,7 +235,7 @@ export async function searchArticles(
   }
 
   const url = `${API_BASE_URL}/users/${userName}/articles/search?${queryParts.join('&')}`;
-  const res = await fetch(url, { cache: 'no-store', signal: opts.signal });
+  const res = await fetchApi(url, { cache: 'no-store', signal: opts.signal });
 
   if (!res.ok) {
     throw new Error(`Failed to search articles: ${res.status}`);
@@ -253,7 +262,7 @@ export async function getMoments(
     ? { cache: 'no-store' as const, signal: opts.signal }
     : { signal: opts.signal };
 
-  const res = await fetch(url, fetchOpts);
+  const res = await fetchApi(url, fetchOpts);
 
   if (!res.ok) {
     throw new Error(`Failed to fetch moments: ${res.status}`);
@@ -263,7 +272,7 @@ export async function getMoments(
 }
 
 export async function getArticleBySlug(userName: string, slug: string): Promise<Article | null> {
-  const res = await fetch(`${API_BASE_URL}/users/${userName}/articles/${slug}`);
+  const res = await fetchApi(`${API_BASE_URL}/users/${userName}/articles/${slug}`);
 
   if (res.status === 404) {
     return null;

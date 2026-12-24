@@ -2,6 +2,7 @@
 import * as cdk from 'aws-cdk-lib';
 import { AdminStack } from '../lib/admin/admin-stack.js';
 import { TidbProxyLogAnalyticsStack } from '../lib/analytics/tidb-proxy-log-analytics-stack.js';
+import { DevSiteAuthStack } from '../lib/api/dev-site-auth-stack.js';
 import { MainStack } from '../lib/api/main-stack.js';
 import { getConfig, getLogAnalyticsConfig, getProxyConfig } from '../lib/config.js';
 import { DeployRoleStack } from '../lib/deployment/deploy-role-stack.js';
@@ -62,6 +63,13 @@ const virginiaCertificateStack = new VirginiaCertificateStack(
 );
 virginiaCertificateStack.addDependency(globalDnsStack);
 
+const devSiteAuth =
+  config.stageName.long === 'dev'
+    ? new DevSiteAuthStack(app, 'd-st-site-auth', {
+        env: { account: config.cdkEnv.account, region: REGIONS.TOKYO },
+      })
+    : undefined;
+
 const mainStack = new MainStack(app, `${config.stageName.short}-${config.projectName.short}-main`, {
   projectName: config.projectName,
   stageName: config.stageName,
@@ -82,6 +90,7 @@ const mainStack = new MainStack(app, `${config.stageName.short}-${config.project
   },
 });
 
+if (devSiteAuth) mainStack.addDependency(devSiteAuth);
 mainStack.addDependency(globalDnsStack);
 // 公開サイトの CloudFront が us-east-1 の apex 用証明書を使う
 mainStack.addDependency(virginiaCertificateStack);

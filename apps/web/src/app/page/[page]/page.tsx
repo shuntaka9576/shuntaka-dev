@@ -33,9 +33,12 @@ export default async function PostsPaginationPage({ params }: PageProps) {
   const page = parsePage(rawPage);
   if (page === null) notFound();
 
-  // 範囲外ページ判定用に全件取得する
-  const probe = await getCachedArticles(USER_NAME, { perPage: 'all' });
-  if (probe.articles.length <= (page - 1) * ARTICLES_PER_PAGE) notFound();
+  // トップと同じキャッシュを使い、範囲外の大きなページ番号を API に渡さない。
+  const { totalPages } = await getCachedArticles(USER_NAME, {
+    page: 1,
+    perPage: ARTICLES_PER_PAGE,
+  });
+  if (page > totalPages) notFound();
 
   return <ArticleListView page={page} baseHref="/" />;
 }
