@@ -37,6 +37,7 @@
     "apigwv",
     "apiserver",
     "applicationautoscaling",
+    "applinks",
     "augroup",
     "authkey",
     "autobuild",

@@ -194,8 +194,8 @@ sequenceDiagram
   S->>A: GET /api/auth/oauth2/authorize
   A-->>S: ログイン画面（パスキー / GitHub）
   S->>A: ログイン
-  A-->>S: 302 https://shuntaka.dev/ios/callback（code と state）
-  S-->>App: Universal Link のコールバックで code を受け取る
+  A-->>S: 302 redirect_uri（code と state）
+  S-->>App: コールバックで code を受け取る（経路は下記）
   App->>A: POST /api/auth/oauth2/token（code と code_verifier）
   A-->>App: access token と refresh token
   App->>App: refresh token を Keychain、access token はメモリ
@@ -203,9 +203,65 @@ sequenceDiagram
   App->>A: 期限切れで refresh_token grant（ローテーション）
 ```
 
-- コールバックはカスタム URL スキームを使わず、Associated Domains（apple-app-site-association）で関連付けた HTTPS にする。他のアプリに横取りされない。ASWebAuthenticationSession の HTTPS コールバックは iOS 17.4 以上が条件
-- apple-app-site-association は `https://shuntaka.dev/.well-known/` から apps/auth が返す
+- コールバックの経路は下の「開発者アカウントとコールバックの経路」に書く。最終的には Associated Domains で関連付けた HTTPS（Universal Link）にする
 - Keychain は端末だけに置き、iCloud キーチェーンに同期しない
+
+#### 開発者アカウントとコールバックの経路
+
+ログインからアプリに戻るコールバックには 2 つの経路がある。どちらを使えるかは Apple Developer Program（年 99 ドル）に入っているかで決まる。
+
+経緯は次のとおり。
+
+- 2026-12-22 の時点では、Universal Link の HTTPS コールバック（経路 2）だけで設計した。カスタム URL スキームは、ほかのアプリも同じスキームを名乗れるため（RFC 8252 の 8.6）
+- 2026-12-25 に、個人のアプリで Apple Developer Program が要るかを確かめた。HTTPS コールバックの host は「アプリに関連付けたドメイン」でなければならない（[`https(host:path:)`](<https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)>)）。その関連付けに使う Associated Domains は、無料のアカウントでは使えない。経路 2 は有料が前提だった
+- 無料のアカウントで使える iOS の機能は App Groups、Background Modes、Data Protection、HealthKit、HomeKit、Inter-App Audio、Keychain Sharing、Maps、Wireless Accessory Configuration の 9 つだけ（[Supported capabilities (iOS)](https://developer.apple.com/help/account/reference/supported-capabilities-ios)）。Associated Domains、App Attest、Push Notifications、Sign in with Apple は含まれない。Keychain に保存するだけなら機能の追加は要らない
+
+| 項目                       | 経路 1: 無料のアカウント + カスタム URL スキーム                                                                                                                                    | 経路 2: Apple Developer Program + Universal Link                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 費用                       | 無料                                                                                                                                                                                | 年 99 ドル                                                                             |
+| redirect_uri               | `dev.shuntaka.app:/oauth/callback`（RFC 8252 の 7.1。自分のドメインを逆にしたスキーム）                                                                                             | `https://shuntaka.dev/ios/callback`                                                    |
+| ASWebAuthenticationSession | `callback: .customScheme("dev.shuntaka.app")`                                                                                                                                       | `callback: .https(host: "shuntaka.dev", path: "/ios/callback")`。iOS 17.4 以上         |
+| アプリの設定               | 要らない。スキームを Info.plist に登録しなくても、セッションがコールバックを受け取る                                                                                                | Associated Domains に `applinks:shuntaka.dev` と `webcredentials:shuntaka.dev`         |
+| サーバーの設定             | Better Auth の iOS クライアントにこの redirect_uri を登録する                                                                                                                       | 同じく登録する。加えて `/.well-known/apple-app-site-association` を apps/auth から返す |
+| 横取り                     | コールバックはセッションが直接受け取り、OS 経由でほかのアプリに渡らない。ただし、ほかのアプリが同じ client_id とスキームで自分のセッションを開けば、クライアントになりすませる      | 関連付けたドメインを OS が確かめるので、ほかのアプリはこのコールバックを使えない       |
+| 横取りへの対策             | PKCE S256 + state。authorize で同意画面を省かない（RFC 8252 の 8.6）。ログインはパスキーなので、なりすましたアプリでも本人の操作が要る                                              | PKCE S256 + state                                                                      |
+| ログイン画面のパスキー     | 使える見込み。ログイン画面は Web なので、rpID `shuntaka.dev` の WebAuthn になる（要検証）                                                                                           | 使える                                                                                 |
+| ネイティブのパスキー       | 使えない                                                                                                                                                                            | 使える（`webcredentials`）                                                             |
+| App Attest                 | 使えない                                                                                                                                                                            | 使える                                                                                 |
+| 実機に入れたアプリの期限   | 7 日。毎週 Xcode から入れ直す                                                                                                                                                       | 開発用のプロビジョニングプロファイルで 1 年                                            |
+| 上限                       | 端末は 3 台、1 台に入れられるアプリは 3 つ、App ID は 10 個。端末と App ID の登録は 7 日で切れる（[Compare memberships](https://developer.apple.com/support/compare-memberships/)） | 個人で使う範囲では気にしなくてよい                                                     |
+| 配布                       | できない。TestFlight も使えない                                                                                                                                                     | TestFlight、App Store                                                                  |
+
+経路 2 の apple-app-site-association は次の形にする。Team ID は加入後に決まり、bundle ID の `dev.shuntaka.app` は仮。
+
+```json
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["<Team ID>.dev.shuntaka.app"],
+        "components": [{ "/": "/ios/callback" }]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["<Team ID>.dev.shuntaka.app"]
+  }
+}
+```
+
+- `Content-Type: application/json` で、リダイレクトせずに返す。Apple は自分の CDN を経由して取りに来る
+- CloudFront では `/.well-known/apple-app-site-association` を apps/auth に向ける
+
+経路 1 から経路 2 に移るときは次の順にする。
+
+1. Apple Developer Program に入り、アプリに Associated Domains を付ける
+2. apple-app-site-association を出す
+3. Better Auth の iOS クライアントに HTTPS の redirect_uri を足す（redirect_uri は完全一致で比べる）
+4. アプリのコールバックを `.https(host:path:)` に替える
+5. アプリが移ったら、カスタムスキームの redirect_uri を消す。残すとなりすましの経路が残る
+
+加入する時期は未決事項に置く。
 
 ### MCP
 
@@ -213,40 +269,41 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 
 ### セキュリティ方針
 
-| 脅威・論点                       | 対策                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| フィッシング                     | パスキーを主にする。パスワードを持たない                                                                     |
-| XSS でのトークン窃取             | refresh token は HttpOnly。access token は JS の変数だけで 10 分。CSP を入れる                               |
-| CSRF                             | refresh・ログアウトは POST だけ。Origin を検証する（Better Auth の `trustedOrigins`）。SameSite              |
-| サブドメインからの Cookie 上書き | `__Host-` 接頭辞。Domain 属性は付けない                                                                      |
-| refresh token の盗用             | ローテーション + 再利用検知（ファミリーごと失効）+ 猶予 5 秒 + ファミリーの絶対期限                          |
-| 確認と更新の競合                 | `UPDATE ... WHERE used_at IS NULL` の更新件数で判定する                                                      |
-| ネイティブのリダイレクト横取り   | Universal Link の HTTPS コールバック + PKCE S256 + state                                                     |
-| 端末内の保存                     | Keychain（ThisDeviceOnly）                                                                                   |
-| トークンの使い回し               | `aud` をリソースごとに分ける（RFC 8707 の resource）。blog-api 用のトークンは MCP で使えない                 |
-| トークンの形式                   | JWT（`typ: at+jwt`、RFC 9068）。リソースサーバーは iss / aud / exp / typ を JWKS で検証する                  |
-| ログからの漏洩                   | Cookie と Authorization をアプリのログに出さない。CloudFront の標準ログで Cookie を記録しない                |
-| DB の権限                        | DSQL のロールを IAM ロールに紐付け、スキーマ単位で GRANT する                                                |
-| 総当たり                         | Better Auth の rate limit（DSQL に保存）                                                                     |
-| 秘密情報                         | `BETTER_AUTH_SECRET` と GitHub OAuth のシークレットは SSM SecureString。VPC が無いので Lambda から直接読める |
+| 脅威・論点                       | 対策                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| フィッシング                     | パスキーを主にする。パスワードを持たない                                                                                  |
+| XSS でのトークン窃取             | refresh token は HttpOnly。access token は JS の変数だけで 10 分。CSP を入れる                                            |
+| CSRF                             | refresh・ログアウトは POST だけ。Origin を検証する（Better Auth の `trustedOrigins`）。SameSite                           |
+| サブドメインからの Cookie 上書き | `__Host-` 接頭辞。Domain 属性は付けない                                                                                   |
+| refresh token の盗用             | ローテーション + 再利用検知（ファミリーごと失効）+ 猶予 5 秒 + ファミリーの絶対期限                                       |
+| 確認と更新の競合                 | `UPDATE ... WHERE used_at IS NULL` の更新件数で判定する                                                                   |
+| ネイティブのリダイレクト横取り   | PKCE S256 + state。経路 1（カスタムスキーム）では同意画面を省かない。経路 2 で Universal Link の HTTPS コールバックにする |
+| 端末内の保存                     | Keychain（ThisDeviceOnly）                                                                                                |
+| トークンの使い回し               | `aud` をリソースごとに分ける（RFC 8707 の resource）。blog-api 用のトークンは MCP で使えない                              |
+| トークンの形式                   | JWT（`typ: at+jwt`、RFC 9068）。リソースサーバーは iss / aud / exp / typ を JWKS で検証する                               |
+| ログからの漏洩                   | Cookie と Authorization をアプリのログに出さない。CloudFront の標準ログで Cookie を記録しない                             |
+| DB の権限                        | DSQL のロールを IAM ロールに紐付け、スキーマ単位で GRANT する                                                             |
+| 総当たり                         | Better Auth の rate limit（DSQL に保存）                                                                                  |
+| 秘密情報                         | `BETTER_AUTH_SECRET` と GitHub OAuth のシークレットは SSM SecureString。VPC が無いので Lambda から直接読める              |
 
 ### 庭で後から試すこと
 
 - DPoP（RFC 9449）で iOS の refresh token を Secure Enclave の鍵に縛る。Better Auth が対応していなければ自前で実装する
-- App Attest で正規のアプリからの要求かを確かめる
-- iOS ネイティブのパスキー（ASAuthorizationController + `webcredentials:shuntaka.dev`）
+- App Attest で正規のアプリからの要求かを確かめる（Apple Developer Program が要る）
+- iOS ネイティブのパスキー（ASAuthorizationController + `webcredentials:shuntaka.dev`。Apple Developer Program が要る）
 - Web の DBSC（Device Bound Session Credentials）
 - BFF（トークンをすべてサーバーに置く）方式との比較
 
 ## 未決事項
 
-| 論点                 | 案                                                                                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| 認証で守る機能       | 当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS と Web で共有する機能（あとで読むなど）を足すかは別途決める |
-| iOS アプリの範囲     | 公開 API での記事の閲覧 + ログイン + アカウント画面から始める                                                                                   |
-| 計装                 | otel-collector が無くなる。まずは Lambda 標準のログ・メトリクスに寄せ、トレースが要るなら CloudWatch の OTLP エンドポイントへ直接送る           |
-| CSP                  | Next.js の nonce はページの動的レンダリングが要り、キャッシュと両立しない。CloudFront のレスポンスヘッダーポリシーとハッシュで組めるか調べる    |
-| 保護ルートの置き場所 | blog-api に `/api/me/*` を足す想定。下の OAC の検証で Authorization が届かなければ、別の endpoint に分ける                                      |
+| 論点                               | 案                                                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 認証で守る機能                     | 当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS と Web で共有する機能（あとで読むなど）を足すかは別途決める                        |
+| iOS アプリの範囲                   | 公開 API での記事の閲覧 + ログイン + アカウント画面から始める                                                                                                          |
+| Apple Developer Program の加入時期 | 経路 1（無料 + カスタムスキーム）で Phase H を始め、Better Auth との接続を確かめる。Universal Link・ネイティブのパスキー・App Attest を試す段階で加入して経路 2 に移る |
+| 計装                               | otel-collector が無くなる。まずは Lambda 標準のログ・メトリクスに寄せ、トレースが要るなら CloudWatch の OTLP エンドポイントへ直接送る                                  |
+| CSP                                | Next.js の nonce はページの動的レンダリングが要り、キャッシュと両立しない。CloudFront のレスポンスヘッダーポリシーとハッシュで組めるか調べる                           |
+| 保護ルートの置き場所               | blog-api に `/api/me/*` を足す想定。下の OAC の検証で Authorization が届かなければ、別の endpoint に分ける                                                             |
 
 ## 要検証
 
@@ -258,6 +315,9 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - S3 Vectors のメタデータのフィルタで、タグの AND / OR 絞り込みとページングが [2026-07-18 の再設計](../2026-07-18-vector-search-pagination-redesign/index.md) と同じ結果になるか
 - Ruri のコールドスタート（モデルの読み込み）が検索の初回にどれだけ乗るか
 - `/.well-known/oauth-authorization-server/api/auth`（パス付き issuer のメタデータ）を CloudFront から apps/auth に届けられるか
+- 経路 1 で、ASWebAuthenticationSession のログイン画面からパスキー（rpID `shuntaka.dev`）でログインできるか
+- 経路 2 で、`.https(host:path:)` のコールバックに要る Associated Domains のサービスが `applinks` と `webcredentials` のどちらか。Apple のドキュメントは「アプリに関連付けたドメイン」としか書いていない
+- 経路 2 で、`/ios/callback` への 302 をセッションが読み込まずに受け取るか。読み込むなら code がクエリで CloudFront のログに残るので、そのパスはログでクエリを落とす
 
 ## 実装フェーズ
 
@@ -270,7 +330,7 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - [ ] Phase E: tidb-proxy とログ分析のスタックを消す。自宅クラスタは最終ダンプを S3 に置いてから止める
 - [ ] Phase F: apps/auth（Better Auth、`auth` スキーマ、パスキー / GitHub）と Web の refresh token
 - [ ] Phase G: MCP の認可サーバーを Better Auth に移し、Cognito・DynamoDB・Secrets Manager を消す
-- [ ] Phase H: iOS アプリ（ASWebAuthenticationSession + PKCE、Keychain、Associated Domains）
+- [ ] Phase H: iOS アプリ（ASWebAuthenticationSession + PKCE、Keychain）。経路 1 で始め、Apple Developer Program に入ったら Associated Domains を付けて経路 2 に移る
 - [ ] Phase I: ドキュメントの更新（`CLAUDE.md`、`01_development.md`、`02_cluster.md` の扱い、構成図の drawio、tbls）。prd の残ったバケットとユーザープールを退避してから消す
 
 ## 作業ログ
@@ -280,3 +340,9 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - 方針を決め、次期構成を整理した
 - 検索は Ruri v3 を使う。DSQL は pgvector を含む拡張に対応していない（[Aurora DSQL でサポートされていない PostgreSQL 機能](https://docs.aws.amazon.com/ja_jp/aurora-dsql/latest/userguide/working-with-postgresql-compatibility-unsupported-features.html)）ので、ベクトルは S3 Vectors に置く
 - モバイルは Swift（iOS のみ）。Better Auth のクライアント SDK は使えないので、標準の OAuth 2.1 + PKCE で繋ぐ
+
+### 2026-12-25
+
+- 個人のアプリで Apple Developer Program が要るかを確かめた。設計どおりの Universal Link の HTTPS コールバック、ネイティブのパスキー、App Attest は、どれも無料のアカウントでは使えない機能（Associated Domains、App Attest）に依存していた
+- 確かめた資料は [Supported capabilities (iOS)](https://developer.apple.com/help/account/reference/supported-capabilities-ios)、[`ASWebAuthenticationSession.Callback.https(host:path:)`](<https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)>)、[Compare memberships](https://developer.apple.com/support/compare-memberships/)、[Apple Developer Program](https://developer.apple.com/programs/)（年 99 ドル）。対応表はテキストでは取れなかったので、ブラウザで表を読んだ
+- コールバックを 2 つの経路（無料 + カスタムスキーム、有料 + Universal Link）に分けて書き、移り方と加入時期の案を足した
