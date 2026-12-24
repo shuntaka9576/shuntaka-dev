@@ -11,14 +11,25 @@ async function getSitemap(): Promise<MetadataRoute.Sitemap> {
   'use cache';
   cacheLife('sitemap');
 
-  const { articles } = await getCachedArticles(USER_NAME, { perPage: 'all' });
-
-  const articleUrls: MetadataRoute.Sitemap = articles.map((article) => ({
-    url: `${SITE_URL}/${USER_NAME}/articles/${article.slug}`,
-    lastModified: formatDate(article.updatedAt ? new Date(article.updatedAt) : new Date()),
-    changeFrequency: 'yearly',
-    priority: 0.5,
-  }));
+  // perPage=all は API の 1 回の取得上限。最初の応答の総ページ数まで順に取得する。
+  const first = await getCachedArticles(USER_NAME, { page: 1, perPage: 'all' });
+  const articleUrls: MetadataRoute.Sitemap = [];
+  const seen = new Set<string>();
+  for (let page = 1; page <= first.totalPages; page++) {
+    const { articles } =
+      page === 1 ? first : await getCachedArticles(USER_NAME, { page, perPage: 'all' });
+    for (const article of articles) {
+      // 取得中に記事が公開されてページ境界がずれても、同じ URL は一度だけ載せる。
+      if (seen.has(article.slug)) continue;
+      seen.add(article.slug);
+      articleUrls.push({
+        url: `${SITE_URL}/${USER_NAME}/articles/${article.slug}`,
+        lastModified: formatDate(article.updatedAt ? new Date(article.updatedAt) : new Date()),
+        changeFrequency: 'yearly',
+        priority: 0.5,
+      });
+    }
+  }
 
   return [
     {
