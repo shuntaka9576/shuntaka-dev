@@ -6,12 +6,12 @@
 
 現在は [MCP サーバー](../../98_tasks/2026-10-30-blog-mcp-server/index.md)専用の CloudFront と Web Function がある。Next.js の Route Handler から既存の Hono アプリを呼び出せれば、ブログと MCP を合わせて Web Function を 3 つから 2 つに減らせる。
 
-| 処理 | 現在 | 統合案 |
-| --- | --- | --- |
-| ページ・静的資源 | Next.js | Next.js |
-| 公開・認証付き MCP | `mcp.shuntaka.dev` の Hono | `shuntaka.dev/mcp` と `/auth/mcp` を Next.js で受けて Hono に渡す |
-| `/api/*` と GitHub Webhook の受付 | Rust / Axum の blog-api | 現状維持 |
-| Webhook の非同期処理 | 署名を再検証する Event Function | 現状維持 |
+| 処理                              | 現在                            | 統合案                                                            |
+| --------------------------------- | ------------------------------- | ----------------------------------------------------------------- |
+| ページ・静的資源                  | Next.js                         | Next.js                                                           |
+| 公開・認証付き MCP                | `mcp.shuntaka.dev` の Hono      | `shuntaka.dev/mcp` と `/auth/mcp` を Next.js で受けて Hono に渡す |
+| `/api/*` と GitHub Webhook の受付 | Rust / Axum の blog-api         | 現状維持                                                          |
+| Webhook の非同期処理              | 署名を再検証する Event Function | 現状維持                                                          |
 
 ## 判断のポイント
 

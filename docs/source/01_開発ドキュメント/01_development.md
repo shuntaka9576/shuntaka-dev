@@ -5,6 +5,7 @@
 ![アーキテクチャ図](assets/architecture.drawio.png)
 
 (dev-site-routing)=
+
 ### 開発環境の差分（shuntaka.me）
 
 開発サイトでは CloudFront がキャッシュを参照する前に Basic 認証とアクセス先を確認する。本番の `shuntaka.dev` にはこの認証を適用しない。
@@ -405,6 +406,7 @@ aws ecs update-service --cluster tidb-proxy --service tidb-proxy --force-new-dep
 ```
 
 (dev-site-auth)=
+
 #### 開発サイトの Basic 認証（dev のみ）
 
 GitHub Actions の Deploy で `dev` の `mcp`、`main`、`all` を選ぶと、先に CDK の `d-st-site-auth` スタックが適用される。開発サイトの認証情報を手作業で登録する必要はない。本番にはこのスタックを作らない。
