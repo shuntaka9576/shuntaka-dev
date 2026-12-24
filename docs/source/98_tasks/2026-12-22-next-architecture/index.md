@@ -25,19 +25,21 @@
 
 2026-12-25 に、開発サイト（`shuntaka.me`）の Basic 認証と検索対策（#918、#919）を次期構成の前提に加えた（[開発サイトの保護と検索対策](#開発サイトの保護と検索対策)）。
 
+同じ日に、Mac mini の self-hosted runner もやめることにした。ランナーが 1 台しかなく、リリース PR のマージで dev と prd のデプロイが直列に並んで本番の配信が待たされたため。デプロイは GitHub ホストの arm64 Linux ランナーに移す。
+
 ## 決定事項
 
-| 論点           | 決定                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 自宅クラスタ   | 廃止。TiDB / PLaMo Embedding / Grafana など k8s 上のものはすべて止める                                              |
-| DB             | Aurora DSQL。stage ごとに 1 クラスタ                                                                                |
-| moments        | 削除                                                                                                                |
-| 管理系         | admin-web / admin-api / Cognito（admin 用）、web-todo、labs をすべて削除                                            |
-| 検索           | 埋め込みを Ruri v3 に替え、ベクトルは S3 Vectors に置く（DSQL は pgvector 非対応、PLaMo は Mini PC と一緒に消える） |
-| 認証           | Better Auth を新設。Web は記事の方式（refresh token を HttpOnly Cookie）、iOS は OAuth 2.1 + PKCE（RFC 8252）       |
-| モバイル       | Swift（iOS のみ）                                                                                                   |
-| MCP の認証あり | Better Auth を認可サーバーにして統合。Cognito と mcp-server の自前の認可サーバーを消す                              |
-| 自前ランナー   | Mac mini の self-hosted runner は残す（aarch64 の musl ビルド用。Mini PC クラスタとは別物）                         |
+| 論点           | 決定                                                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 自宅クラスタ   | 廃止。TiDB / PLaMo Embedding / Grafana など k8s 上のものはすべて止める                                                                                                    |
+| DB             | Aurora DSQL。stage ごとに 1 クラスタ                                                                                                                                      |
+| moments        | 削除                                                                                                                                                                      |
+| 管理系         | admin-web / admin-api / Cognito（admin 用）、web-todo、labs をすべて削除                                                                                                  |
+| 検索           | 埋め込みを Ruri v3 に替え、ベクトルは S3 Vectors に置く（DSQL は pgvector 非対応、PLaMo は Mini PC と一緒に消える）                                                       |
+| 認証           | Better Auth を新設。Web は記事の方式（refresh token を HttpOnly Cookie）、iOS は OAuth 2.1 + PKCE（RFC 8252）                                                             |
+| モバイル       | Swift（iOS のみ）                                                                                                                                                         |
+| MCP の認証あり | Better Auth を認可サーバーにして統合。Cognito と mcp-server の自前の認可サーバーを消す                                                                                    |
+| 自前ランナー   | やめる。デプロイを GitHub ホストの `ubuntu-24.04-arm` に移し、Mac mini の self-hosted runner を外す（公開リポジトリなので無料。Lambda と同じ arm64 Linux でビルドできる） |
 
 ## 次期構成図
 
@@ -57,24 +59,26 @@
 - 図は本番（`shuntaka.dev`）を描いている。開発（`shuntaka.me`）だけにある Basic 認証は[開発環境の差分](dev-site-routing)の図を参照
 - `shuntaka.dev` の CloudFront に `/api/auth/*` と `/.well-known/*` の behavior が増える。`/api/*` より先に評価されるよう並べる
 - 右側の k8s クラスタ（TiDB / PLaMo / Grafana）と Tailnet が無くなる
+- デプロイは Mac mini の self-hosted runner ではなく、GitHub ホストの `ubuntu-24.04-arm` で行う（図の右上）
 
 確定したら、この図で `01_開発ドキュメント/assets/architecture.drawio.png` を置き換える。
 
 ## 撤去対象
 
-| 区分                   | 対象                                                                                                                                           | 主な場所                                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| 自宅クラスタ           | GMKtec ×3 とスイッチ、k8s、TiDB（blog_dev / blog_prd）、PLaMo Embedding、Grafana / Prometheus / NgMonitoring                                   | `cluster/`、`docs/source/01_開発ドキュメント/02_cluster.md`                                                |
-| Tailscale              | tidb-proxy の `tag:proxy` デバイスと ACL、OAuth クライアント（`/shared/shuntaka/tailscale/*`）                                                 | Tailscale の管理画面、SSM                                                                                  |
-| egress ゲートウェイ    | `st-tidb-proxy`（VPC、ECS Fargate、ECR、Cloud Map、squid、otel-collector、FireLens）、egress network connector、blog-api の VPC 設定と SG      | `iac/aws/lib/proxy/`、`iac/aws/ecspresso/`、`apps/tidb-proxy/`、`.github/workflows/deploy-tidb-proxy.yaml` |
-| ログ分析               | `st-tidb-proxy-logs`（S3 Tables、Firehose、Athena）                                                                                            | `iac/aws/lib/analytics/`                                                                                   |
-| 管理画面               | `AdminStack` 一式（Cognito、admin-api Lambda、HTTP API、EventBridge の todo 生成、SPA バケット、CloudFront、Route 53 の admin / images）       | `iac/aws/lib/admin/`、`apps/admin-api/`、`apps/admin-web/`                                                 |
-| web-todo               | `todo_*` の 7 テーブル                                                                                                                         | `apps/admin-api/src/todo/`                                                                                 |
-| labs                   | labs-web、lab 画像バケット、blog-api の lab 同期（`LAB_REPO_FULL_NAME`）、`labs` / `lab_chapters`、GitHub App の lab-contents へのインストール | `apps/labs-web/`、`apps/blog-api` の labs 関連                                                             |
-| moments                | `/users/{name}/moments`、apps/web の `/moments` とナビのタブ、`moments` テーブル、images バケット                                              | `apps/blog-api` の users_moments、`apps/web/src/app/moments/`、`apps/web/src/components/Moment*.tsx`       |
-| MCP の自前認可サーバー | DynamoDB（grant）、Secrets Manager（署名・暗号化の鍵）、Cognito の MCP 用クライアントと managed login のドメイン                               | `apps/mcp-server/src/oauth/`、`iac/aws/lib/mcp/`                                                           |
-| TiDB 用ツール          | tidb-seeder、tidb-embedder、`dsql-cli/dsl-tidb`（移行が終わってから）                                                                          | `tools/`                                                                                                   |
-| その他の TiDB 前提     | `admin_sessions`、`article_embedding_chunks`、tbls の接続先、ローカル開発の Tailnet 直結                                                       | `docs/.tbls.yaml`、`apps/blog-api/Makefile.toml`                                                           |
+| 区分                   | 対象                                                                                                                                                              | 主な場所                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 自宅クラスタ           | GMKtec ×3 とスイッチ、k8s、TiDB（blog_dev / blog_prd）、PLaMo Embedding、Grafana / Prometheus / NgMonitoring                                                      | `cluster/`、`docs/source/01_開発ドキュメント/02_cluster.md`                                                |
+| Tailscale              | tidb-proxy の `tag:proxy` デバイスと ACL、OAuth クライアント（`/shared/shuntaka/tailscale/*`）                                                                    | Tailscale の管理画面、SSM                                                                                  |
+| egress ゲートウェイ    | `st-tidb-proxy`（VPC、ECS Fargate、ECR、Cloud Map、squid、otel-collector、FireLens）、egress network connector、blog-api の VPC 設定と SG                         | `iac/aws/lib/proxy/`、`iac/aws/ecspresso/`、`apps/tidb-proxy/`、`.github/workflows/deploy-tidb-proxy.yaml` |
+| ログ分析               | `st-tidb-proxy-logs`（S3 Tables、Firehose、Athena）                                                                                                               | `iac/aws/lib/analytics/`                                                                                   |
+| 管理画面               | `AdminStack` 一式（Cognito、admin-api Lambda、HTTP API、EventBridge の todo 生成、SPA バケット、CloudFront、Route 53 の admin / images）                          | `iac/aws/lib/admin/`、`apps/admin-api/`、`apps/admin-web/`                                                 |
+| web-todo               | `todo_*` の 7 テーブル                                                                                                                                            | `apps/admin-api/src/todo/`                                                                                 |
+| labs                   | labs-web、lab 画像バケット、blog-api の lab 同期（`LAB_REPO_FULL_NAME`）、`labs` / `lab_chapters`、GitHub App の lab-contents へのインストール                    | `apps/labs-web/`、`apps/blog-api` の labs 関連                                                             |
+| moments                | `/users/{name}/moments`、apps/web の `/moments` とナビのタブ、`moments` テーブル、images バケット                                                                 | `apps/blog-api` の users_moments、`apps/web/src/app/moments/`、`apps/web/src/components/Moment*.tsx`       |
+| MCP の自前認可サーバー | DynamoDB（grant）、Secrets Manager（署名・暗号化の鍵）、Cognito の MCP 用クライアントと managed login のドメイン                                                  | `apps/mcp-server/src/oauth/`、`iac/aws/lib/mcp/`                                                           |
+| self-hosted runner     | Mac mini の runner の登録、`reusable-deploy.yaml` の `runs-on: [self-hosted, macOS, ARM64]` と zizmor の無視指定、`brew install zig` など runner に残す前提の手順 | `.github/workflows/reusable-deploy.yaml`、GitHub の Settings → Actions → Runners                           |
+| TiDB 用ツール          | tidb-seeder、tidb-embedder、`dsql-cli/dsl-tidb`（移行が終わってから）                                                                                             | `tools/`                                                                                                   |
+| その他の TiDB 前提     | `admin_sessions`、`article_embedding_chunks`、tbls の接続先、ローカル開発の Tailnet 直結                                                                          | `docs/.tbls.yaml`、`apps/blog-api/Makefile.toml`                                                           |
 
 prd の images バケット・lab 画像バケット・Cognito ユーザープールは `RETAIN` / 削除保護付きなので、スタックを消しても残る。中身を退避してから手で消す。
 
@@ -366,12 +370,15 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - 開発サイトで、同一オリジンの fetch（`/api/auth/*`）にブラウザが覚えた Basic を付けるか（Chrome と Safari）
 - 開発サイトで、ASWebAuthenticationSession のログイン画面に Basic の入力が出るか
 - 開発の関数で Bearer を残して転送したとき、OAC の署名と両立してオリジンに届くか（上の OAC の項目と同じ論点）
+- `ubuntu-24.04-arm` でのデプロイの所要時間。今は Mac mini で 5〜7 分。Rust のリリースビルドと next build のキャッシュ（cargo と node_modules）をどう持つか
+- Mac mini に残っている前提を外せるか。`brew install zig` と cargo-zigbuild の再利用をやめ、arm64 Linux 上で `aarch64-unknown-linux-musl` を直接ビルドする（musl-tools か zig を毎回入れる）。Docker のビルドもそのまま動くか
 
 ## 実装フェーズ
 
 後のフェーズが前のフェーズに依存する。Cognito は MCP を移すまで残す。
 
 - [ ] Phase A: 構成図と方針の確定（この文書）
+- [ ] Phase R: デプロイを `ubuntu-24.04-arm` に移し、Mac mini の runner を外す。ほかの Phase と独立していて、いつでも先にできる。移す前後でデプロイの所要時間を比べる
 - [ ] Phase B: DSQL のスキーマ（`app`）とデータ移行、blog-api の Postgres 化と VPC の取り外し
 - [ ] Phase C: 検索の載せ替え（Ruri の Lambda、S3 Vectors、全記事の再埋め込み）
 - [ ] Phase D: moments・labs・web-todo・admin 画面の削除（Cognito はまだ残す）。開発の関数とテストから moments の許可を外し、TestFunction で確かめてから公開する
@@ -395,3 +402,4 @@ mcp-server はリソースサーバーだけになる。`/.well-known/oauth-prot
 - 確かめた資料は [Supported capabilities (iOS)](https://developer.apple.com/help/account/reference/supported-capabilities-ios)、[`ASWebAuthenticationSession.Callback.https(host:path:)`](<https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)>)、[Compare memberships](https://developer.apple.com/support/compare-memberships/)、[Apple Developer Program](https://developer.apple.com/programs/)（年 99 ドル）。対応表はテキストでは取れなかったので、ブラウザで表を読んだ
 - コールバックを 2 つの経路（無料 + カスタムスキーム、有料 + Universal Link）に分けて書き、移り方と加入時期の案を足した
 - 開発サイトの Basic 認証と検索対策（#918、#919）を次期構成の前提に加えた。開発の関数が `Authorization` を Basic に使うので、Better Auth の Bearer、iOS、MCP、apple-app-site-association とぶつかる点を洗い出し、例外の案を書いた。同日の 503 の教訓（関数は TestFunction で確かめる、ビルドが開発 API に依存する循環）も引き継いだ
+- self-hosted runner をやめることにした。#898 のマージで dev（#1045）と prd のデプロイが Mac mini 1 台に直列で並び、本番の配信が待たされた。リポジトリは公開なので GitHub ホストの arm64 Linux ランナーを無料で使える。構成図の Mac mini を GitHub Actions（`ubuntu-24.04-arm`）に替えた
