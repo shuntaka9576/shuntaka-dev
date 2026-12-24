@@ -162,11 +162,12 @@ robots.txt で開発サイト全体を拒否すると、クローラーはペー
 - 配信の成否は CDK の終了状態に加え、両関数の実行と実際のサイト・API・公開 MCP の応答で判断する。
 - PR #919 は4チェックすべてが成功。06時12分に `main` に squash マージし、[Deploy #1043](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51667917943)（`778938e`、`dev / all`）が自動起動した。
 
-### 別 PC で再開する場合（06時17分時点）
+### 別 PC で再開する場合（06時18分時点）
 
 **開発は復旧待ち。本番リリースを保留する。** 修正コードは `main` の `778938e` までマージ済み。このメモは `docs/seo-dev-handoff` で共有する。作業を再開するときは、最新の Deploy と実際の HTTP 応答を先に確認し、復旧済みの操作を繰り返さない。
 
 - 06時16分、#1043 は `CDK Deploy (main)` の Web ビルドで失敗。`generateStaticParams()` が最新記事を取得するときに稼働中の開発 API が 503 を返し、`Failed to fetch articles: 503` で停止した。CloudFront の関数を更新する前に失敗するため、同じビルドを再実行するだけでは解消しない。
+- 06時18分、AWS の読み取りで `d-st-main` の開発用 Web・API の2関数を確認した。各関数の LIVE と DEVELOPMENT でコードと設定が一致し、いずれも #918 のコードと同一だった。両関数は同じ KVS を参照し、#919 との差分はそれぞれ59行目の1行だけ。確認時点で未公開の別変更はなかった。
 - 復旧案は、承認を得て開発用 Web・API の2関数だけを先に直すこと。東京リージョンの `d-st-main` から対象を特定し、CloudFront の LIVE と DEVELOPMENT のソース・構成を比較する。#918 のコードと一致しない場合、または未公開の別変更があれば停止する。
 - `iac/aws/lib/api/dev-site-auth.ts` の `devViewerCode(false)`（Web）と `devViewerCode(true)`（API）を参照し、差分を #919 の `catch (error) {` だけに絞る。既存の KVS 関連付け、ランタイム、認証条件を維持し、ETag を照合して DEVELOPMENT を更新する。両方の `TestFunction` で未認証 GET が 401、Basic のチャレンジと `private, no-store` が返ることを確認してから公開する。関数を外すとサイトが再公開されるため、外さない。
 - API の復旧と公開 MCP の記事取得を確認後、同じ修正を含む `main` から `dev / all` で CDK を再適用し、下記の開発確認を行う。開発記事は引き続き公開 MCP 経由で取得できる。
