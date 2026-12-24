@@ -4,6 +4,19 @@
 
 ![アーキテクチャ図](assets/architecture.drawio.png)
 
+(dev-site-routing)=
+### 開発環境の差分（shuntaka.me）
+
+開発サイトでは CloudFront がキャッシュを参照する前に Basic 認証とアクセス先を確認する。本番の `shuntaka.dev` にはこの認証を適用しない。
+
+![開発環境の CloudFront 認証と Web・API・MCP・GitHub Webhook の経路](assets/architecture-dev.drawio.png)
+
+- 閲覧者は `viewer` でログインする。未認証のクローラーも同じ 401 を受け取る。CloudFront は Basic の `Authorization` をオリジンへ転送しない。
+- **公開 MCP 経由では引き続き誰でも開発の公開記事を読める。** `mcp` は MCP サーバーが記事一覧・詳細・検索・タグの GET に使う。Web サーバーの `web` は、これらに加えて moments の GET にも使える。
+- GitHub の例外は `Authorization` ヘッダーとクエリがない `POST /api/webhooks/github` に限る。CloudFront が署名ヘッダーの形式を確認し、blog-api がリクエスト本文の HMAC を検証する。
+
+認証情報の生成と登録は [開発サイトの初回構築](dev-site-auth) を参照。
+
 ### VPC 内 Lambda の共通 egress ゲートウェイ
 
 `tidb-proxy.internal` (ECS Fargate) は 1 ホスト名で複数サービスへの出口を担う[^tidb-proxy-name]。ホスト名は AWS Cloud Map の private DNS namespace `internal` + service `tidb-proxy` で解決され、ECS task の ENI 直 IP が A レコードとして登録される。Lambda 側はホスト名ではなくポート番号で行き先を選ぶ。
@@ -391,7 +404,27 @@ bunx dotenv -- cdk deploy -c stageName=dev st-tidb-proxy-logs --require-approval
 aws ecs update-service --cluster tidb-proxy --service tidb-proxy --force-new-deployment
 ```
 
-メインスタックのデプロイ
+(dev-site-auth)=
+#### 開発サイトの Basic 認証（dev のみ）
+
+GitHub Actions の Deploy で `dev` の `mcp`、`main`、`all` を選ぶと、先に CDK の `d-st-site-auth` スタックが適用される。開発サイトの認証情報を手作業で登録する必要はない。本番にはこのスタックを作らない。
+
+![開発環境の認証情報を CDK で初期化する流れ](assets/architecture-dev-init.drawio.png)
+
+初回に Secrets Manager が3用途のパスワードを生成する。専用 Lambda が照合用ハッシュを非公開の S3 に書き、CloudFront がストア `d-st-site-auth` の作成時に `basic-v1` として取り込む。ファイルの有効期限は1日。青い点線は SSM 経由で参照するストアと MCP 用シークレットの ARN を示す。[通常のアクセス時](dev-site-routing)は CloudFront がストア内のハッシュと照合する。
+
+手元で初回構築する場合だけ、`iac/aws` で次を実行してからメインスタックをデプロイする。Web のビルドが CDK の synth 時点で開発用のパスワードを読むため、初回は別の CDK 呼び出しで先に作成する。
+
+```bash
+bunx dotenv -- cdk deploy d-st-site-auth --exclusively -c stageName=dev
+```
+
+- **閲覧用の ID とパスワード**は東京リージョンの Secrets Manager で `/dev/shuntaka/site-auth/viewer` を開いて確認する。`web` と `mcp` はサーバー専用。
+- 通常の再デプロイではパスワードを再生成しない。[初期データの取り込み](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/kvs-with-functions-create.html)はストア作成時だけなので、パスワード単独の変更は認証エラーになる。更新時はストアのハッシュと利用側の切り替えも必要。
+
+稼働中の開発環境へ初めて導入する場合は [開発 MCP を先に配信する](../98_tasks/2026-12-20-search-console/index.md#初回公開の順序)。
+
+#### メインスタックのデプロイ
 
 ```bash
 export STAGE_NAME=""
