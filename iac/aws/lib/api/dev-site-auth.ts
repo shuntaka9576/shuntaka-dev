@@ -63,7 +63,7 @@ async function handler(event) {
   }
   try {
     if (!(await authorized(request, auth))) return challenge();
-  } catch {
+  } catch (error) {
     return challenge();
   }
   if (api) request.uri = request.uri.replace(/^\/api/, '') || '/';

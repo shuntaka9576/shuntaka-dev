@@ -44,6 +44,13 @@ function visit(
 }
 
 describe('dev viewer request', () => {
+  it('CloudFront Functions JS 2.0 で構文エラーになる catch 引数の省略を防ぐ', () => {
+    // Node.js の VM は引数なしの catch も受理するため、配信するソースを確認する。
+    for (const isApi of [false, true]) {
+      expect(devViewerCode(isApi)).not.toMatch(/\bcatch\s*\{/);
+    }
+  });
+
   it('認証済みの直後もクローラーを含む未認証リクエストは常に 401', async () => {
     for (const path of [
       '/',
