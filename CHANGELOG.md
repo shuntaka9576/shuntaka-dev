@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.1224.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1116.1...2026.1224.0) - 2026-12-24
+
+- feat: introduce AI-DLC via copy channel runtime by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/909
+- revert: introduce AI-DLC via copy channel runtime (#909) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/915
+- fix: 記事の正規 URL とサイトマップを修正し開発サイトを認証で保護する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/918
+- fix: CloudFront Functions の構文エラーによる開発サイトの 503 を解消する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/919
+
 ## [2026.1116.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1116.0...2026.1116.1) - 2026-11-16
 
 - ci: kayac/ecspresso-action@v3.0.0 に移行する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/896
