@@ -1,5 +1,11 @@
 # Changelog
 
+## [2026.1225.4](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.3...2026.1225.4) - 2026-12-25
+
+- docs: record Phase D as shipped and the AWS cleanup in the plan by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/939
+- docs: keep a memo of the postponed tasks and record the pre-migration TiDB dump by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/941
+- feat: move blog-api to Aurora DSQL and take it out of the VPC (Phase E) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/942
+
 ## [2026.1225.3](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.2...2026.1225.3) - 2026-12-25
 
 - feat: remove moments, the admin site, labs and Cognito (Phase D) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/937
