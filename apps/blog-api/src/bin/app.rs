@@ -6,9 +6,6 @@ use api::route::users_articles::build_users_articles_routers;
 use api::route::users_moments::build_users_moments_routers;
 use api::route::webhooks::build_webhooks_routers;
 use infrastructure::{
-    embedding::client::{
-        CachedEmbeddingClient, EmbeddingClient, EmbeddingClientImpl, QUERY_EMBEDDING_CACHE_CAPACITY,
-    },
     lambda::{EventInvoker, LambdaEventInvoker},
     s3::{LabImageStore, S3LabImageStore},
 };
@@ -96,29 +93,7 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|store| Arc::new(store) as Arc<dyn LabImageStore>);
 
-    // 検索のページ送りで同一クエリの embedding を再推論しないよう、また
-    // ページ間で同一ベクトル（= 同一の候補集合・順序）を保証するため cache を挟む
-    let embedding_client = app_config
-        .embedding
-        .endpoint
-        .as_deref()
-        .map(EmbeddingClientImpl::new)
-        .transpose()?
-        .map(|client| {
-            Arc::new(CachedEmbeddingClient::new(
-                Arc::new(client),
-                QUERY_EMBEDDING_CACHE_CAPACITY,
-            )) as Arc<dyn EmbeddingClient>
-        });
-
-    let registry = AppRegistry::new(
-        pool,
-        webhook_config,
-        event_invoker,
-        embedding_client,
-        lab_image_store,
-    )
-    .await;
+    let registry = AppRegistry::new(pool, webhook_config, event_invoker, lab_image_store).await;
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない

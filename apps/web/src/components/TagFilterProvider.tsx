@@ -199,16 +199,13 @@ export function TagFilterProvider({
 
   const pushFilterUrl = useCallback(
     (nextSelected: string[], nextMode: TagFilterMode, nextFilterPage: number, replace = false) => {
-      // 検索クエリ (?q=) は SearchProvider が管理する別軸なので、こちらの URL 更新でも保持する
-      const currentQ = new URLSearchParams(window.location.search).get('q');
       let url: string;
       if (nextSelected.length === 0) {
-        url = currentQ ? `${unfilteredHref}?q=${encodeURIComponent(currentQ)}` : unfilteredHref;
+        url = unfilteredHref;
       } else {
         const query = buildFilterQuery(nextSelected, nextMode);
         const pageParam = nextFilterPage > 1 ? `&page=${nextFilterPage}` : '';
-        const qParam = currentQ ? `&q=${encodeURIComponent(currentQ)}` : '';
-        url = `${baseHref}${query}${pageParam}${qParam}`;
+        url = `${baseHref}${query}${pageParam}`;
       }
       if (replace) {
         window.history.replaceState(null, '', url);
@@ -239,7 +236,7 @@ export function TagFilterProvider({
 
   const retry = useCallback(() => setRetryCount((c) => c + 1), []);
 
-  // FloatingSearchTagFilter の effect 依存に入るため参照を安定させる
+  // closeTagModal は effect の依存に入るため参照を安定させる
   const closeTagModal = useCallback(() => setTagModalOpen(false), []);
   const openTagModal = useCallback(() => setTagModalOpen(true), []);
 

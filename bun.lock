@@ -205,14 +205,6 @@
       "name": "shuntaka-preview.nvim",
       "version": "0.1.0",
     },
-    "tools/tidb-embedder": {
-      "name": "tidb-embedder",
-      "version": "0.1.0",
-      "dependencies": {
-        "commander": "^15.0.0",
-        "mysql2": "^3.27.0",
-      },
-    },
     "tools/tidb-seeder": {
       "name": "tidb-seeder",
       "version": "0.1.0",
@@ -1995,8 +1987,6 @@
     "tar": ["tar@7.5.22", "https://npm.flatt.tech/tar/-/tar-7.5.22.tgz", { "dependencies": { "@isaacs/fs-minipass": "^4.0.0", "chownr": "^3.0.0", "minipass": "^7.1.2", "minizlib": "^3.1.0", "yallist": "^5.0.0" } }, "sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA=="],
 
     "textextensions": ["textextensions@6.11.0", "https://npm.flatt.tech/textextensions/-/textextensions-6.11.0.tgz", { "dependencies": { "editions": "^6.21.0" } }, "sha512-tXJwSr9355kFJI3lbCkPpUH5cP8/M0GGy2xLO34aZCjMXBaK3SoPnZwr/oWmo1FdCnELcs4npdCIOFtq9W3ruQ=="],
-
-    "tidb-embedder": ["tidb-embedder@workspace:tools/tidb-embedder"],
 
     "tidb-seeder": ["tidb-seeder@workspace:tools/tidb-seeder"],
 

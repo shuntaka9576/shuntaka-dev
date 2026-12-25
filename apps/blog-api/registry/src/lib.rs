@@ -8,7 +8,7 @@ use adapter::{
         users_articles::UsersArticlesRepositoryImpl, users_moments::UsersMomentsRepositoryImpl,
     },
 };
-use infrastructure::{embedding::client::EmbeddingClient, lambda::EventInvoker, s3::LabImageStore};
+use infrastructure::{lambda::EventInvoker, s3::LabImageStore};
 use kernel::repository::{
     articles::ArticlesRepository, health::HealthCheckRepository, labs::LabsRepository,
     users::UsersRepository, users_articles::UsersArticlesRepository,
@@ -46,8 +46,6 @@ pub struct AppRegistry {
     webhook_config: WebhookConfig,
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
-    /// PLaMOへの到達経路がある環境でのみSome。未設定でも検索以外のAPIは起動する。
-    embedding_client: Option<Arc<dyn EmbeddingClient>>,
     /// Lambda 実行環境でのみ Some。lab 教材画像の S3 同期に使う。
     lab_image_store: Option<Arc<dyn LabImageStore>>,
 }
@@ -58,7 +56,6 @@ impl AppRegistry {
         pool: ConnectionPool,
         webhook_config: WebhookConfig,
         event_invoker: Option<Arc<dyn EventInvoker>>,
-        embedding_client: Option<Arc<dyn EmbeddingClient>>,
         lab_image_store: Option<Arc<dyn LabImageStore>>,
     ) -> Self {
         let health_check_repository = Arc::new(HealthCheckRepositoryImpl::new(pool.clone()));
@@ -77,7 +74,6 @@ impl AppRegistry {
             users_repository,
             webhook_config,
             event_invoker,
-            embedding_client,
             lab_image_store,
         }
     }
@@ -112,10 +108,6 @@ impl AppRegistry {
 
     pub fn event_invoker(&self) -> Option<Arc<dyn EventInvoker>> {
         self.event_invoker.clone()
-    }
-
-    pub fn embedding_client(&self) -> Option<Arc<dyn EmbeddingClient>> {
-        self.embedding_client.clone()
     }
 
     pub fn lab_image_store(&self) -> Option<Arc<dyn LabImageStore>> {

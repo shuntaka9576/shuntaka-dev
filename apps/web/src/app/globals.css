@@ -276,19 +276,6 @@ a:hover {
   outline-offset: 2px;
 }
 
-/* SearchInput: 親 div の focus-within ボーダーがフォーカス表示を担うので input 自身の outline は消す */
-[role='search'] input:focus-visible {
-  outline: none;
-}
-
-/* SearchInput: 独自のクリアボタンを置いているため、ブラウザネイティブの
-   検索キャンセルボタンを消す（残すと × が2つ並ぶ） */
-input[type='search']::-webkit-search-cancel-button,
-input[type='search']::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
 /* Article prose styles */
 .prose {
   line-height: var(--lh-body);

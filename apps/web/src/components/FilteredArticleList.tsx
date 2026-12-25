@@ -2,7 +2,6 @@
 
 import { ArticleCard } from '@/components/ArticleCard';
 import { ArticleCardSkeletonList } from '@/components/ArticleCardSkeleton';
-import { useSearch } from '@/components/SearchProvider';
 import { useTagFilter } from '@/components/TagFilterProvider';
 
 interface FilteredArticleListProps {
@@ -86,13 +85,11 @@ function FilterPagination({
 
 /**
  * 表示切替の優先順:
- *   1. `searching` (?q= が有効) → SearchProvider の結果を表示 (距離メーター付き)
- *   2. `filtering` (タグ選択が 1 件以上) → TagFilterProvider の結果を表示
- *   3. どちらも無い → SSR 済みの children (通常一覧 + Pagination)
+ *   1. `filtering` (タグ選択が 1 件以上) → TagFilterProvider の結果を表示
+ *   2. 無い → SSR 済みの children (通常一覧 + Pagination)
  *
- * ローディング / エラー / 0 件表示はそれぞれの provider の state から組み立てる。
- * 検索・タグ絞り込みとも onClick ベースのページネーションを表示する
- * （検索の totalCount は offset 非依存で安定するため、総ページ数は揺れない）。
+ * ローディング / エラー / 0 件表示は TagFilterProvider の state から組み立てる。
+ * 絞り込み結果には onClick ベースのページネーションを表示する。
  */
 export function FilteredArticleList({ userName, children }: FilteredArticleListProps) {
   const {
@@ -110,101 +107,6 @@ export function FilteredArticleList({ userName, children }: FilteredArticleListP
     isTagMatched,
   } = useTagFilter();
 
-  const {
-    searching,
-    results,
-    loading: searchLoading,
-    error: searchError,
-    submittedQuery,
-    searchPage,
-    searchTotalPages,
-    clearQuery,
-    retry: retrySearch,
-    setSearchPage,
-  } = useSearch();
-
-  // === 検索モード（最優先） ===
-  if (searching) {
-    // エラー状態（初回フェッチ失敗 = results が null）
-    if (searchError && results === null) {
-      return (
-        <div>
-          <p className="text-[length:var(--fs-caption)] text-[var(--color-text-muted)]">
-            検索に失敗しました。
-          </p>
-          <div className="mt-2 flex gap-3 text-[length:var(--fs-caption)]">
-            <button
-              type="button"
-              onClick={retrySearch}
-              className="text-[var(--color-text-muted)] underline"
-            >
-              再試行
-            </button>
-            <button
-              type="button"
-              onClick={clearQuery}
-              className="text-[var(--color-text-muted)] underline"
-            >
-              検索を解除
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (results === null && searchLoading) {
-      return <ArticleCardSkeletonList count={5} />;
-    }
-
-    const articles = results ?? [];
-    if (!searchLoading && articles.length === 0) {
-      return (
-        <div>
-          <p>「{submittedQuery}」に一致する記事はありません。</p>
-          <button
-            type="button"
-            onClick={clearQuery}
-            className="mt-2 text-[length:var(--fs-caption)] text-[var(--color-text-muted)] underline"
-          >
-            検索を解除
-          </button>
-        </div>
-      );
-    }
-
-    const priorityArticleIds = new Set(
-      articles
-        .filter((a) => a.thumbnail)
-        .slice(0, 2)
-        .map((a) => a.articleId),
-    );
-    return (
-      <div>
-        {searchLoading ? (
-          <ArticleCardSkeletonList count={5} />
-        ) : (
-          <>
-            {articles.map((article) => (
-              <ArticleCard
-                key={article.articleId}
-                article={article}
-                userName={userName}
-                priority={priorityArticleIds.has(article.articleId)}
-                distance={article.distance}
-              />
-            ))}
-            <FilterPagination
-              currentPage={searchPage}
-              totalPages={searchTotalPages}
-              onPageChange={setSearchPage}
-            />
-          </>
-        )}
-      </div>
-    );
-  }
-
-  // === タグ絞り込みモード ===
   if (!filtering) return children;
 
   if (tagError && fetchedArticles === null) {
