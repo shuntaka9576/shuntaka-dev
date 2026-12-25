@@ -1744,7 +1744,8 @@ sequenceDiagram
               していたため、チェックの起動主が <code>github-actions[bot]</code>
               になり、承認待ち（<code>action_required</code>）で止まっていた。tagpr を App
               <code>shuntaka-dev-utils</code> のトークンで動かすようにした（App には Pull requests
-              の書き込みがすでに付いていた）。次にリリース PR が更新されたときに確かめる
+              の書き込みがすでに付いていた）。2026.1225.1 のリリース PR
+              で、チェックが承認なしで走ることを確かめた
             </li>
             <li>
               <code>Cargo.lock</code>
@@ -1769,20 +1770,24 @@ sequenceDiagram
               <span class="phase-title">構成図と方針の確定（この文書）</span>
               確定したら <a href="#reflect">01 への反映</a>を行う
             </li>
-            <li data-phase="B" class="is-next">
+            <li data-phase="B">
               <span class="phase-title">self-hosted runner をやめる</span>
               <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html">ベンチ</a
               >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
               Next.js のキャッシュを持たせ、<code>ubuntu-24.04-arm</code>
               にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。runner の GitHub
               側の登録を外し、01 の文書を直した。リリース PR のチェックの承認待ちは、tagpr を App
-              のトークンで動かして解消する（<a href="#verify">要検証</a>）。残りは Mac mini
-              でサービスを止めることだけ
+              のトークンで動かして解消した。2026.1225.1 から配信のランナーは
+              <code>ubuntu-26.04-arm</code>。残りは Mac mini でサービスを止めることだけ
             </li>
-            <li data-phase="C">
+            <li data-phase="C" class="is-next">
               <span class="phase-title">検索と MCP を閉じる</span>
               検索の画面と API、埋め込み、mcp-server、MCP のスタック、開発の
-              <code>mcp</code> の資格情報と関数の許可を消す
+              <code>mcp</code>
+              の資格情報と関数の許可を消す。コードからは消した（タグの絞り込みは右下のボタンから開く）。残りは
+              AWS に残る <code>d-st-mcp</code> と <code>p-st-mcp</code> のスタック、開発の
+              <code>/dev/shuntaka/site-auth/mcp</code> のシークレットを消すこと。tidb-proxy の PLaMo
+              への中継（18080）は、tidb-proxy ごと Phase F で消す
             </li>
             <li data-phase="D">
               <span class="phase-title"
@@ -2003,6 +2008,17 @@ sequenceDiagram
                 の順番で落ちる件を #924 で直し、チェックが承認待ちになる原因（tagpr の
                 <code>GITHUB_TOKEN</code>）を調べた。tagpr を App
                 <code>shuntaka-dev-utils</code> のトークンで動かすようにした
+              </li>
+              <li>
+                開いていた PR をすべて片付けた。Renovate の更新は lockfile がぶつかるので #928
+                にまとめ、comrak 1.0 で Webhook の変換が通ることを dev で確かめた。mermaid 13 と
+                Storybook 11（#930）、配信のランナーの
+                <code>ubuntu-26.04-arm</code>（#929）も入れ、2026.1225.1 で本番に出した
+              </li>
+              <li>
+                Phase C を始めた。検索（画面、API、埋め込み、tidb-embedder）と MCP（mcp-server、MCP
+                のスタック、Cognito の MCP 用クライアントと managed login のドメイン、開発の mcp
+                の資格情報）をコードから消した
               </li>
             </ul>
           </details>
