@@ -118,10 +118,6 @@ export class MainStack extends cdk.Stack {
       stringValue: dsqlClusterArn,
     });
 
-    // OTel resource の service.name。Lambda env と CloudWatch dashboard の
-    // dimension の両方で使うためここで一元的に決める。
-    const otelServiceName = `blog-api-${props.stageName.long}`;
-
     // Lambda Web Functions のコード置き場。Web Functions はバージョニング有効な S3 バケットの
     // zip からしかコードを読めない。blog-api と apps/web の 2 関数で共有する
     const webFunctionCodeBucket = new s3.Bucket(this, 'WebFunctionCodeBucket', {
@@ -143,9 +139,6 @@ export class MainStack extends cdk.Stack {
         dbRole: 'blog_api',
       },
       blogApiEnv: props.lambda.blogApi,
-      observability: {
-        otelServiceName,
-      },
     });
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
     const siteUrl = `https://${props.fqdn}`;
@@ -170,16 +163,11 @@ export class MainStack extends cdk.Stack {
       },
     });
 
-    // Observability: CloudWatch dashboard + SELECT 1 定期プローブ
+    // Observability: CloudWatch dashboard + /health/db の定期プローブ
     new ObservabilityConstruct(this, 'Observability', {
       physicalPrefix,
       apiBaseUrl: `${siteUrl}/api`,
       healthcheckProbeIntervalMinutes: props.observability.healthcheckProbeIntervalMinutes,
-      lambdaServiceName: otelServiceName,
-      // tidb-proxy は dev / prd 共用のため service.name も stage 非依存
-      // TODO(Phase F): blog-api は VPC の外に出て OTel を送らなくなったため、
-      // OTel (PromQL) のグラフは空になる。Lambda の標準メトリクスで組み直す
-      proxyServiceName: 'tidb-proxy',
     });
   }
 }

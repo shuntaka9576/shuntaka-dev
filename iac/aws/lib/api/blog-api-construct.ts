@@ -42,11 +42,6 @@ export class BlogAPIConstruct extends Construct {
         cloudinaryApiKey: string;
         cloudinaryApiSecretKeyName: string;
       };
-      observability: {
-        // OTel resource の service.name。ObservabilityConstruct の dashboard
-        // dimension と一致させるため main-stack 側で一元的に決める。
-        otelServiceName: string;
-      };
     },
   ) {
     super(scope, id);
@@ -94,9 +89,6 @@ export class BlogAPIConstruct extends Construct {
     const apiEnvironment: Record<string, string> = {
       DSQL_CLUSTER_ENDPOINT: props.dsql.clusterEndpoint,
       DSQL_DB_USER: props.dsql.dbRole,
-      // OTEL_EXPORTER_OTLP_ENDPOINT は渡さない (送り先だった tidb-proxy の ADOT Collector に
-      // VPC の外から届かない)。未設定ならアプリ側で telemetry は無効になる
-      OTEL_SERVICE_NAME: props.observability.otelServiceName,
       GH_APP_ID: props.blogApiEnv.githubAppId,
       GH_APP_SECRET_PEM: ghAppSecretPem,
       GH_WEBHOOK_SECRET: ghWebhookSecret,

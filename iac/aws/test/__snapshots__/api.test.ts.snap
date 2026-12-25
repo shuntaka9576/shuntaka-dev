@@ -372,7 +372,6 @@ exports[`MainStack > snapshot 1`] = `
                 "Parameter.Value",
               ],
             },
-            "OTEL_SERVICE_NAME": "blog-api-development",
           },
         },
         "FunctionName": "dev-tp-blog-api",
@@ -766,7 +765,6 @@ exports[`MainStack > snapshot 1`] = `
                 "Parameter.Value",
               ],
             },
-            "OTEL_SERVICE_NAME": "blog-api-development",
           },
           "ExecutionRoleArn": {
             "Fn::GetAtt": [
@@ -1058,39 +1056,43 @@ exports[`MainStack > snapshot 1`] = `
           "Fn::Join": [
             "",
             [
-              "{"widgets":[{"type":"chart","x":0,"y":0,"width":8,"height":6,"properties":{"view":"line","title":"Lambda request latency","region":"",
+              "{"widgets":[{"type":"metric","width":8,"height":6,"x":0,"y":0,"properties":{"view":"timeSeries","title":"blog-api: requests (15m)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"p50","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.5, sum(rate({\\"app.request.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p50"},{"id":"p95","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.95, sum(rate({\\"app.request.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p95"},{"id":"p99","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.99, sum(rate({\\"app.request.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p99"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":8,"y":0,"width":8,"height":6,"properties":{"view":"line","title":"DB client latency","region":"",
+              "","metrics":[["AWS/Lambda/Web","ExecutedRequests","EndpointName","prod","FunctionName","dev-tp-blog-api-web",{"label":"requests","period":900,"stat":"Sum"}],["AWS/Lambda/Web","HTTPResponseStatusClass4XX","EndpointName","prod","FunctionName","dev-tp-blog-api-web",{"label":"4xx","period":900,"stat":"Sum"}],["AWS/Lambda/Web","HTTPResponseStatusClass5XX","EndpointName","prod","FunctionName","dev-tp-blog-api-web",{"label":"5xx","period":900,"stat":"Sum"}]],"yAxis":{}}},{"type":"log","width":8,"height":6,"x":8,"y":0,"properties":{"view":"timeSeries","title":"blog-api: latency (app.request, ms)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"p50","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.5, sum(rate({\\"db.query.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p50"},{"id":"p95","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.95, sum(rate({\\"db.query.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p95"},{"id":"p99","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.99, sum(rate({\\"db.query.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p99"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":16,"y":0,"width":8,"height":6,"properties":{"view":"line","title":"DB baseline latency (SELECT 1)","region":"",
+              "","query":"SOURCE '/aws/lambda-web/dev-tp-blog-api-web' | filter type = \\"app.request\\"\\n| stats pct(durationMs, 50) as p50, pct(durationMs, 95) as p95, pct(durationMs, 99) as p99 by bin(15m)","stacked":false}},{"type":"metric","width":8,"height":6,"x":16,"y":0,"properties":{"view":"timeSeries","title":"blog-api: concurrency","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"p50","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.5, sum(rate({\\"db.healthcheck.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p50"},{"id":"p95","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.95, sum(rate({\\"db.healthcheck.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p95"},{"id":"p99","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.99, sum(rate({\\"db.healthcheck.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p99"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":0,"y":6,"width":8,"height":6,"properties":{"view":"line","title":"DB connection latency","region":"",
+              "","metrics":[["AWS/Lambda/Web","EnvironmentConcurrentRequests","FunctionName","dev-tp-blog-api-web",{"label":"concurrent requests","period":900,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":6,"properties":{"view":"timeSeries","title":"web (Next.js): requests (15m)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"p50","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.5, sum(rate({\\"db.connection.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p50"},{"id":"p95","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.95, sum(rate({\\"db.connection.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p95"},{"id":"p99","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.99, sum(rate({\\"db.connection.duration\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m])))","label":"p99"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":8,"y":6,"width":8,"height":6,"properties":{"view":"line","title":"Forwarder upstream connect latency","region":"",
+              "","metrics":[["AWS/Lambda/Web","ExecutedRequests","EndpointName","prod","FunctionName","dev-tp-web",{"label":"requests","period":900,"stat":"Sum"}],["AWS/Lambda/Web","HTTPResponseStatusClass4XX","EndpointName","prod","FunctionName","dev-tp-web",{"label":"4xx","period":900,"stat":"Sum"}],["AWS/Lambda/Web","HTTPResponseStatusClass5XX","EndpointName","prod","FunctionName","dev-tp-web",{"label":"5xx","period":900,"stat":"Sum"}]],"yAxis":{}}},{"type":"log","width":8,"height":6,"x":8,"y":6,"properties":{"view":"timeSeries","title":"web (Next.js): latency (app.request, ms)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"p50","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.5, sum(rate({\\"proxy.upstream.connect.duration\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m])))","label":"p50"},{"id":"p95","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.95, sum(rate({\\"proxy.upstream.connect.duration\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m])))","label":"p95"},{"id":"p99","type":"cloudwatch-metrics","language":"PromQL","query":"histogram_quantile(0.99, sum(rate({\\"proxy.upstream.connect.duration\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m])))","label":"p99"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":16,"y":6,"width":8,"height":6,"properties":{"view":"line","title":"Forwarder connections","region":"",
+              "","query":"SOURCE '/aws/lambda-web/dev-tp-web' | filter type = \\"app.request\\"\\n| stats pct(durationMs, 50) as p50, pct(durationMs, 95) as p95, pct(durationMs, 99) as p99 by bin(15m)","stacked":false}},{"type":"metric","width":8,"height":6,"x":16,"y":6,"properties":{"view":"timeSeries","title":"web (Next.js): concurrency","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"active","type":"cloudwatch-metrics","language":"PromQL","query":"sum({\\"proxy.connection.active\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"})","label":"proxy.connection.active"},{"id":"accepts","type":"cloudwatch-metrics","language":"PromQL","query":"sum(increase({\\"proxy.connection.accept.count\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m]))","label":"proxy.connection.accept.count (15m)"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":0,"y":12,"width":8,"height":6,"properties":{"view":"line","title":"Forwarder errors","region":"",
+              "","metrics":[["AWS/Lambda/Web","EnvironmentConcurrentRequests","FunctionName","dev-tp-web",{"label":"concurrent requests","period":900,"stat":"Maximum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":0,"y":12,"properties":{"view":"timeSeries","title":"blog-api event function: invocations (15m)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"errors","type":"cloudwatch-metrics","language":"PromQL","query":"sum(increase({\\"proxy.error.count\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m]))","label":"proxy.error.count (15m)"},{"id":"timeouts","type":"cloudwatch-metrics","language":"PromQL","query":"sum(increase({\\"proxy.timeout.count\\", \\"@resource.service.name\\"=\\"tidb-proxy\\"}[15m]))","label":"proxy.timeout.count (15m)"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}},{"type":"chart","x":8,"y":12,"width":8,"height":6,"properties":{"view":"line","title":"Lambda cold starts / DB errors","region":"",
+              "","metrics":[["AWS/Lambda","Invocations","FunctionName","dev-tp-blog-api",{"label":"invocations","period":900,"stat":"Sum"}],["AWS/Lambda","Errors","FunctionName","dev-tp-blog-api",{"label":"errors","period":900,"stat":"Sum"}],["AWS/Lambda","Throttles","FunctionName","dev-tp-blog-api",{"label":"throttles","period":900,"stat":"Sum"}],["AWS/Lambda","AsyncEventsDropped","FunctionName","dev-tp-blog-api",{"label":"async events dropped","period":900,"stat":"Sum"}]],"yAxis":{}}},{"type":"metric","width":8,"height":6,"x":8,"y":12,"properties":{"view":"timeSeries","title":"blog-api event function: duration (ms)","region":"",
               {
                 "Ref": "AWS::Region",
               },
-              "","data":{"queries":[{"id":"coldstarts","type":"cloudwatch-metrics","language":"PromQL","query":"sum(increase({\\"lambda.cold_start.count\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m]))","label":"lambda.cold_start.count (15m)"},{"id":"dberrors","type":"cloudwatch-metrics","language":"PromQL","query":"sum(increase({\\"db.query.error.count\\", \\"@resource.service.name\\"=\\"blog-api-development\\"}[15m]))","label":"db.query.error.count (15m)"}]},"plotOptions":{"legend":{"position":"bottom","show":true},"style":{"lineOptions":{"width":2,"pattern":"solid","spline":false,"filled":false,"stacked":false},"markOptions":{"enabled":false}}}}}]}",
+              "","metrics":[["AWS/Lambda","Duration","FunctionName","dev-tp-blog-api",{"label":"p50","period":900,"stat":"p50"}],["AWS/Lambda","Duration","FunctionName","dev-tp-blog-api",{"label":"p95","period":900,"stat":"p95"}],["AWS/Lambda","Duration","FunctionName","dev-tp-blog-api",{"label":"max","period":900,"stat":"Maximum"}]],"yAxis":{}}},{"type":"log","width":8,"height":6,"x":16,"y":12,"properties":{"view":"bar","title":"cold starts (app.request, 1h)","region":"",
+              {
+                "Ref": "AWS::Region",
+              },
+              "","query":"SOURCE '/aws/lambda-web/dev-tp-blog-api-web' | SOURCE '/aws/lambda-web/dev-tp-web' | filter type = \\"app.request\\"\\n| stats sum(coldStart) as coldStarts by @log, bin(1h)"}}]}",
             ],
           ],
         },
@@ -1119,7 +1121,7 @@ exports[`MainStack > snapshot 1`] = `
             "Arn",
           ],
         },
-        "Description": "Periodic SELECT 1 baseline probe (db.healthcheck.duration)",
+        "Description": "Periodic /health/db probe (SELECT 1)",
         "HttpMethod": "GET",
         "InvocationEndpoint": "https://example.com/api/health/db",
         "InvocationRateLimitPerSecond": 1,

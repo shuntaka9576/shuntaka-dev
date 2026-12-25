@@ -28,7 +28,7 @@ static READY_AT_MS: OnceLock<u64> = OnceLock::new();
 static SEQ: AtomicU64 = AtomicU64::new(0);
 static IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
 
-/// リクエストごとの判定結果。`observe_request` が OTel の `cold_start` に使うため extension に入れる
+/// リクエストごとの判定結果。`observe_request` が span の `cold_start` に使うため extension に入れる
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestStart {
     pub cold_start: bool,

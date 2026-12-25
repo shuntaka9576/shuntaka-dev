@@ -128,7 +128,7 @@ describe('MainStack', () => {
     ])
       template.resourceCountIs(type, 0);
     expect(json).not.toMatch(
-      /tidb-proxy\.internal|HTTPS_PROXY|OTEL_EXPORTER_OTLP_ENDPOINT|DATABASE_URL|AWSLambdaVPCAccessExecutionRole/,
+      /tidb-proxy\.internal|HTTPS_PROXY|OTEL_|DATABASE_URL|AWSLambdaVPCAccessExecutionRole/,
     );
     for (const fn of Object.values(template.findResources('AWS::Lambda::Function')))
       expect(fn.Properties.VpcConfig).toBeUndefined();

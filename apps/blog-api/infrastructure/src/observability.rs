@@ -1,7 +1,6 @@
-//! 外部サービス呼び出し (GitHub 等) の OTel 計装ヘルパー。
+//! 外部サービス呼び出し (GitHub 等) の span。
 //!
-//! `external.request` span で外部 API のクライアント側レイテンシを記録する。
-//! webhook 処理の遅延が DB 側か外部 API 側かを切り分けるのが目的。
+//! `external.request` span で包み、この中で出たログに呼び出し先を付ける。
 //!
 //! span 属性にはトークン・署名・レスポンスボディを入れない。URL は実値ではなく
 //! 低カーディナリティのテンプレート文字列 (`url.template`) で識別する。
@@ -29,19 +28,16 @@ where
 {
     let span = tracing::info_span!(
         "external.request",
-        otel.kind = "client",
         peer.service = service,
         external.operation = operation,
         http.request.method = method,
         url.template = url_template,
-        otel.status_code = tracing::field::Empty,
         error.message = tracing::field::Empty,
     );
 
     let result = fut.instrument(span.clone()).await;
 
     if let Err(e) = &result {
-        span.record("otel.status_code", "ERROR");
         span.record("error.message", tracing::field::display(e));
     }
 

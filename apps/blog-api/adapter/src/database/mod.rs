@@ -1,7 +1,7 @@
 use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 use aurora_dsql_sqlx_connector::{DsqlConnectOptions, DsqlConnectOptionsBuilder};
@@ -129,22 +129,17 @@ pub async fn connect_database_with(cfg: &DatabaseConfig) -> Result<ConnectionPoo
     // 最初の 1 接続をここで張るので、cold start の接続確立（トークン作成 + TLS + 認証）の実測値になる
     let span = tracing::info_span!(
         "db.connect",
-        otel.kind = "client",
         db.system = "postgresql",
         db.name = db_name,
         net.peer.name = peer_name,
-        otel.status_code = tracing::field::Empty,
         error.message = tracing::field::Empty,
     );
 
-    let start = Instant::now();
     let result = connect(cfg).instrument(span.clone()).await;
-    observability::record_connection_duration(start.elapsed().as_secs_f64() * 1000.0);
 
     match result {
         Ok((pool, token)) => Ok(ConnectionPool { pool, token }),
         Err(e) => {
-            span.record("otel.status_code", "ERROR");
             span.record("error.message", tracing::field::display(&e));
             Err(e)
         }

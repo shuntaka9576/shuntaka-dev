@@ -1,25 +1,18 @@
-//! DB アクセスの OTel 計装ヘルパー。
+//! DB アクセスの span。
 //!
-//! リポジトリ層の各 SQL 実行を `observe_query` で包み、クライアント側から見た
-//! クエリレイテンシ (`db.query.duration`) と `SELECT 1` ベースライン
-//! (`db.healthcheck.duration`) を span + metrics で記録する。
-//! `SELECT 1` との差から、遅さが経路 (接続・ネットワーク) 側か SQL 側かを見分けるのが目的。
+//! リポジトリ層の各 SQL 実行を `observe_query` で包み、この中で出たログにクエリの論理名
+//! (`db.query_type`) と SQL のハッシュ (`db.statement_hash`) を付ける。
 //!
 //! span 属性には生 SQL・バインド値・ユーザー ID 等を入れない。SQL は正規化後の
 //! ハッシュ (`db.statement_hash`) と論理名 (`db.query_type`) のみで識別する。
 
 use std::future::Future;
-use std::sync::{LazyLock, OnceLock};
-use std::time::Instant;
+use std::sync::OnceLock;
 
-use opentelemetry::KeyValue;
-use opentelemetry::global;
-use opentelemetry::metrics::{Counter, Histogram};
 use sha2::{Digest, Sha256};
 use tracing::Instrument;
 
 /// `SELECT 1` ヘルスチェックを示す論理クエリ名。
-/// この query_type のときだけ `db.healthcheck` span / metric として記録する。
 pub const HEALTHCHECK_QUERY_TYPE: &str = "select_1";
 
 struct DbMeta {
@@ -43,58 +36,10 @@ pub fn db_meta_pair() -> (&'static str, &'static str) {
         .unwrap_or(("unknown", "unknown"))
 }
 
-/// レイテンシ histogram の bucket 境界 (ms)。CloudWatch のパーセンタイルは
-/// bucket 境界で量子化されるため、想定レンジ (数 ms 〜 数十秒) を細かめに切る。
-fn latency_boundaries() -> Vec<f64> {
-    vec![
-        1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 50.0, 75.0, 100.0, 150.0, 200.0, 300.0, 500.0, 750.0,
-        1000.0, 1500.0, 2000.0, 3000.0, 5000.0, 10000.0, 30000.0,
-    ]
-}
-
-static QUERY_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
-    global::meter("blog-api")
-        .f64_histogram("db.query.duration")
-        .with_unit("ms")
-        .with_description("Client-side SQL query latency observed from Lambda")
-        .with_boundaries(latency_boundaries())
-        .build()
-});
-
-static HEALTHCHECK_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
-    global::meter("blog-api")
-        .f64_histogram("db.healthcheck.duration")
-        .with_unit("ms")
-        .with_description("SELECT 1 baseline latency (Lambda -> DB round trip)")
-        .with_boundaries(latency_boundaries())
-        .build()
-});
-
-static CONNECTION_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
-    global::meter("blog-api")
-        .f64_histogram("db.connection.duration")
-        .with_unit("ms")
-        .with_description("DB connection pool establishment latency")
-        .with_boundaries(latency_boundaries())
-        .build()
-});
-
-static QUERY_ERROR_COUNT: LazyLock<Counter<u64>> = LazyLock::new(|| {
-    global::meter("blog-api")
-        .u64_counter("db.query.error.count")
-        .with_description("DB query error count")
-        .build()
-});
-
-/// `db.connection.duration` を記録する (接続確立の成否によらず呼ぶ)。
-pub fn record_connection_duration(elapsed_ms: f64) {
-    CONNECTION_DURATION.record(elapsed_ms, &[]);
-}
-
-/// SQL 実行 future を `db.query` (または `db.healthcheck`) span で包み、
-/// クライアント側レイテンシを histogram に記録する。
+/// SQL 実行 future を `db.query` span で包む。
 ///
-/// - `query_type`: `article_list` のような安定した論理名 (低カーディナリティ)
+/// - `query_type`: `article_list` のような安定した論理名 (低カーディナリティ)。
+///   `SELECT 1` のヘルスチェックは [`HEALTHCHECK_QUERY_TYPE`]
 /// - `sql`: 属性用のハッシュ計算にのみ使い、span には生 SQL を入れない
 /// - `rows_of`: 成功時の結果から返却行数を取り出す (無ければ `|_| None`)
 pub async fn observe_query<T, E, F, R>(
@@ -109,47 +54,19 @@ where
     R: FnOnce(&T) -> Option<i64>,
 {
     let (peer_name, db_name) = db_meta_pair();
-    let operation = sql_operation(sql);
-    let statement_hash = statement_hash(sql);
-    let is_healthcheck = query_type == HEALTHCHECK_QUERY_TYPE;
-    let span_name = if is_healthcheck {
-        "db.healthcheck"
-    } else {
-        "db.query"
-    };
-
     let span = tracing::info_span!(
         "db.query",
-        otel.name = span_name,
-        otel.kind = "client",
         db.system = "postgresql",
         db.name = db_name,
-        db.operation = operation,
-        db.statement_hash = %statement_hash,
+        db.operation = sql_operation(sql),
+        db.statement_hash = %statement_hash(sql),
         db.query_type = query_type,
         net.peer.name = peer_name,
-        // awsxray exporter は db.connection_string が無いと接続先を localhost に
-        // フォールバックするため実ホストを明示する。server.address は新 semconv 用
-        server.address = peer_name,
-        db.connection_string = peer_name,
         db.rows_returned = tracing::field::Empty,
-        otel.status_code = tracing::field::Empty,
         error.message = tracing::field::Empty,
     );
 
-    let start = Instant::now();
     let result = fut.instrument(span.clone()).await;
-    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
-
-    let attrs = [
-        KeyValue::new("db.query_type", query_type),
-        KeyValue::new("db.operation", operation),
-    ];
-    if is_healthcheck {
-        HEALTHCHECK_DURATION.record(elapsed_ms, &attrs);
-    } else {
-        QUERY_DURATION.record(elapsed_ms, &attrs);
-    }
 
     match &result {
         Ok(value) => {
@@ -158,9 +75,7 @@ where
             }
         }
         Err(e) => {
-            span.record("otel.status_code", "ERROR");
             span.record("error.message", tracing::field::display(e));
-            QUERY_ERROR_COUNT.add(1, &attrs);
         }
     }
 
