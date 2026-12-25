@@ -5,8 +5,12 @@
   "scripts": {
     "migrate": "tsx src/index.ts migrate",
     "drop": "tsx src/index.ts drop",
+    "import-mysqldump": "tsx src/index.ts import-mysqldump",
+    "grant": "tsx src/index.ts grant",
     "export": "bun src/index.ts export",
-    "convert": "tsx src/index.ts convert"
+    "convert": "tsx src/index.ts convert",
+    "test": "bun test",
+    "type-check": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-dsql": "^3.1090.0",
