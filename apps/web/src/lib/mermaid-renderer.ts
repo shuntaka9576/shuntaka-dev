@@ -74,7 +74,6 @@ export function enhanceMermaid(container: HTMLElement, mermaid: Mermaid): () => 
           mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
-            htmlLabels: false,
             suppressErrorRendering: true,
             look: 'classic',
             theme: 'base',
