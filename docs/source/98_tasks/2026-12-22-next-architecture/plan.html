@@ -1735,8 +1735,13 @@ sequenceDiagram
           </p>
           <ul class="checks">
             <li>
-              キャッシュが効いた dev の配信の時間と、次のリリース PR での prd の配信（GitHub
-              ホストで初めて）
+              Mac mini の runner の登録を外す（Mac mini でサービスを止めてから GitHub
+              側の登録を消す）。2026.1225.0 で dev（4 分 25 秒）と prd（6 分 43 秒）が GitHub
+              ホストで同時に配信でき、本番も正常だった
+            </li>
+            <li>
+              リリース PR のチェックが毎回承認待ちになる原因。CI の <code>vp lint</code> が labs-web
+              の生成ファイルより先に走ると落ちる順番の問題
             </li>
             <li>
               <code>Cargo.lock</code>
@@ -1766,7 +1771,7 @@ sequenceDiagram
               <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html">ベンチ</a
               >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
               Next.js のキャッシュを持たせ、<code>ubuntu-24.04-arm</code>
-              にデプロイを移した（#923、dev で確認済み）。残りは prd の配信の確認、runner
+              にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。残りは runner
               の登録を外すこと、01 の文書の修正。リリース PR のチェックの承認待ちもここで調べる
             </li>
             <li data-phase="C">

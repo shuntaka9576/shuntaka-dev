@@ -115,3 +115,16 @@ GitHub の Actions の記録から、手順ごとの所要時間を集めた。�
 - 2 回ともキャッシュは空だった（ブランチで保存したキャッシュは main から読めない）。main の配信で cargo と Next.js のキャッシュを main に保存したので、次の配信から zigbuild はワークスペースのクレートだけになる
 - dev の Event Function は新しいイメージ（Active、Successful）に替わった。dev の記事リポジトリ `articles-v2` のテスト記事 `a2` の目印を 10 時 48 分 21 秒に書き換えて push すると、7 秒後に Event Function が起動し、14.5 秒で `processed=3, succeeded=3, failed=0` になった。警告とエラーはなかった。glibc のイメージだった前回（約 13 秒）とほぼ同じ
 - 変換後の HTML（コードの色付け、カード）は DB で直接は見ていない。この Mac から dev の TiDB のホスト名を引けなかった
+
+### リリース 2026.1225.0（[#921](https://github.com/shuntaka9576/shuntaka-dev/pull/921)）
+
+リリース PR のマージで、dev（main への push）と prd（tagpr）の配信が同時に走った。どちらもキャッシュが効いた。
+
+| 配信                                                                         | 全体       | main スタック | 共用スタック         |
+| ---------------------------------------------------------------------------- | ---------- | ------------- | -------------------- |
+| [dev](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51706081092) | 4 分 25 秒 | 1 分 22 秒    | 配信した（変更なし） |
+| [prd](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51706081012) | 6 分 43 秒 | 3 分 8 秒     | 飛ばした             |
+
+- dev は Mac mini のころ（5 分 18 秒〜6 分 39 秒）より速く、prd（7 分 41 秒）も縮んだ。prd は dev の終わりを待たずに始まった
+- prd の Event Function は dev と同じタグのイメージ（Active、Successful）に替わった。本番のトップ、記事、サイトマップは 200、`/api/health` は 204
+- リリース PR のチェックは今回も承認待ち（`action_required`）で止まり、再実行で走らせた。CI は 1 回、`vp lint` が labs-web の生成ファイル（`.svelte-kit/tsconfig.json`）より先に走って落ち、再実行で通った
