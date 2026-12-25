@@ -1728,11 +1728,15 @@ sequenceDiagram
             Function の Docker でコンパイルせず、cargo と Next.js のキャッシュを持つと 1 分 57
             秒で、Mac mini（3 分 31 秒）より速かった。
           </p>
+          <p>
+            <a href="https://github.com/shuntaka9576/shuntaka-dev/pull/923">#923</a>
+            で移した。dev の配信はキャッシュが空で 9〜12 分。Event Function のイメージは 8
+            秒で作れ、Rust のソースが同じなら作り直さない。Webhook による記事の変換も dev で通った。
+          </p>
           <ul class="checks">
             <li>
-              zigbuild の musl バイナリをコピーしただけの Event Function のイメージが、Lambda
-              で今と同じに動くか（Web Function は同じバイナリで動いている）。CDK では Web Function
-              の bundling と同じバイナリを、イメージの素材にも渡す形にする
+              キャッシュが効いた dev の配信の時間と、次のリリース PR での prd の配信（GitHub
+              ホストで初めて）
             </li>
             <li>
               <code>Cargo.lock</code>
@@ -1761,9 +1765,9 @@ sequenceDiagram
               <span class="phase-title">self-hosted runner をやめる</span>
               <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html">ベンチ</a
               >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
-              Next.js のキャッシュを持たせる。<code>ubuntu-24.04-arm</code>
-              にデプロイを移し、dev で確かめてから runner の登録を外す。リリース PR
-              のチェックの承認待ちもここで調べる
+              Next.js のキャッシュを持たせ、<code>ubuntu-24.04-arm</code>
+              にデプロイを移した（#923、dev で確認済み）。残りは prd の配信の確認、runner
+              の登録を外すこと、01 の文書の修正。リリース PR のチェックの承認待ちもここで調べる
             </li>
             <li data-phase="C">
               <span class="phase-title">検索と MCP を閉じる</span>
@@ -1976,6 +1980,12 @@ sequenceDiagram
                 <code>target</code> のキャッシュが <code>cargo chef cook</code>
                 の結果を隠す）コンパイルしていた。Docker で zigbuild のバイナリをコピーし、cargo と
                 Next.js のキャッシュを持つと 1 分 57 秒で、Mac mini の 3 分 31 秒より速かった
+              </li>
+              <li>
+                Phase B の設計を、隣の Antigravity CLI（Gemini）とクロスレビューした。dev と prd
+                の配信が同時に走ると共用スタックがぶつかる点、Next.js のキャッシュを stage
+                で分ける点などを取り入れた。#923 でデプロイを <code>ubuntu-24.04-arm</code>
+                に移し、dev で配信と Webhook の処理を確かめた
               </li>
             </ul>
           </details>

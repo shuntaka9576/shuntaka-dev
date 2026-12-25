@@ -102,3 +102,16 @@ GitHub の Actions の記録から、手順ごとの所要時間を集めた。�
 - dev に配信し、Event Function（Webhook の実処理）が今と同じに動くかを確かめる
 
 ベンチに使った workflow は `bench/runner-build-time` ブランチに置いた。結果を記録したので、ブランチは消した。
+
+## 移行後の実績（[#923](https://github.com/shuntaka9576/shuntaka-dev/pull/923)）
+
+上の 3 つを #923 で入れ、デプロイを `ubuntu-24.04-arm` に移した。Event Function のイメージは `AssetStaging` と `synthesizer.addDockerImageAsset` で作り、タグを Rust のソースと Dockerfile のハッシュにした。dev と prd の配信が同時に走るので、共用スタック（`st-tidb-proxy`、`st-tidb-proxy-logs`）はまとめて配信するとき dev からだけ出す。
+
+| 配信（dev / all）                                                                              | キャッシュ | 全体        | main スタック | synth（zigbuild）    | Event Function のイメージ                     |
+| ---------------------------------------------------------------------------------------------- | ---------- | ----------- | ------------- | -------------------- | --------------------------------------------- |
+| [PR のブランチから手動](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51701506990) | 空         | 12 分 31 秒 | 8 分 17 秒    | 354 秒（5 分 23 秒） | `docker build` 8 秒、ECR へ push              |
+| [main へのマージ](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51702387506)       | 空         | 9 分 22 秒  | 6 分 8 秒     | 353 秒（5 分 24 秒） | 同じタグが ECR にあり、ビルドも push もしない |
+
+- 2 回ともキャッシュは空だった（ブランチで保存したキャッシュは main から読めない）。main の配信で cargo と Next.js のキャッシュを main に保存したので、次の配信から zigbuild はワークスペースのクレートだけになる
+- dev の Event Function は新しいイメージ（Active、Successful）に替わった。dev の記事リポジトリ `articles-v2` のテスト記事 `a2` の目印を 10 時 48 分 21 秒に書き換えて push すると、7 秒後に Event Function が起動し、14.5 秒で `processed=3, succeeded=3, failed=0` になった。警告とエラーはなかった。glibc のイメージだった前回（約 13 秒）とほぼ同じ
+- 変換後の HTML（コードの色付け、カード）は DB で直接は見ていない。この Mac から dev の TiDB のホスト名を引けなかった
