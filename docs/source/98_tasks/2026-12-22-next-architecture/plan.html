@@ -1735,13 +1735,16 @@ sequenceDiagram
           </p>
           <ul class="checks">
             <li>
-              Mac mini の runner の登録を外す（Mac mini でサービスを止めてから GitHub
-              側の登録を消す）。2026.1225.0 で dev（4 分 25 秒）と prd（6 分 43 秒）が GitHub
-              ホストで同時に配信でき、本番も正常だった
+              Mac mini の runner のサービスを止めて外す（<code>./svc.sh stop</code>、<code
+                >./svc.sh uninstall</code
+              >）。GitHub 側の登録は 2026-12-25 に外した。Mac mini が手元に戻ったときにやる
             </li>
             <li>
-              リリース PR のチェックが毎回承認待ちになる原因。CI の <code>vp lint</code> が labs-web
-              の生成ファイルより先に走ると落ちる順番の問題
+              リリース PR のチェックを承認なしで走らせるか。tagpr が <code>GITHUB_TOKEN</code> で
+              push するため、チェックの起動主が <code>github-actions[bot]</code>
+              になり、承認待ち（<code>action_required</code>）で止まる。App
+              <code>shuntaka-dev-utils</code> に Pull requests の書き込みを足し、tagpr をその App
+              のトークンで動かせば解消する。今は PR の画面で承認するか、再実行で走らせる
             </li>
             <li>
               <code>Cargo.lock</code>
@@ -1771,8 +1774,10 @@ sequenceDiagram
               <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html">ベンチ</a
               >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
               Next.js のキャッシュを持たせ、<code>ubuntu-24.04-arm</code>
-              にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。残りは runner
-              の登録を外すこと、01 の文書の修正。リリース PR のチェックの承認待ちもここで調べる
+              にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。runner の GitHub
+              側の登録を外し、01 の文書を直した。リリース PR
+              のチェックの承認待ちは原因がわかった（<a href="#verify">要検証</a>）。残りは Mac mini
+              でサービスを止めることだけ
             </li>
             <li data-phase="C">
               <span class="phase-title">検索と MCP を閉じる</span>
@@ -1991,6 +1996,12 @@ sequenceDiagram
                 の配信が同時に走ると共用スタックがぶつかる点、Next.js のキャッシュを stage
                 で分ける点などを取り入れた。#923 でデプロイを <code>ubuntu-24.04-arm</code>
                 に移し、dev で配信と Webhook の処理を確かめた
+              </li>
+              <li>
+                リリース 2026.1225.0 で、dev と prd を GitHub ホストで同時に配信した。Mac mini の
+                runner の登録を GitHub から外した。リリース PR の CI が <code>vp lint</code>
+                の順番で落ちる件を #924 で直し、チェックが承認待ちになる原因（tagpr の
+                <code>GITHUB_TOKEN</code>）を調べた
               </li>
             </ul>
           </details>

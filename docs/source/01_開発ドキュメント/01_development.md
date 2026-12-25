@@ -69,7 +69,7 @@ Tailnet に参加しているのは forwarder の `tsnet.Server` 1 つだけで�
 
 apps/web と blog-api は main stack の CloudFront（apex）から配信する。`/api/*` は blog-api、それ以外は apps/web の Lambda Web Function に振り分け、ブラウザからは同一オリジンで API を呼ぶ（CORS なし）。構成は `iac/aws/lib/api/site-construct.ts` と [Lambda Web Functions + CloudFront OAC への移行](../98_tasks/2026-10-15-lambda-web-functions-survey/index.md) を参照。
 
-next build と blog-api の musl ビルド（cargo zigbuild）は main stack の synth 時に走る。CDK CLI は `--exclusively` を付けない `cdk deploy` / `cdk diff` で全スタックを bundling するため、main 以外を単体でデプロイするときは `--exclusively` を付ける（ローカルで cargo-zigbuild と zig が必要になるのは main を扱うときだけになる）。ビルドに焼き込む値は GitHub Environments（dev / prd）の Environment variable で渡し、サイトと API の URL は CDK が fqdn から組み立てる。
+next build と blog-api の musl ビルド（cargo zigbuild）は main stack の synth 時に走る。CDK CLI は `--exclusively` を付けない `cdk deploy` / `cdk diff` で全スタックを bundling するため、main 以外を単体でデプロイするときは `--exclusively` を付ける（ローカルで cargo-zigbuild と zig が必要になるのは main を扱うときだけになる）。Event Function のイメージ（`apps/blog-api/event-function/Dockerfile`）は、このバイナリをコピーするだけで、Docker の中ではコンパイルしない。タグは Rust のソースと Dockerfile のハッシュで、変わらなければ作り直さない。ビルドに焼き込む値は GitHub Environments（dev / prd）の Environment variable で渡し、サイトと API の URL は CDK が fqdn から組み立てる。
 
 | 変数名                              | 用途                         | prd                           | dev    |
 | ----------------------------------- | ---------------------------- | ----------------------------- | ------ |
@@ -136,7 +136,7 @@ claude mcp add --transport http blog-local http://localhost:43008/auth/mcp
 
 ### リリース
 
-リリースは [tagpr](https://github.com/Songmu/tagpr) のリリース PR マージで行う。main へのマージごとに tagpr（`.github/workflows/tagpr.yaml`）がリリース PR を自動作成・追従し、マージすると CalVer タグ（例: `2026.0711.0`、形式は `.tagpr` で定義）と GitHub Release が作られ、同一ワークフローの後続ジョブが prd CDK（公開サイトを含む）をデプロイする。main push では dev CDK（shuntaka.me）へ自動デプロイする。
+リリースは [tagpr](https://github.com/Songmu/tagpr) のリリース PR マージで行う。main へのマージごとに tagpr（`.github/workflows/tagpr.yaml`）がリリース PR を自動作成・追従し、マージすると CalVer タグ（例: `2026.0711.0`、形式は `.tagpr` で定義）と GitHub Release が作られ、同一ワークフローの後続ジョブが prd CDK（公開サイトを含む）をデプロイする。main push では dev CDK（shuntaka.me）へ自動デプロイする。どちらも GitHub ホストの `ubuntu-24.04-arm` で走り、cargo と Next.js のキャッシュを `actions/cache` で持つ。
 
 tagpr が `GITHUB_TOKEN` で PR を作成できるよう、GitHub 設定の「Allow GitHub Actions to create and approve pull requests」を有効にしておく（`.github/infra.yaml` の `actions.can_approve_pull_requests: true` に対応。`gh infra apply` は ruleset の required status checks を消すため、この設定だけを gh api で変更する）。
 
@@ -144,6 +144,13 @@ tagpr が `GITHUB_TOKEN` で PR を作成できるよう、GitHub 設定の「Al
 gh api --method PUT repos/shuntaka9576/shuntaka-dev/actions/permissions/workflow \
   -f default_workflow_permissions=read \
   -F can_approve_pull_request_reviews=true
+```
+
+tagpr が `GITHUB_TOKEN` で push するため、リリース PR のチェック（CI、zizmor、verify-lockfile）は承認待ち（`action_required`）で止まる。PR の画面で承認するか、止まった実行を再実行する。
+
+```bash
+gh run list --branch "$(gh pr view <PR番号> --json headRefName --jq .headRefName)" --status action_required --json databaseId --jq '.[].databaseId' \
+  | xargs -n1 gh run rerun
 ```
 
 導入時はベースラインの CalVer タグを手動で打つ。バージョンタグが1つも無いと tagpr は全履歴からリリース PR 本文を生成し、GitHub の 65536 文字上限を超えて 422 で失敗する。

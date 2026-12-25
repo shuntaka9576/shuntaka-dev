@@ -127,4 +127,5 @@ GitHub の Actions の記録から、手順ごとの所要時間を集めた。�
 
 - dev は Mac mini のころ（5 分 18 秒〜6 分 39 秒）より速く、prd（7 分 41 秒）も縮んだ。prd は dev の終わりを待たずに始まった
 - prd の Event Function は dev と同じタグのイメージ（Active、Successful）に替わった。本番のトップ、記事、サイトマップは 200、`/api/health` は 204
-- リリース PR のチェックは今回も承認待ち（`action_required`）で止まり、再実行で走らせた。CI は 1 回、`vp lint` が labs-web の生成ファイル（`.svelte-kit/tsconfig.json`）より先に走って落ち、再実行で通った
+- リリース PR のチェックは今回も承認待ち（`action_required`）で止まり、再実行で走らせた。CI は 1 回、`vp lint` が labs-web の生成ファイル（`svelte-kit sync` が書く `node_modules/$app/tsconfig.json`）より先に走って落ち、再実行で通った。[#924](https://github.com/shuntaka9576/shuntaka-dev/pull/924) で `vp lint` を sync の後に走らせる
+- 2026-12-25 に、Mac mini の runner の登録を GitHub から外した。Mac mini のサービスは、手元に戻ったときに止める
