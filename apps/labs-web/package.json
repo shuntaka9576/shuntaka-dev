@@ -12,6 +12,7 @@
     "dev:api": "bun run preview/server.ts",
     "build": "vite build",
     "preview": "vite preview",
+    "sync": "svelte-kit sync",
     "type-check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo"
   },
   "dependencies": {
