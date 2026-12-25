@@ -400,8 +400,8 @@
                     stage ごとに 1 つ。dev / prd を database 名で分けない。<code
                       >main-stack.ts</code
                     >
-                    に残っている旧 DSQL の <code>CfnCluster</code> を使い回し、prd
-                    は削除保護を有効にする
+                    に残っている旧 DSQL の <code>CfnCluster</code> を使い回す。dev と prd
+                    とも削除保護を有効にし、スタックから外れても残す（<code>RETAIN</code>）
                   </td>
                 </tr>
                 <tr>
@@ -1686,11 +1686,13 @@ sequenceDiagram
             <li>Better Auth の id（既定は文字列）を uuid にそろえるか</li>
             <li>
               記事の <code>content</code> と <code>content_html</code> が、DSQL
-              の行と列の大きさの上限に収まるか（最大の記事で確かめる）
+              の行と列の大きさの上限に収まるか（最大の記事で確かめる）。確かめた: 最大の行は prd
+              で約 400 KB、dev で約 230 KB で、行 2 MiB・列 1 MiB に収まる
             </li>
             <li>
               TiDB の <code>DATETIME(6)</code>（タイムゾーンなし）から
-              <code>timestamptz</code> へ写すときの扱い
+              <code>timestamptz</code> へ写すときの扱い。決めた: TiDB は UTC で入れていたので、UTC
+              として写す（ダンプは <code>TIME_ZONE='+00:00'</code>）。dev でマイクロ秒まで一致した
             </li>
           </ul>
 
@@ -1853,12 +1855,20 @@ sequenceDiagram
                 >s3://p-st-lab-assets/backup/tidb/20261225/</code
               >
               に置いた（<a href="../2026-07-05-tidb-prd-dump/index.html">ダンプ手順</a
-              >の実行記録）。このため <code>p-st-lab-assets</code> は消さない
+              >の実行記録）。このため <code>p-st-lab-assets</code> は消さない。2026-12-26 に
+              blog-api の Postgres 化、<code>dsql-cli</code> の移行コマンド、VPC を外す CDK
+              を書き、dev の DSQL の旧データを消してダンプから入れ直した（照合と手順は<a
+                href="../2026-12-26-tidb-to-dsql-migration/index.html"
+                >TiDB → DSQL 移行</a
+              >）。残りは PR のマージで dev に出して確かめることと、prd の投入・<code>grant</code>
+              とリリース。OTel は送り先に届かなくなるので止まる（ダッシュボードは Phase F）
             </li>
             <li data-phase="F">
               <span class="phase-title">tidb-proxy とログ分析のスタックを消す</span>
               自宅クラスタは最終ダンプを S3 に置いてから止める（2026-12-25
-              のダンプのあとに記事が更新されていれば、止める前に取り直す）
+              のダンプのあとに記事が更新されていれば、止める前に取り直す）。blog-api
+              のダッシュボードを Lambda の標準メトリクスで組み直し、DSQL のバックアップ（AWS Backup
+              など）を決める
             </li>
             <li data-phase="G">
               <span class="phase-title">サーバー側の実行基盤を決める</span>
@@ -1964,6 +1974,37 @@ sequenceDiagram
         <section>
           <h2 id="log">作業ログ</h2>
           <details open>
+            <summary>2026-12-26</summary>
+            <ul>
+              <li>
+                Phase E に入った。blog-api を sqlx の Postgres と
+                <code>aurora-dsql-sqlx-connector</code> に移し、SQL を PostgreSQL に書き換えた。TiDB
+                と DSQL に向けたサーバーを並べ、119 リクエストの応答が一致した
+              </li>
+              <li>
+                DSQL の旧データ（2026-01 時点の 118 記事）は消し、S3 の 2026-12-25
+                のダンプから入れ直すことにした。dev は投入し、記事ごとの MD5
+                と時刻、タグの関連と件数が TiDB と一致した
+              </li>
+              <li>
+                Lambda の実行ロールは作り直さず、今のロールを DB ロール
+                <code>blog_api</code> に対応付けてから、<code>dsql:DbConnect</code> を足す CDK
+                を出す。dev の対応付けは済ませた
+              </li>
+              <li>
+                コネクタはトークンを 12 分ごとのタイマーで作り直すが、Lambda
+                の凍結中は進まない。凍結明けの接続が期限切れのトークンで落ちないよう、リクエストの入口で
+                10 分を過ぎたトークンを作り直すようにした
+              </li>
+              <li>
+                prd の移行前の状態を記録した（サイトマップ 97 URL、記事 API 96 件、<code
+                  >updatedAt</code
+                >
+                の最大は 2026-12-18 で、ダンプを取り直す必要はない）
+              </li>
+            </ul>
+          </details>
+          <details>
             <summary>2026-12-25</summary>
             <ul>
               <li>
@@ -2085,9 +2126,8 @@ sequenceDiagram
               <li>
                 Phase D を 2026.1225.3 で dev と prd
                 に出した（#937）。後方互換のつなぎは入れず、main の export を外す代わりに admin
-                のスタックを先に消した。MCP と admin の
-                スタックを dev と prd で消し、Cognito のユーザープールも消した。images と lab
-                画像のバケットは残す
+                のスタックを先に消した。MCP と admin の スタックを dev と prd で消し、Cognito
+                のユーザープールも消した。images と lab 画像のバケットは残す
               </li>
             </ul>
           </details>

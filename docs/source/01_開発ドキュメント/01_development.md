@@ -20,6 +20,8 @@
 
 ### VPC 内 Lambda の共通 egress ゲートウェイ
 
+blog-api は 2026-12-26 に Aurora DSQL へ移って VPC を出たので、今はこの出口を使っていない。tidb-proxy とそのスタックは Phase F で消す（[次期構成](../98_tasks/2026-12-22-next-architecture/index.md)）。
+
 `tidb-proxy.internal` (ECS Fargate) は 1 ホスト名で複数サービスへの出口を担う[^tidb-proxy-name]。ホスト名は AWS Cloud Map の private DNS namespace `internal` + service `tidb-proxy` で解決され、ECS task の ENI 直 IP が A レコードとして登録される。Lambda 側はホスト名ではなくポート番号で行き先を選ぶ。
 
 [^tidb-proxy-name]: 名前は TiDB 専用プロキシを連想させるが、実態は VPC 内の Lambda から Tailnet / インターネット / OTel 集約への出口を束ねる汎用 egress ゲートウェイ。初期は TiDB への tsnet 中継のみを担っていた名残でこの名前になっている。正確には `vpc-egress-gateway` に近い。
@@ -386,15 +388,30 @@ bunx dotenv -- cdk deploy \
 
 apex の A / AAAA レコードは main stack が CloudFront への alias として作る。GitHub App の Webhook URL は `https://<fqdn>/api/webhooks/github` に向ける。
 
-DBセットアップ（TiDB）。blog-api が参照する database（`blog_prd` / `blog_dev`）とスキーマを自作クラスタ上の TiDB に作成する。クラスタ自体の構築は [クラスタ構築](02_cluster.md)、スキーマ DDL の詳細とレガシーデータの取り込みは `tools/dsql-cli/dsl-tidb/README.md` を参照。
+DB セットアップ（Aurora DSQL）。クラスタは main stack が作る。スキーマ（`app`）を作り、blog-api の 2 つの関数の実行ロールを DB ロール `blog_api` に対応付ける。スキーマとロールの詳細は [データベース](03_database.md)、TiDB のダンプからの移行は [TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md) を参照。
 
 ```bash
-export TAILNET=$(tailscale status --json | jq -r '.MagicDNSSuffix')
-cd tools/dsql-cli
+export STAGE_NAME=""
+export PREFIX=${STAGE_NAME:0:1}
+export DSQL_CLUSTER_ENDPOINT=$(aws ssm get-parameter \
+  --name "/${STAGE_NAME}/shuntaka/dsql/cluster-endpoint" \
+  --query "Parameter.Value" --output text)
 
-bash dsl-tidb/load.sh --database blog_prd --host tidb.${TAILNET} --password '<root-password>'
-bash dsl-tidb/load.sh --database blog_dev --host tidb.${TAILNET} --password '<root-password>'
+role_arn() {
+  local name=$(aws cloudformation describe-stack-resources --stack-name "${PREFIX}-st-main" \
+    --query "StackResources[?ResourceType=='AWS::IAM::Role' && starts_with(LogicalResourceId, '$1')].PhysicalResourceId" \
+    --output text)
+  aws iam get-role --role-name "$name" --query Role.Arn --output text
+}
+
+cd tools/dsql-cli
+bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
+bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT \
+  --iam-role-arn "$(role_arn BlogAPIWebApiLambdaServiceRole)" \
+  --iam-role-arn "$(role_arn BlogAPIWebFunctionExecutionRole)"
 ```
+
+実行ロールを作り直したとき（スタックの作り直しなど）は、`grant` を流し直す。対応付けは IAM ロールの中の ID に結び付くため、同じ名前で作り直しても古い対応付けは効かない。
 
 ### GitHub App (Utils)
 
@@ -438,21 +455,19 @@ zizmorをGitHub Code Scanningに連携し、GitHub Actionsのセキュリティ�
 # 依存関係のインストール
 bun install
 
-# blog-api は既定で Tailnet 上の dev TiDB (blog_dev) に接続する
-# (apps/blog-api/Makefile.toml が DATABASE_URL を組み立てる。Tailscale ログインが前提)
-tailscale status | head -1
-
 # AWS資格情報の取得が必要
+# blog-api は既定で dev の Aurora DSQL に admin で接続する
+# (apps/blog-api/Makefile.toml が SSM からエンドポイントを読む)
 aws-vault exec <プロファイル名>
 
 # dev server起動（Next.js + Rust API + Sphinx）
 bun run dev
 ```
 
-別の DB に向けたい場合は `DATABASE_URL` を外から渡す（例: ローカル Docker TiDB の `blog_test`）。
+別の DB に向けたい場合は、DSQL のエンドポイントを外から渡すか、`DSQL_CLUSTER_ENDPOINT` を空にして PostgreSQL の `DATABASE_URL` を渡す。TiDB 時代の `mysql://` の `DATABASE_URL` は受け付けない。
 
 ```bash
-DATABASE_URL=mysql://root@127.0.0.1:4100/blog_test bun run dev
+DSQL_CLUSTER_ENDPOINT= DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run dev
 ```
 
 ### Agents SKillsの設定
@@ -568,14 +583,6 @@ export CLOUDINARY_CLOUD_NAME=your-cloud-name
 export CLOUDINARY_API_KEY=123456789012345
 export CLOUDINARY_API_SECRET_KEY_NAME=/dev/shuntaka/cloudinary/api-secret
 
-# blog-api の TiDB 接続文字列。Tailnet 経由で自作クラスタ上の blog_dev を組み立てる
-if [ -z "${DATABASE_URL:-}" ]; then
-  TAILNET=$(tailscale status --json 2>/dev/null | jq -r '.MagicDNSSuffix // empty' 2>/dev/null)
-  if [ -n "$TAILNET" ]; then
-    export DATABASE_URL="mysql://root@tidb.${TAILNET}:4000/blog_dev"
-  fi
-fi
-
 # apps/web (main worktree のフォールバック。worktree では .env.local が上書き)
 # API_URL はサーバー側 fetch と next dev の /api rewrites の向き先 (ブラウザは同一オリジンの /api を呼ぶ)
 export NEXT_PUBLIC_SITE_URL=http://localhost:43000
@@ -668,43 +675,31 @@ wt merge
 
 ## 運用コマンド
 
-### mysql接続（TiDB）
+### psql接続（DSQL）
 
-Tailnet 経由で TiDB に接続する方法。database は用途に応じて `blog_prd` / `blog_dev` を指定する。
-
-```bash
-export TAILNET=$(tailscale status --json | jq -r '.MagicDNSSuffix')
-mysql -h tidb.${TAILNET} -P 4000 -u root -p blog_prd
-```
-
-### 旧DSQL（撤去待ち）
-
-現行の blog-api は TiDB を参照しており、旧 DSQL クラスタは残置分。以下は残置分の確認・撤去作業でのみ使う。
-
-psql接続
+admin の認証トークンで接続する。表は `app` スキーマにある。
 
 ```bash
 export STAGE_NAME=""
 
-# SSMからDSQLエンドポイントを取得
 HOST=$(aws ssm get-parameter \
   --name "/${STAGE_NAME}/shuntaka/dsql/cluster-endpoint" \
   --query "Parameter.Value" --output text)
 
-# 認証トークンを生成
 TOKEN=$(aws dsql generate-db-connect-admin-auth-token \
   --hostname "$HOST" \
   --region ap-northeast-1)
 
-# psqlで接続（トークンをパスワードとして使用）
-PGPASSWORD="$TOKEN" psql \
+PGPASSWORD="$TOKEN" PGSSLMODE=require PGOPTIONS='-c search_path=app' psql \
   --dbname postgres \
   --username admin \
   --host "$HOST" \
   --port 5432
 ```
 
-dsql-cli によるスキーマ操作（旧 DSQL 向け。ローカル PostgreSQL 用の compose は撤去済みのため DSQL エンドポイントのみ）
+### dsql-cli
+
+スキーマ、ロール、データ移行を扱う。`--endpoint` には DSQL のエンドポイントか、PostgreSQL の URL（`postgresql://...`）を渡す。DSQL へは admin で接続する。
 
 ```bash
 cd tools/dsql-cli
@@ -714,11 +709,30 @@ export DSQL_CLUSTER_ENDPOINT=$(aws ssm get-parameter \
   --name "/${STAGE_NAME}/shuntaka/dsql/cluster-endpoint" \
   --query "Parameter.Value" --output text)
 
+# dsl/ の DDL を番号順に流す（IF NOT EXISTS なので流し直せる。インデックスは ASYNC の完了まで待つ）
 bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
+
+# app スキーマの表を消す（既定は消す対象を出すだけ。--yes で消す）
 bun run drop --endpoint $DSQL_CLUSTER_ENDPOINT
+bun run drop --endpoint $DSQL_CLUSTER_ENDPOINT --yes
+
+# TiDB の mysqldump を空の表に入れ、tag_article_counts を集計し直し、行数を照合する
+bun run import-mysqldump --endpoint $DSQL_CLUSTER_ENDPOINT --dump ../../backup/tidb-20261225/blog_dev-20261225-150635.sql
+
+# DB ロール blog_api を作って app の DML を与え、IAM ロールに対応付ける（流し直せる）
+bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --iam-role-arn <arn> --iam-role-arn <arn>
+
+bun run test
 ```
 
-DSQL からの TSV エクスポートと TiDB への取り込み（`bun run export` / `dsl-tidb/load.sh`）は `tools/dsql-cli/dsl-tidb/README.md` を参照。
+### mysql接続（TiDB）
+
+移行前の TiDB を確かめるときだけ使う。自宅クラスタを止めたら（Phase F）この節は消す。
+
+```bash
+export TAILNET=$(tailscale status --json | jq -r '.MagicDNSSuffix')
+mysql -h tidb.${TAILNET} -P 4000 -u root -p blog_prd
+```
 
 ### tidb-seeder
 
