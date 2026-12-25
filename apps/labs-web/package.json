@@ -24,7 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.1.16",
     "@typescript/native": "npm:typescript@^7.1.2",
-    "hono": "^4.13.28",
+    "hono": "^5.0.5",
     "markdown-wasm": "workspace:*",
     "svelte": "^5.57.3",
     "svelte-check": "^4.3.3",
