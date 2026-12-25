@@ -3,7 +3,7 @@
 # TiDB Vector 検索実装 (PLaMo Embedding 1B + TiFlash)
 
 - 起票日: 2026-07-15
-- 関連: [2026-07-15 TiDB FTS 構成調査 (Vector + TiFlash 採用)](../2026-07-15-tidb-fts-kuromoji-patterns/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](../../../../cluster/manifests/tidb-cluster/tidb-cluster.yaml), [`tools/dsql-cli/dsl-tidb/schema/`](../../../../tools/dsql-cli/dsl-tidb/schema/), [`apps/blog-api/`](../../../../apps/blog-api/)
+- 関連: [2026-07-15 TiDB FTS 構成調査 (Vector + TiFlash 採用)](../2026-07-15-tidb-fts-kuromoji-patterns/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/tidb-cluster/tidb-cluster.yaml), [`tools/dsql-cli/dsl-tidb/schema/`](https://github.com/shuntaka9576/shuntaka-dev/tree/47f3b98/tools/dsql-cli/dsl-tidb/schema), [`apps/blog-api/`](../../../../apps/blog-api/)
 - ステータス: 進行中
 
 ## 起票理由
@@ -189,7 +189,7 @@ cluster/manifests/plamo-embedding/
 └── build-and-push.sh  # ローカル build & ghcr push
 ```
 
-実体は [`cluster/manifests/plamo-embedding/`](../../../../cluster/manifests/plamo-embedding/) を参照。
+実体は [`cluster/manifests/plamo-embedding/`](https://github.com/shuntaka9576/shuntaka-dev/tree/47f3b98/cluster/manifests/plamo-embedding) を参照。
 
 ### 2-3. 設計メモ
 
@@ -1037,7 +1037,7 @@ PLAMO_EMBED_ENDPOINT: `http://${proxyDnsName}:18080`, // = http://tidb-proxy.int
 
 #### (4) Tailscale ACL — `tag:k8s:80` を追加
 
-ACL の正は [`02_cluster.md` の ACL 設定](../../01_開発ドキュメント/02_cluster.md)。現行は `tag:proxy → tag:k8s:4000` (TiDB のみ)。PLaMo も同じ `tag:k8s` なので dst に `tag:k8s:80` を足すだけ。<https://login.tailscale.com/admin/acls> で保存する (`tagOwners` は変更不要)。
+ACL の正は [`02_cluster.md` の ACL 設定](../../01_開発ドキュメント/backnumber/2026-12-tidb/02_cluster.md)。現行は `tag:proxy → tag:k8s:4000` (TiDB のみ)。PLaMo も同じ `tag:k8s` なので dst に `tag:k8s:80` を足すだけ。<https://login.tailscale.com/admin/acls> で保存する (`tagOwners` は変更不要)。
 
 ```json
 { "action": "accept", "src": ["tag:proxy"], "dst": ["tag:k8s:4000", "tag:k8s:80"] }

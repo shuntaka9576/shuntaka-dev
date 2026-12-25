@@ -24,7 +24,7 @@ type PagefindModule = {
 const cases = [
   {
     query: 'クラスタ',
-    expectedPath: '/01_開発ドキュメント/02_cluster.html',
+    expectedPath: '/01_開発ドキュメント/backnumber/2026-12-tidb/02_cluster.html',
   },
   {
     query: 'ローリングアップグレード',

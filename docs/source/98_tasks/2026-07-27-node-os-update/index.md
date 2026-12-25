@@ -3,14 +3,14 @@
 # MiniPC ノードの OS パッケージ更新 + 再起動（カーネル 6.8.0-134 → 136）
 
 - 起票日: 2026-07-27
-- 関連: [運用 > ノード再起動](../../01_開発ドキュメント/04_operations.md)（手順の実体はこちら。本エントリは実施記録）
+- 関連: [運用 > ノード再起動](../../01_開発ドキュメント/backnumber/2026-12-tidb/04_operations.md)（手順の実体はこちら。本エントリは実施記録）
 - ステータス: 完了
 
 ## 起票理由
 
 各ノードのログイン MOTD に `39 updates can be applied immediately` と `*** System restart required ***` が出ていた。再起動要求の原因は `/var/run/reboot-required.pkgs` より `linux-image-6.8.0-136-generic` / `linux-base`（カーネル更新）。unattended-upgrades が新カーネルを導入済みで、有効化には再起動が必要な状態だった。
 
-[運用 > ノード再起動](../../01_開発ドキュメント/04_operations.md) の手順（OS 更新ステップ込み）で 1 台ずつ apt upgrade + 再起動する。
+[運用 > ノード再起動](../../01_開発ドキュメント/backnumber/2026-12-tidb/04_operations.md) の手順（OS 更新ステップ込み）で 1 台ずつ apt upgrade + 再起動する。
 
 ## 進捗
 
@@ -84,4 +84,4 @@ node3 には `ts-tidb-public` が載っていたが、cordon と退避をせず�
 
 - kubelet / kubeadm / kubectl は `apt-mark hold` により更新対象外（事前確認済み）。containerd も今回の更新には含まれていない
 - ホストの tailscale (1.98.4 → 1.98.9) は更新時に tailscaled が再起動するが、k8s の tailscale proxy Pod は tsnet で独立しており影響しない
-- node2 再起動時は `ts-tidb-public` が node3 に載っていたため退避不要だった。代わりに `ts-plamo-embedding-public` が node2 に載っており、再起動中はセマンティック検索 API が数分止まる状況だった（判断基準は [運用 > ノード再起動](../../01_開発ドキュメント/04_operations.md) 参照）
+- node2 再起動時は `ts-tidb-public` が node3 に載っていたため退避不要だった。代わりに `ts-plamo-embedding-public` が node2 に載っており、再起動中はセマンティック検索 API が数分止まる状況だった（判断基準は [運用 > ノード再起動](../../01_開発ドキュメント/backnumber/2026-12-tidb/04_operations.md) 参照）

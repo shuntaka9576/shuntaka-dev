@@ -1858,10 +1858,13 @@ sequenceDiagram
             </li>
             <li data-phase="F" class="is-next">
               <span class="phase-title">tidb-proxy とログ分析のスタックを消す</span>
-              自宅クラスタは最終ダンプを S3 に置いてから止める（2026-12-25
-              のダンプのあとに記事が更新されていれば、止める前に取り直す）。blog-api
-              のダッシュボードを Lambda の標準メトリクスで組み直し、DSQL のバックアップ（AWS Backup
-              など）を決める
+              2026-12-26 に tidb-proxy
+              とログ分析のスタック、VPC、デプロイロールの権限を消し（#945）、自宅クラスタの
+              manifests と TiDB 用のツールをリポジトリから外した。01
+              の文書は今の構成に書き直し、TiDB のころの文書はバックナンバーに移した。2026-12-25
+              のダンプのあとに TiDB への書き込みは無いので、自宅クラスタは取り直さずに止める。残りは
+              blog-api の OTel の送信をやめ、ダッシュボードを Lambda
+              の標準メトリクスで組み直すことと、DSQL のバックアップ（AWS Backup など）を決めること
             </li>
             <li data-phase="G">
               <span class="phase-title">サーバー側の実行基盤を決める</span>
@@ -1910,7 +1913,9 @@ sequenceDiagram
                   <td>
                     <code>assets/architecture.drawio.png</code>
                     をこの文書の構成図で置き換える。開発環境の差分の図（<code>assets/architecture-dev.drawio.png</code>）から
-                    MCP と moments の経路を外し、iOS の例外を足す
+                    MCP と moments の経路を外し、iOS の例外を足す。2026-12-26
+                    に構成図を置き換え、開発環境の 2 枚から MCP を外した（draw.io のまま。iOS
+                    の例外は Phase I で足す）
                   </td>
                   <td>A</td>
                 </tr>
@@ -1937,26 +1942,35 @@ sequenceDiagram
                   <th><code>01_development.md</code>（環境構築・デプロイ）</th>
                   <td>
                     Tailnet 直結、tidb-proxy、ログ分析、admin / mcp のデプロイ手順を消し、DSQL
-                    への接続（IAM トークン）と GitHub ホストのランナーでのデプロイにする
+                    への接続（IAM トークン）と GitHub ホストのランナーでのデプロイにする。2026-12-26
+                    に済ませた（admin / mcp は Phase B で消してある）
                   </td>
                   <td>B〜F</td>
                 </tr>
                 <tr>
                   <th><code>02_cluster.md</code></th>
-                  <td>自宅クラスタの構築手順。止めたら廃止と書いて残すか、消すかを決める</td>
+                  <td>
+                    自宅クラスタの構築手順。2026-12-26
+                    にバックナンバー（<code>backnumber/2026-12-tidb/</code>）へ移し、02
+                    の番号は空けた
+                  </td>
                   <td>F</td>
                 </tr>
                 <tr>
                   <th><code>04_operations.md</code></th>
                   <td>
                     TiDB のクエリ、ノードの再起動、Athena の手順を消し、DSQL と Lambda
-                    のログの見方にする
+                    のログの見方にする。2026-12-26
+                    に書き直した。ダッシュボードの節は組み直したあとに書く
                   </td>
                   <td>E、F</td>
                 </tr>
                 <tr>
                   <th><code>CLAUDE.md</code></th>
-                  <td>Architecture、Database、Cluster Operations の節を次期構成に合わせる</td>
+                  <td>
+                    Architecture、Database、Cluster Operations の節を次期構成に合わせる。2026-12-26
+                    に今の構成に合わせ、Cluster Operations は消した
+                  </td>
                   <td>J</td>
                 </tr>
               </tbody>
@@ -2006,6 +2020,23 @@ sequenceDiagram
                 2026.1225.4 で prd を DSQL に切り替えた。サイトマップ 97
                 URL、canonical、noindex、記事 API 96
                 件が移行前と一致し、切り替え後のリクエストはすべて 200
+              </li>
+              <li>
+                Phase F に入った。tidb-proxy の ECS サービスを止めてから、ログ分析と tidb-proxy
+                のスタックを消した。スタックの外に残ったロググループ、タスク定義、Tailscale の OAuth
+                の SSM パラメータも消した。CDK、デプロイのワークフロー、<code>apps/tidb-proxy</code>
+                を消し（#945）、dev と prd のデプロイロールから ec2・ecs・glue などの権限を外した
+              </li>
+              <li>
+                01 の文書は今の構成だけを書き、TiDB のころの 4 本（01、02、03、04）は
+                <code>backnumber/2026-12-tidb/</code> に移した。構成図は次期構成図の draw.io
+                から作り直し、開発環境の 2 枚は MCP を外した
+              </li>
+              <li>
+                <code>cluster/</code>、<code>tools/tidb-seeder</code>、<code>dsl-tidb</code>、<code
+                  >scripts/dump-tidb.sh</code
+                >
+                を消し、<code>content-html-backfill</code> を DSQL に向けた
               </li>
             </ul>
           </details>

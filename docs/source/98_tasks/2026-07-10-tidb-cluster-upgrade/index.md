@@ -1,7 +1,7 @@
 # TiDB クラスタ v8.1.0 → v8.5.7 ローリングアップグレード
 
 - 起票日: 2026-07-10
-- 関連: [2026-06-27 TiDB 構築まわり全消し → 作り直し手順](../2026-06-27-tidb-full-rebuild/index.md), [2026-07-05 本番 TiDB (blog_prd) の論理ダンプ手順](../2026-07-05-tidb-prd-dump/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](../../../../cluster/manifests/tidb-cluster/tidb-cluster.yaml)
+- 関連: [2026-06-27 TiDB 構築まわり全消し → 作り直し手順](../2026-06-27-tidb-full-rebuild/index.md), [2026-07-05 本番 TiDB (blog_prd) の論理ダンプ手順](../2026-07-05-tidb-prd-dump/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/tidb-cluster/tidb-cluster.yaml)
 - ステータス: 完了
 
 ## 起票理由

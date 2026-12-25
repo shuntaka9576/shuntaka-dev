@@ -74,7 +74,7 @@ program
 
 program
   .command('import-mysqldump')
-  .description('Load tables from a TiDB mysqldump (scripts/dump-tidb.sh) into empty tables')
+  .description('Load tables from a TiDB mysqldump (the 2026-12-25 dump in S3) into empty tables')
   .option(...endpointOption)
   .requiredOption('-d, --dump <path>', 'mysqldump file')
   .option('--schema <name>', 'Target schema name', 'app')

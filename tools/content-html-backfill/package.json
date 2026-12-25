@@ -7,8 +7,12 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/dsql-signer": "^3.1090.0",
     "commander": "^15.0.0",
     "markdown-wasm": "workspace:*",
-    "mysql2": "^3.27.0"
+    "pg": "^8.22.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.20.0"
   }
 }

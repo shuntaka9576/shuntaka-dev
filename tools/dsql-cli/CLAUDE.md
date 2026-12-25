@@ -9,7 +9,7 @@ Aurora DSQL（とローカルの PostgreSQL）向けの CLI。blog-api の `app`
 ## Commands
 
 ```bash
-# DSQL は admin で繋ぐので、aws-vault exec の中で実行する
+# DSQL は admin で繋ぐので、AWS の認証が通った状態で実行する（SSO は AWS_PROFILE=private）
 bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT                   # dsl/ の DDL を番号順に流す
 bun run drop --endpoint $DSQL_CLUSTER_ENDPOINT [--yes]              # app の表を消す（既定は対象を出すだけ）
 bun run import-mysqldump --endpoint $DSQL_CLUSTER_ENDPOINT --dump <path>   # TiDB のダンプを空の表に入れる
@@ -30,7 +30,6 @@ bun run type-check  # tsc --noEmit
 - `src/grant.ts` - DB ロールの作成、GRANT、`AWS IAM GRANT`
 - `src/export.ts`、`src/convert.ts` - 旧 DSQL → TiDB 移行と、DynamoDB → SQL 変換（過去の移行用）
 - `dsl/` - DSQL のスキーマ（01: schema、02-06: 表、07: インデックス）
-- `dsl-tidb/` - 旧 TiDB の DDL と投入スクリプト
 
 ## DSQL Constraints
 

@@ -46,17 +46,18 @@ secretlint と gitleaks は検出範囲が異なる（Slack Webhook / Anthropic 
 ```
 apps/
 ├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)
-├── blog-api/     # Rust/Axum バックエンドAPI (SQLx, Aurora DSQL [PostgreSQL互換])
-└── tidb-proxy/   # ECS Fargate 常駐プロキシ (Go tsnet で Tailnet 上の TiDB へ TCP 中継 + squid)。blog-api は DSQL 移行で未使用、Phase F で撤去
+└── blog-api/     # Rust/Axum バックエンドAPI (SQLx, Aurora DSQL [PostgreSQL互換])
+
+packages/
+└── markdown-wasm/ # blog-api の markdown crate の wasm ビルドと TS ローダー
 
 tools/
-├── dsql-cli/     # Aurora DSQL のスキーマ (dsl/)・ロール・TiDB ダンプからの移行。dsl-tidb/ は旧 TiDB 用
-└── tidb-seeder/  # TiDB 用ダミーデータ TSV ジェネレータ (load.sh と組み合わせて使う)
+├── dsql-cli/              # Aurora DSQL のスキーマ (dsl/)・ロール・TiDB ダンプからの移行
+├── content-html-backfill/ # articles.content_html の埋め戻し (markdown-wasm で生成)
+└── shuntaka-preview.nvim/ # Neovim で記事をブログと同じ HTML でプレビューする
 
 iac/
 └── aws/          # AWS CDK インフラ (TypeScript)
-
-cluster/          # 自作MiniPCクラスタ (k8s + TiDB + Tailscale) の manifests / scripts
 
 docs/             # Sphinx ドキュメント (Python/uv)
 ```
@@ -66,22 +67,6 @@ docs/             # Sphinx ドキュメント (Python/uv)
 環境構築、デプロイ手順、ツールの詳細な使い方は `docs/source/01_開発ドキュメント/01_development.md` を参照。
 
 apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。
-
-## Cluster Operations
-
-`cluster/` 配下で自作MiniPCクラスタ (k8s + TiDB + Tailscale) の Kubernetes マニフェストと運用スクリプトを管理する。
-
-### ルール: 必ず再現可能な手順を作ること
-
-クラスタに対してコマンドを実行した場合は `docs/source/98_tasks/` 配下の手順書に同期する。トラブルシュートをした場合は、解決時に内省し必要最小限のコマンドを同期すること。
-
-### 参照先
-
-- ゼロからの構築手順: `docs/source/01_開発ドキュメント/02_cluster.md`
-- 物理機材・ソフトウェア構成: `docs/source/01_開発ドキュメント/01_development.md` の「構成 > 必要機材」
-- 全消し→再構築手順: `docs/source/98_tasks/2026-06-27-tidb-full-rebuild/index.md`
-- 構築時の作業記録: `docs/source/98_tasks/`（2026-06-25〜2026-06-28 のクラスタ関連エントリ）
-- 実体: `cluster/manifests/`, `cluster/scripts/`
 
 ## Commands
 
@@ -115,7 +100,7 @@ bunx dotenv -- cdk synth -c stageName=dev
 
 ### データベース接続 (Aurora DSQL)
 
-blog-api の接続先は stage ごとの Aurora DSQL。ローカル開発は dev のクラスタに admin で繋がる（`apps/blog-api/Makefile.toml` が SSM からエンドポイントを読む。`aws-vault exec` の中で実行する）。
+blog-api の接続先は stage ごとの Aurora DSQL。ローカル開発は dev のクラスタに admin で繋がる（`apps/blog-api/Makefile.toml` が SSM からエンドポイントを読む。AWS の認証が通った状態で実行する。SSO は `AWS_PROFILE=private`）。
 
 ```bash
 HOST=$(aws ssm get-parameter --name /dev/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text)
@@ -140,7 +125,7 @@ PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --
 - スキーマ DDL: `tools/dsql-cli/dsl/`（`dsql-cli migrate` で適用。インデックスは `CREATE INDEX ASYNC`）
 - DSQL は外部キー・トリガー・plpgsql を持たず、競合は SQLSTATE `40001` で返る（書き込みはやり直す）
 - ER 図: `docs/source/01_開発ドキュメント/05_db/er.html`（HTML を直接書く。tbls は廃止）。表を変えたら DDL と一緒に直す
-- 旧 TiDB（自作クラスタの `blog_dev` / `blog_prd`）は移行前のデータの確認用に残している。DDL は `tools/dsql-cli/dsl-tidb/`、移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/`
+- 旧 TiDB（自作クラスタの `blog_dev` / `blog_prd`）は 2026-12-26 に廃止した。移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/`、当時の文書は `docs/source/01_開発ドキュメント/backnumber/2026-12-tidb/`
 
 ## Legacy Code Reference
 

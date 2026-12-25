@@ -35,7 +35,7 @@ apm_modules/
 .claude/skills/
 .agents/skills/
 
-# tidb dump (本番データはコミットしない)
+# DB のダンプ (本番データはコミットしない)
 /backup/
 .vercel
 .env*
