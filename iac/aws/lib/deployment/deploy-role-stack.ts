@@ -76,23 +76,12 @@ export class DeployRoleStack extends cdk.Stack {
                 'logs:*',
                 'route53:*',
                 'acm:*',
-                // tidb-proxy stack (VPC + ECS + Cloud Map) のため。
-                // 全 wildcard で広めに開けているのは既存の lambda:* / apigateway:*
-                // と同じ流儀。本来は action / resource を絞るべきで、TODO は
-                // applyDeployRoleSuppressions の AwsSolutions-IAM5 にぶら下げる。
-                'ec2:*',
-                'ecs:*',
-                'servicediscovery:*',
                 // observability (CloudWatch dashboard + EventBridge healthcheck
-                // probe) のため。上と同じ流儀で service wildcard。
+                // probe) のため。全 wildcard で広めに開けているのは既存の lambda:* /
+                // apigateway:* と同じ流儀。本来は action / resource を絞るべきで、TODO は
+                // applyDeployRoleSuppressions の AwsSolutions-IAM5 にぶら下げる。
                 'cloudwatch:*',
                 'events:*',
-                // tidb-proxy-logs stack (S3 Tables + Glue + Firehose + Athena) のため。
-                // 上と同じ流儀で service wildcard。
-                'glue:*',
-                'firehose:*',
-                'athena:*',
-                's3tables:*',
                 // main stack の公開サイト (CloudFront) と dev-site-auth (Secrets Manager) のため。
                 // 上と同じ流儀で service wildcard。
                 'cloudfront:*',
