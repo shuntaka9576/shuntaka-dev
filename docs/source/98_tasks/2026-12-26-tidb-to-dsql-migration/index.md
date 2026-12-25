@@ -24,7 +24,7 @@ OTel は送り先（tidb-proxy の ADOT Collector）に届かなくなるので�
 
 ## 手順
 
-stage ごとに 1 から 8 を行う。dev で通してから prd を行う。コマンドはすべて `aws-vault exec <profile>` の中で、リポジトリのルートから実行する。
+stage ごとに 1 から 8 を行う。dev で通してから prd を行う。コマンドはリポジトリのルートから、AWS の認証が通った状態で実行する（SSO のプロファイルは `AWS_PROFILE=private` を設定し、切れていたら `aws-login` でログインし直す）。
 
 ### 1. ダンプを取ってくる
 
@@ -83,6 +83,24 @@ export TAILNET=$(tailscale status --json | jq -r '.MagicDNSSuffix')
 zsh compare.zsh tidb.${TAILNET} blog_${STAGE_NAME} $DSQL_CLUSTER_ENDPOINT backup/phase-e/compare-${STAGE_NAME}
 ```
 
+prd は本番の TiDB（`blog_prd`）に直接繋がず、手元の blog-api を prd の DSQL に向けて立て、今の本番 API（TiDB から返している）と応答を比べた。利用者から見える結果をそのまま比べられる。`ogpUrl` は Cloudinary の設定から作る値で、手元には設定が無いので比較から外す。
+
+```bash
+cargo build --bin server
+DSQL_CLUSTER_ENDPOINT=$DSQL_CLUSTER_ENDPOINT DSQL_DB_USER=admin PORT=48005 ./target/debug/server &
+
+norm() { jq -S 'walk(if type == "object" then del(.ogpUrl) else . end)'; }
+paths=(/users/shuntaka/articles '/users/shuntaka/articles?perPage=all' /users/shuntaka/articles/tag-facets
+  '/users/shuntaka/articles?tags=tech,misc&mode=and&perPage=all' '/users/shuntaka/articles?tags=tech,misc&mode=or&perPage=all'
+  /users/shuntaka/articles/no-such-slug)
+for slug in $(curl -s 'https://shuntaka.dev/api/users/shuntaka/articles?perPage=all' | jq -r '.articles[].slug'); do
+  paths+=("/users/shuntaka/articles/$slug")
+done
+for p in "${paths[@]}"; do
+  diff -q <(curl -s "https://shuntaka.dev/api$p" | norm) <(curl -s "localhost:48005$p" | norm) >/dev/null || echo "DIFF $p"
+done
+```
+
 ### 6. blog_api ロールを Lambda の実行ロールに対応付ける
 
 CDK をデプロイする前に行う。ロール名はスタックの論理 ID から引く。流し直しても変わらない。
@@ -123,22 +141,33 @@ aws ec2 describe-security-groups --filters Name=group-name,Values=lambda-sg-${ST
 
 ### dev（2026-12-26）
 
-| 手順         | 結果                                                                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1. ダンプ    | `blog_dev-20261225-150635.sql`、`blog_prd-20261225-150622.sql` とも SHA256 一致                                                                                                |
-| 2. 移行前    | サイトマップ 94 URL（すべて 200、canonical あり、noindex なし）、記事 API 93 件                                                                                                |
-| 3. 旧データ  | 旧構成の 4 表（2026-01-11 更新の 118 記事）とスキーマを消した                                                                                                                  |
-| 4. 投入      | users 1、tags 65、articles 135（2 回に分けて投入）、articles_tags 214。tag_article_counts は 62 行に集計し直し、TiDB の 62 行と一致                                            |
-| 5. 照合      | articles 135、articles_tags 214、tags 65、tag_article_counts 62 行がすべて一致                                                                                                 |
-| ローカル比較 | TiDB と DSQL に向けた blog-api を並べ、一覧（ページ送り、タグの AND / OR）、タグの件数、公開記事 93 件の詳細、404 の計 119 リクエストの応答が一致                              |
-| 書き込み     | 結合テスト（`adapter/tests/articles_repository.rs`）で、取り込みの作成・タグだけの更新・下書きへの戻し・同時書き込みの競合のやり直しを、`admin` と `blog_api` の両方で確かめた |
-| 6. 対応付け  | `d-st-main` の 2 つの実行ロールを `blog_api` に対応付けた。`blog_api` の権限は `app` の USAGE と 5 表の DML だけ（TRUNCATE と CREATE は無し）                                  |
+| 手順         | 結果                                                                                                                                                                                                                                           |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. ダンプ    | `blog_dev-20261225-150635.sql`、`blog_prd-20261225-150622.sql` とも SHA256 一致                                                                                                                                                                |
+| 2. 移行前    | サイトマップ 94 URL（すべて 200、canonical あり、noindex なし）、記事 API 93 件                                                                                                                                                                |
+| 3. 旧データ  | 旧構成の 4 表（2026-01-11 更新の 118 記事）とスキーマを消した                                                                                                                                                                                  |
+| 4. 投入      | users 1、tags 65、articles 135（2 回に分けて投入）、articles_tags 214。tag_article_counts は 62 行に集計し直し、TiDB の 62 行と一致                                                                                                            |
+| 5. 照合      | articles 135、articles_tags 214、tags 65、tag_article_counts 62 行がすべて一致                                                                                                                                                                 |
+| ローカル比較 | TiDB と DSQL に向けた blog-api を並べ、一覧（ページ送り、タグの AND / OR）、タグの件数、公開記事 93 件の詳細、404 の計 119 リクエストの応答が一致                                                                                              |
+| 書き込み     | 結合テスト（`adapter/tests/articles_repository.rs`）で、取り込みの作成・タグだけの更新・下書きへの戻し・同時書き込みの競合のやり直しを、`admin` と `blog_api` の両方で確かめた                                                                 |
+| 6. 対応付け  | `d-st-main` の 2 つの実行ロールを `blog_api` に対応付けた。`blog_api` の権限は `app` の USAGE と 5 表の DML だけ（TRUNCATE と CREATE は無し）                                                                                                  |
+| 7. デプロイ  | #942 のマージで出た。スタックの更新は 05:59 JST に終わり、ここで DSQL に切り替わった                                                                                                                                                           |
+| 8. 移行後    | サイトマップ 94 URL・状態・canonical・noindex と記事 API 93 件が、移行前とすべて一致。Web Function の 36 リクエストはすべて 200。Event Function は空の中身で呼び、`blog_api` で DSQL に繋いで起動することを確かめた（何も書かずに 400 を返す） |
 
 `blog_api` での接続は、手元の SSO ロールを一時的に `blog_api` に対応付けて確かめ、終わってから `AWS IAM REVOKE` で外した。
 
-### prd
+### prd（2026-12-26）
 
-未実施。dev のデプロイを確かめてから行う。2026-12-26 に記録した移行前の状態は、サイトマップ 97 URL（すべて 200、canonical あり、noindex なし）、記事 API 96 件、`updatedAt` の最大 2026-12-18（ダンプより前なので取り直し不要）。
+| 手順        | 結果                                                                                                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. ダンプ   | 公開 API の `updatedAt` の最大が 2026-12-18 で、ダンプ（2026-12-25 15:06）より前なので取り直さなかった                                                                        |
+| 2. 移行前   | サイトマップ 97 URL（すべて 200、canonical あり、noindex なし）、記事 API 96 件                                                                                               |
+| 3. 旧データ | 2026-06 に TiDB へ移したときの残り（2026-06-04 更新の 130 記事）。手元の `backup/dsql-prd-old-20261226/` に TSV で書き出してから消した                                        |
+| 4. 投入     | users 1、tags 73、articles 141（2 回に分けて投入）、articles_tags 250。tag_article_counts は 67 行に集計し直した                                                              |
+| 5. 照合     | 手元の blog-api を prd の DSQL に向け、本番 API と比べた。一覧、ページ送り、タグの AND / OR、タグの件数、公開記事 96 件の詳細、404 の計 118 リクエストが一致                  |
+| 6. 対応付け | `p-st-main` の 2 つの実行ロールを `blog_api` に対応付けた。権限は dev と同じ                                                                                                  |
+| 7. デプロイ | 2026.1225.4（#940）で出た。スタックの更新は 06:27 JST に終わり、ここで DSQL に切り替わった                                                                                    |
+| 8. 移行後   | サイトマップ 97 URL・状態・canonical・noindex と記事 API 96 件が、移行前とすべて一致。切り替え後の Web Function の 86 リクエストはすべて 200。Event Function の起動も確かめた |
 
 ## ハマりどころ
 
@@ -148,6 +177,7 @@ aws ec2 describe-security-groups --filters Name=group-name,Values=lambda-sg-${ST
 - `.envrc` が TiDB の `mysql://` を `DATABASE_URL` に入れていると、`DATABASE_URL` を優先する作りでは DSQL に繋がらない。DSQL のエンドポイントを優先し、`mysql://` は分かるエラーで止めるようにした
 - PostgreSQL では `HAVING` で `SELECT` の別名を使えない。`DESC` は NULL を先頭に並べるので、TiDB と同じ順にするには `DESC NULLS LAST` が要る。再帰 CTE は、非再帰側の `name` を `name::text` にしないと型が合わない
 - `AWS IAM GRANT` の対応付けは IAM ロールの中の ID に結び付く。実行ロールを作り直したら `grant` を流し直す
+- デプロイの GitHub Actions は、スタックの更新が終わったあとも、古い SG（`lambda-sg-<stage>`）の削除で待つ。Lambda を VPC から外しても、使っていた ENI を Lambda が消すまで SG を消せないため。切り替えはスタックの更新が終わった時点（`UPDATE_COMPLETE_CLEANUP_IN_PROGRESS`）で済んでいるので、移行後の確認はそこから始めてよい
 
 ## 付録: snapshot.sh
 

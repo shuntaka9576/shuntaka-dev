@@ -1765,28 +1765,19 @@ sequenceDiagram
           <h2 id="later">後回しの作業（備忘）</h2>
           <p>
             急がないので後に回した作業。この文書を読んだ AI
-            は、作業の切れ目で利用者に残っていることを伝え、やるかを聞く。どれも利用者の画面や手元の端末での作業で、AI
-            からはできない。
+            は、作業の切れ目で利用者に残っていることを伝え、やるかを聞く。2026-12-26 に、<code
+              >SITE_FQDN</code
+            >
+            の削除（dev / prd）を済ませ、Mac mini の runner のサービスと
+            <code>blog-local</code> の MCP 登録が外れていることを確かめた。
           </p>
           <ul class="checks">
             <li>
               GitHub App（記事の Webhook の App）を <code>lab-contents</code> と
               <code>lab-contents-dev</code> のリポジトリから外す。labs を消したので、push が届いても
               blog-api は <code>articles</code> のディレクトリを探して失敗するだけで害はない（Phase
-              D、2026-12-25）
-            </li>
-            <li>
-              GitHub の Environments から、使われなくなった変数 <code>SITE_FQDN</code>
-              を消す（admin-web のビルドでだけ使っていた）
-            </li>
-            <li>
-              Mac mini の self-hosted runner のサービスを止めて外す（<code>./svc.sh stop</code
-              >、<code>./svc.sh uninstall</code>）。GitHub 側の登録は外し済み（Phase B）
-            </li>
-            <li>
-              手元の Claude Code から、消したブログの MCP サーバーの登録を外す（<code
-                >claude mcp remove blog-local</code
-              >）
+              D、2026-12-25）。<code>gh</code> の利用者トークンでは App
+              のインストール先を変えられないので、GitHub の Settings → Applications から外す
             </li>
             <li>
               S3 の <code>p-st-lab-assets</code> は消さない。lab 画像に加え、TiDB の移行前のダンプを
@@ -1820,7 +1811,7 @@ sequenceDiagram
               にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。runner の GitHub
               側の登録を外し、01 の文書を直した。リリース PR のチェックの承認待ちは、tagpr を App
               のトークンで動かして解消した。2026.1225.1 から配信のランナーは
-              <code>ubuntu-26.04-arm</code>。残りは Mac mini でサービスを止めることだけ
+              <code>ubuntu-26.04-arm</code>。Mac mini のサービスも外れている（2026-12-26 に確認）
             </li>
             <li data-phase="C">
               <span class="phase-title">検索と MCP を閉じる</span>
@@ -1844,10 +1835,10 @@ sequenceDiagram
               <code>p-st-admin</code> を消してから 2026.1225.3 で dev と prd に出した。prd に残った
               Cognito のユーザープールも消した。images と lab
               画像のバケット（<code>p-st-admin-imagesbucket…</code>、<code>p-st-lab-assets</code>）は消さずに残す。残りは
-              GitHub App の lab-contents へのインストールと、使われなくなった環境変数
-              <code>SITE_FQDN</code> を外すこと
+              GitHub App の lab-contents へのインストールを外すこと（<code>SITE_FQDN</code> は
+              2026-12-26 に消した）
             </li>
-            <li data-phase="E" class="is-next">
+            <li data-phase="E">
               <span class="phase-title">DSQL への移行</span>
               DSQL のスキーマ（<code>app</code>）とデータ移行、blog-api の Postgres 化と VPC
               の取り外し。移行の前後で記事数・サイトマップ・canonical を比べる。2026-12-25
@@ -1860,10 +1851,12 @@ sequenceDiagram
               を書き、dev の DSQL の旧データを消してダンプから入れ直した（照合と手順は<a
                 href="../2026-12-26-tidb-to-dsql-migration/index.html"
                 >TiDB → DSQL 移行</a
-              >）。残りは PR のマージで dev に出して確かめることと、prd の投入・<code>grant</code>
-              とリリース。OTel は送り先に届かなくなるので止まる（ダッシュボードは Phase F）
+              >）。prd も旧データを退避して消し、ダンプから入れて本番 API と照合し、2026.1225.4 で
+              dev と prd に出した。移行の前後で、サイトマップの URL・状態・canonical・noindex と記事
+              API の一覧が一致した（dev 94 URL / 93 件、prd 97 URL / 96 件）。OTel
+              は送り先に届かなくなったので止まっている（ダッシュボードは Phase F）
             </li>
-            <li data-phase="F">
+            <li data-phase="F" class="is-next">
               <span class="phase-title">tidb-proxy とログ分析のスタックを消す</span>
               自宅クラスタは最終ダンプを S3 に置いてから止める（2026-12-25
               のダンプのあとに記事が更新されていれば、止める前に取り直す）。blog-api
@@ -2001,6 +1994,18 @@ sequenceDiagram
                   >updatedAt</code
                 >
                 の最大は 2026-12-18 で、ダンプを取り直す必要はない）
+              </li>
+              <li>
+                #942 のマージで dev を DSQL に切り替え、サイトと記事 API が移行前と一致した。prd の
+                DSQL の旧データ（2026-06 時点の 130
+                記事）は手元に書き出してから消し、ダンプを入れた。照合は本番の TiDB
+                に直接繋がず、手元の blog-api を prd の DSQL に向けて本番 API と 118
+                リクエストを比べた
+              </li>
+              <li>
+                2026.1225.4 で prd を DSQL に切り替えた。サイトマップ 97
+                URL、canonical、noindex、記事 API 96
+                件が移行前と一致し、切り替え後のリクエストはすべて 200
               </li>
             </ul>
           </details>
