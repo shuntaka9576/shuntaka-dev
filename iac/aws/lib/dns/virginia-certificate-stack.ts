@@ -30,7 +30,7 @@ export class VirginiaCertificateStack extends cdk.Stack {
       zoneName: props.fqdn,
     });
 
-    // apex とすべてのサブドメイン (admin / images / mcp ...) を 1 枚で受ける。CloudFront を使うのはすべてこれで、
+    // apex とすべてのサブドメイン (admin / images ...) を 1 枚で受ける。CloudFront を使うのはすべてこれで、
     // サブドメインを増やしても証明書は作らない (ワイルドカードは apex を含まないため apex を本体の名前にする)。
     // 論理 ID を変えると証明書が作り直しになり、参照側の cross-region 読み出しも追従が要るため変えない
     const wildcardCertificate = new acm.Certificate(this, 'WildcardCertificate', {

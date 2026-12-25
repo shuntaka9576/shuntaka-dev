@@ -14,7 +14,7 @@ const challenge = {
 };
 const dummy = (role: string) => Buffer.from('fixture:' + role).toString('base64');
 const digest = (role: string) => createHash('sha256').update(dummy(role)).digest('hex');
-const hashes = { viewer: digest('viewer'), web: digest('web'), mcp: digest('mcp') };
+const hashes = { viewer: digest('viewer'), web: digest('web') };
 type Headers = Record<string, { value: string; multiValue?: { value: string }[] }>;
 
 function edge(api: boolean, get = async () => hashes) {
@@ -66,8 +66,7 @@ describe('dev viewer request', () => {
           await visit(web, path, undefined, 'GET', { 'user-agent': { value: agent } }),
         ).toEqual(challenge);
       }
-      for (const role of ['mcp', 'web', 'wrong'])
-        expect(await visit(web, path, role)).toEqual(challenge);
+      for (const role of ['web', 'wrong']) expect(await visit(web, path, role)).toEqual(challenge);
     }
     expect(await visit(api, articles)).toEqual(challenge);
     expect(await visit(api, articles, 'wrong')).toEqual(challenge);
@@ -92,25 +91,25 @@ describe('dev viewer request', () => {
     ).toEqual(challenge);
     expect(
       await visit(
-        edge(false, async () => ({ ...hashes, mcp: hashes.viewer })),
+        edge(false, async () => ({ ...hashes, web: hashes.viewer })),
         '/',
-        'mcp',
+        'web',
       ),
     ).toEqual(challenge);
   });
 
-  it('MCP 専用の GET は既存の公開記事 API だけ。認証ヘッダーは転送しない', async () => {
+  it('web 用の GET は公開記事 API と moments だけ。認証ヘッダーは転送しない', async () => {
     for (const suffix of ['', '/search', '/tag-facets', '/test-article']) {
       const uri = articles + suffix;
       const query = { q: { value: 'example' } };
-      expect(await visit(api, uri, 'mcp', 'GET', {}, query)).toEqual({
+      expect(await visit(api, uri, 'web', 'GET', {}, query)).toEqual({
         uri: uri.slice(4),
         method: 'GET',
         headers: {},
         querystring: query,
       });
       for (const method of ['HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
-        expect(await visit(api, uri, 'mcp', method)).toEqual(challenge);
+        expect(await visit(api, uri, 'web', method)).toEqual(challenge);
       }
     }
     const moments = '/api/users/shuntaka/moments';
@@ -120,7 +119,6 @@ describe('dev viewer request', () => {
       headers: {},
     });
     for (const path of [
-      moments,
       '/api/health/db',
       '/api/users/other/articles',
       '/api/events',
@@ -134,7 +132,7 @@ describe('dev viewer request', () => {
       articles + '/%252f',
       articles + '/%',
     ]) {
-      expect(await visit(api, path, 'mcp')).toEqual(challenge);
+      expect(await visit(api, path, 'web')).toEqual(challenge);
     }
   });
 
@@ -168,6 +166,6 @@ describe('dev viewer request', () => {
     expect(
       await visit(api, webhook, undefined, 'POST', { 'x-hub-signature-256': { value: 'invalid' } }),
     ).toEqual(challenge);
-    expect(await visit(api, webhook, 'mcp', 'POST', { ...signature })).toEqual(challenge);
+    expect(await visit(api, webhook, 'web', 'POST', { ...signature })).toEqual(challenge);
   });
 });

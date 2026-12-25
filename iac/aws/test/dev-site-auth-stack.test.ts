@@ -16,7 +16,7 @@ function makeStack(app = new cdk.App()) {
 
 const app = new cdk.App();
 const template = Template.fromStack(makeStack(app));
-const roles = ['viewer', 'web', 'mcp'];
+const roles = ['viewer', 'web'];
 const secrets = template.findResources('AWS::SecretsManager::Secret');
 const [bucket] = Object.keys(template.findResources('AWS::S3::Bucket'));
 const [store] = Object.keys(template.findResources('AWS::CloudFront::KeyValueStore'));
@@ -24,13 +24,13 @@ const [writer] = Object.values(template.findResources('AWS::Lambda::Function')).
   (resource) => resource.Properties.Environment?.Variables?.VIEWER,
 );
 
-it('初回に3用途の認証情報を生成し、同じ構成の再デプロイでは設定を変更しない', () => {
+it('初回に2用途の認証情報を生成し、同じ構成の再デプロイでは設定を変更しない', () => {
   const stack = makeStack();
   expect(
     new AwsSolutionsChecks(undefined, { verbose: true }).validateScope(stack).violations,
   ).toEqual([]);
   expect(Template.fromStack(stack).toJSON()).toEqual(template.toJSON());
-  template.resourceCountIs('AWS::SecretsManager::Secret', 3);
+  template.resourceCountIs('AWS::SecretsManager::Secret', 2);
   for (const role of roles) {
     const { Ref } = writer.Properties.Environment.Variables[role.toUpperCase()];
     expect(secrets[Ref].Properties).toEqual({
@@ -46,14 +46,10 @@ it('初回に3用途の認証情報を生成し、同じ構成の再デプロイ
     });
     expect(secrets[Ref].DeletionPolicy).toBe('RetainExceptOnCreate');
   }
-  template.resourceCountIs('AWS::SSM::Parameter', 2);
+  template.resourceCountIs('AWS::SSM::Parameter', 1);
   template.hasResourceProperties('AWS::SSM::Parameter', {
     Name: '/dev/shuntaka/site-auth/store-arn',
     Value: { 'Fn::GetAtt': [store, 'Arn'] },
-  });
-  template.hasResourceProperties('AWS::SSM::Parameter', {
-    Name: '/dev/shuntaka/site-auth/mcp-secret-arn',
-    Value: writer.Properties.Environment.Variables.MCP,
   });
 });
 
@@ -102,7 +98,7 @@ it('初期化 Lambda は index.mjs だけを配信する', () => {
   );
 });
 
-const passwords = { viewer: 'v'.repeat(40), web: 'w'.repeat(40), mcp: 'm'.repeat(40) };
+const passwords = { viewer: 'v'.repeat(40), web: 'w'.repeat(40) };
 const { read, send } = vi.hoisted(() => ({ read: vi.fn(), send: vi.fn() }));
 vi.mock('@aws-sdk/client-secrets-manager', () => ({
   SecretsManagerClient: class {
@@ -160,8 +156,7 @@ it('インポートファイルはハッシュのみを含み、CloudFront が�
   for (const [role, uri, allowed] of [
     ['viewer', '/', true],
     ['web', '/api/users/shuntaka/moments', true],
-    ['mcp', '/api/users/shuntaka/articles', true],
-    ['mcp', '/api/users/shuntaka/moments', false],
+    ['web', '/api/users/shuntaka/articles', true],
     ['web', '/', false],
   ] as const) {
     const edge = runInNewContext(

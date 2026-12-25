@@ -41,12 +41,10 @@ async function authorized(request, auth) {
   if (!auth || auth.multiValue || !/^Basic [A-Za-z0-9+/]+=*$/i.test(auth.value)) return false;
   const digest = crypto.createHash('sha256').update(auth.value.slice(6)).digest('hex');
   const hashes = await store.get('basic-v1', { format: 'json' });
-  if (hashes.viewer === hashes.web || hashes.viewer === hashes.mcp || hashes.web === hashes.mcp) return false;
+  if (hashes.viewer === hashes.web) return false;
   if (matches(digest, hashes.viewer)) return true;
   if (!api || request.method !== 'GET') return false;
-  const article = articlePath(request.uri);
-  if (matches(digest, hashes.mcp)) return article;
-  return matches(digest, hashes.web) && (article || request.uri === '/api/users/shuntaka/moments');
+  return matches(digest, hashes.web) && (articlePath(request.uri) || request.uri === '/api/users/shuntaka/moments');
 }
 
 async function handler(event) {

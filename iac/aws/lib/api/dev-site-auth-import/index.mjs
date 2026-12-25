@@ -6,7 +6,7 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 async function writeImport() {
   const secrets = new SecretsManagerClient();
   const hashes = {};
-  for (const role of ['viewer', 'web', 'mcp']) {
+  for (const role of ['viewer', 'web']) {
     const SecretId = process.env[role.toUpperCase()];
     const { SecretString } = await secrets.send(new GetSecretValueCommand({ SecretId }));
     const password = role === 'viewer' ? JSON.parse(SecretString).password : SecretString;

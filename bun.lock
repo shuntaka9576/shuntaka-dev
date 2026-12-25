@@ -103,22 +103,6 @@
         "yaml": "^2.9.1",
       },
     },
-    "apps/mcp-server": {
-      "name": "@shuntaka-dev/mcp-server",
-      "version": "0.1.0",
-      "dependencies": {
-        "@aws-sdk/client-cognito-identity-provider": "^3.1092.0",
-        "@aws-sdk/client-dynamodb": "^3.1092.0",
-        "@aws-sdk/client-secrets-manager": "^3.1092.0",
-        "@hono/node-server": "^2.2.0",
-        "@modelcontextprotocol/server": "^2.4.0",
-        "hono": "^4.13.28",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "esbuild": "^0.28.2",
-      },
-    },
     "apps/web": {
       "name": "@shuntaka-dev/web",
       "version": "0.1.0",
@@ -238,8 +222,6 @@
 
     "@aws-sdk/client-dsql": ["@aws-sdk/client-dsql@3.1160.0", "https://npm.flatt.tech/@aws-sdk/client-dsql/-/client-dsql-3.1160.0.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/credential-provider-node": "^3.972.91", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/fetch-http-handler": "^5.8.0", "@smithy/node-http-handler": "^4.13.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-V2V1egXFh92nX2rX1++QTpv6edmMyfyZjK76lTEVoD4SHlWYDgjBtv6Vi398JgG08HabLYpxm/4qZEaSCuCuUA=="],
 
-    "@aws-sdk/client-dynamodb": ["@aws-sdk/client-dynamodb@3.1160.0", "https://npm.flatt.tech/@aws-sdk/client-dynamodb/-/client-dynamodb-3.1160.0.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/credential-provider-node": "^3.972.91", "@aws-sdk/dynamodb-codec": "^3.973.53", "@aws-sdk/middleware-endpoint-discovery": "^3.972.36", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/fetch-http-handler": "^5.8.0", "@smithy/node-http-handler": "^4.13.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-DXTNy4ZcOwSwIviqOmJj6T4GgoyiqAsL2TT1obBE1EQGrjKcqH8K4+Trc4TKEjQ9+BcSNfMn+tXIpCS27uu7Sg=="],
-
     "@aws-sdk/client-s3": ["@aws-sdk/client-s3@3.1160.0", "https://npm.flatt.tech/@aws-sdk/client-s3/-/client-s3-3.1160.0.tgz", { "dependencies": { "@aws-sdk/checksums": "^3.1002.0", "@aws-sdk/core": "^3.979.0", "@aws-sdk/credential-provider-node": "^3.972.91", "@aws-sdk/middleware-sdk-s3": "^3.972.84", "@aws-sdk/signature-v4-multi-region": "^3.996.50", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/fetch-http-handler": "^5.8.0", "@smithy/node-http-handler": "^4.13.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-547MvuVvH0s2mcrQ0G+F3Q6STJp54JyI9IS40Hx2JYljkjJpoijT2TG0M8XsgFyuqbQAKWHESYXD/7hmdUNAvQ=="],
 
     "@aws-sdk/client-secrets-manager": ["@aws-sdk/client-secrets-manager@3.1160.0", "https://npm.flatt.tech/@aws-sdk/client-secrets-manager/-/client-secrets-manager-3.1160.0.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/credential-provider-node": "^3.972.91", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/fetch-http-handler": "^5.8.0", "@smithy/node-http-handler": "^4.13.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-/+0E57CeexKNiaYn8C0TSyP4u1sxlPnjAsUav+qrUXy68hySOutr6lETj9zfYTuKYhq8qoN1b/VKkQwkfccCJg=="],
@@ -263,12 +245,6 @@
     "@aws-sdk/credential-provider-web-identity": ["@aws-sdk/credential-provider-web-identity@3.972.85", "https://npm.flatt.tech/@aws-sdk/credential-provider-web-identity/-/credential-provider-web-identity-3.972.85.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/nested-clients": "^3.997.53", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-r9bZrCczKj0V46yRpFZavTmPlqBPtziEBZnKVHcGZ5NwpUrzHwhzizc7ntMfw5KPWHmL35C2tChwPH3MIy2TMQ=="],
 
     "@aws-sdk/dsql-signer": ["@aws-sdk/dsql-signer@3.1160.0", "https://npm.flatt.tech/@aws-sdk/dsql-signer/-/dsql-signer-3.1160.0.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/credential-provider-node": "^3.972.91", "@smithy/core": "^3.37.0", "@smithy/signature-v4": "^5.7.4", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-qmcajJji6eR1QUeJieHvhACH5ubSLOfemT8NtzBsY5xBU+riEWfYQCTiYBSu3YN5s+CVphAs2lWd0i+AB+zKRw=="],
-
-    "@aws-sdk/dynamodb-codec": ["@aws-sdk/dynamodb-codec@3.973.53", "https://npm.flatt.tech/@aws-sdk/dynamodb-codec/-/dynamodb-codec-3.973.53.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@smithy/core": "^3.37.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-hmq4qVpo3Q1Iw2D4/IfhkSpB5tYItXjugKTcYhg6nq5wqmEezefTIBZC8Kblx6Evf+ZwVA95RPue5Hyil+Hylg=="],
-
-    "@aws-sdk/endpoint-cache": ["@aws-sdk/endpoint-cache@3.972.11", "https://npm.flatt.tech/@aws-sdk/endpoint-cache/-/endpoint-cache-3.972.11.tgz", { "dependencies": { "mnemonist": "0.38.3", "tslib": "^2.6.2" } }, "sha512-8q1ICxcDjHId3bBryuu/j+1L9y5/3uQnwzLDt5j2ElcjZSoWmFtymdJy7OjLrluSMe0Z4mq5bcH4fxBXvlEHfw=="],
-
-    "@aws-sdk/middleware-endpoint-discovery": ["@aws-sdk/middleware-endpoint-discovery@3.972.36", "https://npm.flatt.tech/@aws-sdk/middleware-endpoint-discovery/-/middleware-endpoint-discovery-3.972.36.tgz", { "dependencies": { "@aws-sdk/endpoint-cache": "^3.972.11", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-kEQHZJh2WZWsIkhYLwJr0OZXSD8aLaamOJSVRR05SwCkgalrVbgqFAeXa/NzOWz+8dyURloFz4qj76d5mbx+fg=="],
 
     "@aws-sdk/middleware-sdk-s3": ["@aws-sdk/middleware-sdk-s3@3.972.84", "https://npm.flatt.tech/@aws-sdk/middleware-sdk-s3/-/middleware-sdk-s3-3.972.84.tgz", { "dependencies": { "@aws-sdk/core": "^3.979.0", "@aws-sdk/signature-v4-multi-region": "^3.996.50", "@aws-sdk/types": "^3.975.0", "@smithy/core": "^3.37.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-gRzZ8SEHIJ67h2b4akUjtmMBpB9sXBC4qBM6q+8wwJfcVtdvsgthwo+b7HHm0u+wnQY2yaUCKj7f4gE0hEAtRQ=="],
 
@@ -1010,8 +986,6 @@
 
     "@shuntaka-dev/aws": ["@shuntaka-dev/aws@workspace:iac/aws"],
 
-    "@shuntaka-dev/mcp-server": ["@shuntaka-dev/mcp-server@workspace:apps/mcp-server"],
-
     "@shuntaka-dev/web": ["@shuntaka-dev/web@workspace:apps/web"],
 
     "@sindresorhus/merge-streams": ["@sindresorhus/merge-streams@2.3.0", "https://npm.flatt.tech/@sindresorhus/merge-streams/-/merge-streams-2.3.0.tgz", {}, "sha512-LtoMMhxAlorcGhmFYI+LhPgbPZCkgP6ra1YL604EeF6U98pLlQ3iWIGMdWSC+vWmPBWBNgmDBAhnAobLROJmwg=="],
@@ -1734,8 +1708,6 @@
 
     "minizlib": ["minizlib@3.1.0", "https://npm.flatt.tech/minizlib/-/minizlib-3.1.0.tgz", { "dependencies": { "minipass": "^7.1.2" } }, "sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw=="],
 
-    "mnemonist": ["mnemonist@0.38.3", "https://npm.flatt.tech/mnemonist/-/mnemonist-0.38.3.tgz", { "dependencies": { "obliterator": "^1.6.1" } }, "sha512-2K9QYubXx/NAjv4VLq1d1Ly8pWNC5L3BrixtdkyTegXWJIqY+zLNDhhX/A+ZwWt70tB1S8H4BE8FLYEFyNoOBw=="],
-
     "module-alias": ["module-alias@2.3.4", "https://npm.flatt.tech/module-alias/-/module-alias-2.3.4.tgz", {}, "sha512-bOclZt8hkpuGgSSoG07PKmvzTizROilUTvLNyrMqvlC9snhs7y7GzjNWAVbISIOlhCP1T14rH1PDAV9iNyBq/w=="],
 
     "mri": ["mri@1.2.0", "https://npm.flatt.tech/mri/-/mri-1.2.0.tgz", {}, "sha512-tzzskb3bG8LvYGFF/mDTpq3jpI6Q9wc3LEmBaghu+DdCssd1FakN7Bc0hVNmEyGq1bq3RgfkCb3cmQLpNPOroA=="],
@@ -1763,8 +1735,6 @@
     "nprogress": ["nprogress@0.2.0", "https://npm.flatt.tech/nprogress/-/nprogress-0.2.0.tgz", {}, "sha512-I19aIingLgR1fmhftnbWWO3dXc0hSxqHQHQb3H8m+K3TnEn/iSeTZZOyvKXWqQESMwuUVnatlCnZdLBZZt2VSA=="],
 
     "object-treeify": ["object-treeify@1.1.33", "https://npm.flatt.tech/object-treeify/-/object-treeify-1.1.33.tgz", {}, "sha512-EFVjAYfzWqWsBMRHPMAXLCDIJnpMhdWAqR7xG6M6a2cs6PMFpl/+Z20w9zDW4vkxOFfddegBKq9Rehd0bxWE7A=="],
-
-    "obliterator": ["obliterator@1.6.1", "https://npm.flatt.tech/obliterator/-/obliterator-1.6.1.tgz", {}, "sha512-9WXswnqINnnhOG/5SLimUlzuU1hFJUc8zkwyD59Sd+dPOMf05PmnYG/d6Q7HZ+KmgkZJa1PxRso6QdM3sTNHig=="],
 
     "obug": ["obug@3.0.0", "https://npm.flatt.tech/obug/-/obug-3.0.0.tgz", {}, "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw=="],
 
