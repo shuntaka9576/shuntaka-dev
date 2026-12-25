@@ -28,7 +28,7 @@ jobs:
     name: Deploy CDK
     # GitHub ホストの arm64 Linux。Lambda と同じ arm64 でビルドする。呼び出し元のトリガ制限で
     # pull_request 由来では起動しない。ビルド時間は docs/source/97_survey/2026-12-25-github-hosted-arm-runner
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     # main は cargo zigbuild + next build を含み、初回は CloudFront の作成も待つ
     timeout-minutes: 60
     environment: ${{ inputs.stageName }}
