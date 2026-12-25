@@ -1,5 +1,3 @@
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
@@ -10,10 +8,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import { WebFunction } from '../web-function.js';
-import { blogApiWebFunctionCode } from '../web-function-package.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-function-package.js';
 
 // blog-api は同じ Rust のコードを 2 つの関数で動かす。
 // - Web Function: HTTP をすべて受ける (CloudFront の /api/* から OAC 経由)。GitHub webhook は
@@ -210,7 +205,7 @@ export class BlogAPIConstruct extends Construct {
     // ---- Event Function (webhook の実処理) ----
     const eventFunction = new lambda.DockerImageFunction(this, 'WebApiLambda', {
       functionName: `${props.physicalPrefix}-blog-api`,
-      code: lambda.DockerImageCode.fromImageAsset(path.resolve(__dirname, '../../../..')),
+      code: blogApiEventFunctionCode(this),
       memorySize: 1024,
       timeout: cdk.Duration.seconds(15 * 60),
       architecture: lambda.Architecture.ARM_64,
