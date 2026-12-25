@@ -1721,19 +1721,27 @@ sequenceDiagram
           </ul>
 
           <h3>ランナー</h3>
+          <p>
+            2026-12-25 に<a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
+              >ベンチ</a
+            >を取った。今のビルドのままだと <code>ubuntu-24.04-arm</code> で 43 分かかった。Event
+            Function の Docker でコンパイルせず、cargo と Next.js のキャッシュを持つと 1 分 57
+            秒で、Mac mini（3 分 31 秒）より速かった。
+          </p>
           <ul class="checks">
             <li>
-              <code>ubuntu-24.04-arm</code> でのビルド時間と、キャッシュ（cargo、Docker
-              のレイヤー、node_modules）の持ち方（<a
-                href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
-                >ベンチ</a
-              >で測る）
+              zigbuild の musl バイナリをコピーしただけの Event Function のイメージが、Lambda
+              で今と同じに動くか（Web Function は同じバイナリで動いている）。CDK では Web Function
+              の bundling と同じバイナリを、イメージの素材にも渡す形にする
             </li>
             <li>
-              Mac mini に残っている前提を外せるか。<code>brew install zig</code> と cargo-zigbuild
-              の再利用をやめ、arm64 Linux 上で
-              <code>aarch64-unknown-linux-musl</code> を直接ビルドする（musl-tools か zig
-              を毎回入れる）。Docker のビルドもそのまま動くか
+              <code>Cargo.lock</code>
+              が変わってキャッシュのキーが外れたとき、前のキャッシュから始める（<code>restore-keys</code>）とどこまで縮むか。外れたままだと
+              zigbuild に約 5 分半かかる
+            </li>
+            <li>
+              Mac mini の Docker が動いていない（<code>/var/run/docker.sock</code>
+              に繋がらない）。移す前に blog-api を変えるなら、Mac mini のデプロイが落ちないか
             </li>
           </ul>
         </section>
@@ -1751,10 +1759,10 @@ sequenceDiagram
             </li>
             <li data-phase="B" class="is-next">
               <span class="phase-title">self-hosted runner をやめる</span>
-              先に Mac mini と <code>ubuntu-24.04-arm</code> のビルド時間をベンチで比べ（<a
-                href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
-                >ベンチ</a
-              >）、デプロイを移してから runner の登録を外す。リリース PR
+              <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html">ベンチ</a
+              >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
+              Next.js のキャッシュを持たせる。<code>ubuntu-24.04-arm</code>
+              にデプロイを移し、dev で確かめてから runner の登録を外す。リリース PR
               のチェックの承認待ちもここで調べる
             </li>
             <li data-phase="C">
@@ -1960,6 +1968,14 @@ sequenceDiagram
                 Better Auth のドキュメントを読み、要検証を更新した。refresh token
                 のローテーションと再利用の検知はドキュメントにある。絶対期限は、セッションも refresh
                 token も設定が見当たらない
+              </li>
+              <li>
+                ランナーのベンチを取った。今のビルドのままだと GitHub ホストで 43 分かかり、そのうち
+                Event Function の Docker が 36 分 44 秒だった。Docker の中で依存を 1
+                本ずつ（<code>CARGO_BUILD_JOBS=1</code>）、しかも 2 回（本体の段の
+                <code>target</code> のキャッシュが <code>cargo chef cook</code>
+                の結果を隠す）コンパイルしていた。Docker で zigbuild のバイナリをコピーし、cargo と
+                Next.js のキャッシュを持つと 1 分 57 秒で、Mac mini の 3 分 31 秒より速かった
               </li>
             </ul>
           </details>

@@ -2,9 +2,15 @@
 
 - 調査日: 2026-12-25
 - 関連: [次期構成](../../98_tasks/2026-12-22-next-architecture/index.md)（Phase B: self-hosted runner をやめる）
-- ステータス: 測定中
+- ステータス: 完了（GitHub ホストに移せる。Phase B で Event Function のイメージとキャッシュを直す）
 
 Mac mini の self-hosted runner をやめて、デプロイを GitHub ホストの `ubuntu-24.04-arm` に移す前に、ビルド時間の差を測る。リポジトリは公開なので、GitHub ホストのランナーは無料で使える。
+
+## 結論
+
+- 今のビルドのまま移すと、GitHub ホストで 43 分かかる。律速は Event Function の Docker ビルド（36 分 44 秒）
+- Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と Next.js のキャッシュを持つと、GitHub ホストで 1 分 57 秒になる。Mac mini の今の条件（3 分 31 秒）より速い
+- キャッシュが外れたとき（`Cargo.lock` が変わったときなど）は、zigbuild に約 5 分半かかる。CPU が 4 vCPU で、Mac mini の約 3 分の 1 の速さのため
 
 ## Mac mini の実績（2026-12-25 のデプロイ）
 
@@ -33,4 +39,66 @@ GitHub の Actions の記録から、手順ごとの所要時間を集めた。�
 
 ## 結果
 
-測定中。
+### 1 回目: 今のビルドをそのまま（[run 51689974971](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51689974971)）
+
+| 手順                                        | Mac mini                          | ubuntu-24.04-arm |
+| ------------------------------------------- | --------------------------------- | ---------------- |
+| checkout                                    | 69 秒                             | 3 秒             |
+| `cargo zigbuild`（どちらも約 370 クレート） | 112 秒                            | 331 秒           |
+| Event Function の Docker ビルド             | 1 秒で失敗（Docker に繋がらない） | 36 分 44 秒      |
+| `next build`                                | 走らず                            | 20 秒            |
+| ジョブ全体                                  | 3 分 29 秒（途中で失敗）          | 43 分 23 秒      |
+
+- Mac mini も `target/` が残っておらず、zigbuild は依存からのビルドだった。なので zigbuild の差（約 3 倍）はほぼ CPU の差。公開リポジトリの `ubuntu-24.04-arm` は 4 vCPU
+- Mac mini の Docker は `/var/run/docker.sock` に繋がらずに失敗した。ふだんのデプロイが通っているのは、CDK が同じ中身のイメージを ECR に見つけて Docker のビルドを飛ばしているからだと考えられる（未確認）。中身として見るのは `.dockerignore` で通している Cargo.toml、Cargo.lock、apps/blog-api だけ
+
+### 律速: Event Function の Docker ビルド
+
+36 分 44 秒の内訳は、依存のビルド（`cargo chef cook`）が 1044 秒、本体のビルド（`cargo build`）が 1134 秒。どちらも同じ 370 クレートをコンパイルしていた。
+
+- `Dockerfile` の `ENV CARGO_BUILD_JOBS=1` で、コンパイルが 1 本ずつになる。2026-09-28 の #791 で入った。Mac mini の Rancher Desktop の VM で rustc がメモリ不足で落ちた件（[2026-07-13 の記録](../../98_tasks/2026-07-13-webhook-async-self-invoke/index.md)）への対策と思われる
+- 本体のビルドの段は `/app/target` にキャッシュをマウントしている。このマウントが、`cargo chef cook` で依存を入れた `target/` を隠すため、依存をもう一度全部コンパイルする。Mac mini ではマウントの中身がマシンに残るので、2 回目以降は目立たなかった
+- GitHub ホストは毎回まっさらなので、上の 2 つを毎回すべて払う
+- Web Function 用の zigbuild と合わせて、同じ `server` を 3 回コンパイルしていることになる
+
+### 2 回目: Docker でコンパイルしない、キャッシュは空（[run 51695676396 の 1 回目](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51695676396/attempts/1)）
+
+ベンチの workflow を次のように変えた。
+
+- Event Function のイメージは、zigbuild で作った musl のバイナリをコピーするだけにする。土台のイメージと Lambda Web Adapter は今の `Dockerfile` と同じ
+- GitHub ホストでは、cargo（`~/.cargo` のレジストリと `target/`）と `apps/web/.next/cache` を `actions/cache` で持つ。キーは `Cargo.lock` と `rust-toolchain.toml`、`bun.lock` のハッシュ。Mac mini は今のデプロイと同じ条件にするため、キャッシュを足さない
+- Mac mini は Docker に繋がらないので、Docker の手順が失敗しても `next build` まで測る
+
+| 手順                            | Mac mini     | ubuntu-24.04-arm                   |
+| ------------------------------- | ------------ | ---------------------------------- |
+| checkout                        | 69 秒        | 3 秒                               |
+| `cargo zigbuild`                | 111 秒       | 339 秒                             |
+| Event Function の Docker ビルド | 失敗（同上） | 5 秒（イメージ 72.9 MB）           |
+| `next build`                    | 8 秒         | 21 秒                              |
+| キャッシュの保存                | なし         | 7 秒（cargo 480 MiB、Next 83 MiB） |
+| ジョブ全体                      | 3 分 33 秒   | 6 分 56 秒                         |
+
+- `next build` の静的生成は、Mac mini が 9 並列、GitHub ホストが 3 並列で動いた。CPU の数の差がそのまま出ている
+
+### 3 回目: 2 回目をキャッシュありで再実行（[run 51695676396 の 2 回目](https://github.com/shuntaka9576/shuntaka-dev/actions/runs/51695676396/attempts/2)）
+
+| 手順                            | Mac mini     | ubuntu-24.04-arm |
+| ------------------------------- | ------------ | ---------------- |
+| checkout                        | 69 秒        | 3 秒             |
+| キャッシュの復元                | なし         | 9 秒             |
+| `cargo zigbuild`                | 110 秒       | 52 秒            |
+| Event Function の Docker ビルド | 失敗（同上） | 7 秒             |
+| `next build`                    | 8 秒         | 5 秒             |
+| ジョブ全体                      | 3 分 31 秒   | 1 分 57 秒       |
+
+- GitHub ホストの zigbuild は、ワークスペースの 8 クレートだけを作り直した。依存は `target/` のキャッシュから使えた
+- `next build` は同じコミットなので、コンパイルがほぼキャッシュで済んだ（338 ミリ秒）。ふだんのデプロイではソースが変わるので、5 秒と 21 秒の間になる
+- Mac mini は checkout に毎回 69 秒かかり、`target/` も残らないので、毎回依存からビルドしている
+
+## Phase B でやること
+
+- Event Function のイメージは、Web Function と同じ zigbuild のバイナリをコピーするだけにする。CDK では、Web Function の bundling で作ったバイナリをイメージの素材にも渡す。これで `Dockerfile` の Rust のビルド（`cargo chef`、`CARGO_BUILD_JOBS=1`）が要らなくなる
+- デプロイの workflow で、cargo（`~/.cargo` のレジストリと `target/`）と `apps/web/.next/cache` を `actions/cache` で持つ。キーが外れたときに前のキャッシュから始められるよう、`restore-keys` を付ける
+- dev に配信し、Event Function（Webhook の実処理）が今と同じに動くかを確かめる
+
+ベンチに使った workflow は `bench/runner-build-time` ブランチに置いた。結果を記録したので、ブランチは消した。
