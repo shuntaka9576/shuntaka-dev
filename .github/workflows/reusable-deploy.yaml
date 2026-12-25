@@ -6,7 +6,7 @@ on:
       stageName:
         required: true
         type: string
-      # デプロイ対象スタック: all | st-tidb-proxy | st-tidb-proxy-logs | main
+      # デプロイ対象スタック: all | main
       stack:
         required: false
         type: string
@@ -97,46 +97,6 @@ jobs:
       # main 以外のステップは --exclusively で依存スタックをデプロイせず、bundling も対象スタックに
       # 限る (付けないと全スタックが bundling され、main の cargo zigbuild / next build まで走る)。
       #
-      # dev / prd 共用の shared stack。blog-api は DSQL へ移って main-stack は本スタックに依存しなくなったが、
-      # 撤去 (Phase F) までは従来どおり main より先にデプロイする。
-      # GitHub ホストでは dev と prd の配信が同時に走るため、まとめて配信する (stack == 'all') ときは
-      # dev からだけ出す (変更は main へのマージで dev が先に出す)。prd から出すのは stack を指定した手動実行だけ
-      - name: CDK Deploy (st-tidb-proxy)
-        if: (inputs.stack == 'all' && inputs.stageName == 'dev') || inputs.stack == 'st-tidb-proxy'
-        working-directory: iac/aws
-        run: |
-          bunx cdk deploy st-tidb-proxy --exclusively -c "stageName=${STAGE_NAME}" --require-approval never
-        env:
-          STAGE_NAME: ${{ inputs.stageName }}
-          GH_APP_ID: ${{ secrets.GH_APP_ID }}
-          GH_APP_SECRET_PEM_KEY_NAME: ${{ vars.GH_APP_SECRET_PEM_KEY_NAME }}
-          GH_WEBHOOK_SECRET_KEY_NAME: ${{ vars.GH_WEBHOOK_SECRET_KEY_NAME }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET_KEY_NAME: ${{ vars.CLOUDINARY_API_SECRET_KEY_NAME }}
-
-      # dev / prd 共用の shared stack (tidb-proxy のログ分析基盤)。
-      # 依存の向き: st-tidb-proxy (SSM 出力) → 本スタック → deploy-tidb-proxy.yaml。
-      # 本スタックが作る SSM (/tidb-proxy/logs/...) を ecspresso が task def の
-      # render 時に参照するため、log-router 入り task def のデプロイより先に本
-      # スタックを適用しておく必要がある (逆依存は無い。task 稼働中でなくてよい)。
-      # FireLens 設定 (apps/tidb-proxy/firelens/) の S3 同期もここで行われる
-      # (稼働中 task への反映は force-new-deployment が別途必要)。
-      # st-tidb-proxy と同じく、まとめて配信するときは dev からだけ出す
-      - name: CDK Deploy (st-tidb-proxy-logs)
-        if: (inputs.stack == 'all' && inputs.stageName == 'dev') || inputs.stack == 'st-tidb-proxy-logs'
-        working-directory: iac/aws
-        run: |
-          bunx cdk deploy st-tidb-proxy-logs --exclusively -c "stageName=${STAGE_NAME}" --require-approval never
-        env:
-          STAGE_NAME: ${{ inputs.stageName }}
-          GH_APP_ID: ${{ secrets.GH_APP_ID }}
-          GH_APP_SECRET_PEM_KEY_NAME: ${{ vars.GH_APP_SECRET_PEM_KEY_NAME }}
-          GH_WEBHOOK_SECRET_KEY_NAME: ${{ vars.GH_WEBHOOK_SECRET_KEY_NAME }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET_KEY_NAME: ${{ vars.CLOUDINARY_API_SECRET_KEY_NAME }}
-
       # dev の next build は synth 中にシークレットを読むので、別の CDK 呼び出しで先に作成する。
       - name: CDK Deploy (dev site auth)
         if: inputs.stageName == 'dev' && (inputs.stack == 'all' || inputs.stack == 'main')

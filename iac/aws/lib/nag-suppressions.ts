@@ -34,109 +34,12 @@ export const applyDeployRoleSuppressions = (stack: cdk.Stack): void => {
       'Action::route53:*',
       'Action::acm:*',
       'Action::logs:*',
-      'Action::ec2:*',
-      'Action::ecs:*',
-      'Action::servicediscovery:*',
       'Action::cloudwatch:*',
       'Action::events:*',
-      'Action::glue:*',
-      'Action::firehose:*',
-      'Action::athena:*',
-      'Action::s3tables:*',
       'Action::cloudfront:*',
       'Action::secretsmanager:*',
       'Resource::*',
     ].map((finding) => ({ id: `AwsSolutions-IAM5[${finding}]`, reason: iam5Reason })),
-  ]);
-};
-
-export const applyTidbProxySuppressions = (stack: cdk.Stack): void => {
-  acknowledgeRules(stack, [
-    {
-      id: 'AwsSolutions-VPC7',
-      reason:
-        '個人ブログ用途で VPC Flow Logs (CloudWatch / S3) を恒常的に保持しない方針。proxy SG inbound は lambda-sg からの 2 ポートのみで、調査が必要な場合は手動で flow logs を有効化する。',
-    },
-    {
-      id: 'AwsSolutions-ECS4',
-      reason:
-        'Container Insights の月コスト (~$1〜) を避けるため OFF。1 task 運用かつ awslogs driver で CloudWatch Logs に container ログを流すので、必要時にそこから調査する。',
-    },
-    {
-      id: 'AwsSolutions-ECR1',
-      reason:
-        'private ECR repository で IAM role による認証ベースの pull のため、resource-based policy で別途プリンシパル制限する必要はない。',
-    },
-    {
-      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]',
-      reason:
-        'ECS task ExecutionRole の AmazonECSTaskExecutionRolePolicy は ECR pull / CloudWatch Logs 書き込みの最小権限セットで、AWS 公式のベストプラクティス通り。カスタマー管理ポリシー化は無理に行わない。',
-    },
-    {
-      id: 'AwsSolutions-IAM5[Resource::*]',
-      reason:
-        'ECS UpdateTaskProtection は対象 task が deploy 時に動的に決まるためリソース ARN を事前に絞れない。kms:Decrypt は SSM SecureString 復号用で default KMS key (alias/aws/ssm) のみに限定済み。X-Ray (PutTraceSegments 等) と cloudwatch:PutMetricData はリソースレベル制限非対応の API。',
-    },
-  ]);
-};
-
-export const applyTidbProxyLogAnalyticsSuppressions = (stack: cdk.Stack): void => {
-  const bucketWildcardReason =
-    'BucketDeployment / autoDeleteObjects の custom resource はバケット全体へオブジェクトキー動的にアクセスするため、bucket/* のワイルドカードを許容する。バケット自体がログ基盤専用。';
-  const customResourceLambdaReason =
-    'BucketDeployment (FireLens 設定の S3 同期) と autoDeleteObjects が生成する CDK 管理の custom resource Lambda。実装は aws-cdk-lib 側の管理物のためポリシー / ランタイムはフレームワーク既定に従う。';
-  acknowledgeRules(stack, [
-    {
-      id: 'AwsSolutions-S1',
-      reason:
-        '個人ブログ用途でサーバーアクセスログ用の追加バケット・コストを持たない方針 (tidb-proxy の VPC Flow Logs と同じ割り切り)。バケットへの書き込み主体は Firehose (失敗レコード) / BucketDeployment / Athena に限定されている。',
-    },
-    {
-      id: 'AwsSolutions-IAM5[Resource::<LogAnalyticsLogsBucket18E6FEA3.Arn>/firehose-errors/*]',
-      reason:
-        'Firehose が配信失敗レコードを退避する object key は動的なため、firehose-errors/ prefix 内に限定して読み書きを許容する。',
-    },
-    ...['database/*', 'table/*/*'].map((resource) => ({
-      id: `AwsSolutions-IAM5[Resource::arn:aws:glue:<AWS::Region>:<AWS::AccountId>:${resource}]`,
-      reason:
-        'Firehose 開発者ガイド (Grant Firehose access to Amazon S3 Tables, IAM access control) が s3tablescatalog 配下の database / table に指定する Glue ARN。付与する action は Get 系と UpdateTable のみで、書き込み先 catalog はこのテーブルバケットに限定している。',
-    })),
-    ...[
-      'Action::s3:Abort*',
-      'Action::s3:DeleteObject*',
-      'Action::s3:GetBucket*',
-      'Action::s3:GetObject*',
-      'Action::s3:List*',
-      'Resource::<LogAnalyticsLogsBucket18E6FEA3.Arn>/*',
-    ].map((finding) => ({ id: `AwsSolutions-IAM5[${finding}]`, reason: bucketWildcardReason })),
-    {
-      id: 'AwsSolutions-IAM5[Resource::<LogAnalyticsLogsBucket18E6FEA3.Arn>/firelens-config/*]',
-      reason:
-        'tidb-proxy タスクロールが FireLens init プロセスで取得する Fluent Bit 設定ファイル群。firelens-config/ prefix 配下の GetObject のみに限定済み。',
-    },
-    // BucketDeployment の custom resource Lambda が CDK bootstrap の asset バケット
-    // から設定ファイルを取得するための CDK 既定権限。finding の ARN はアカウント ID
-    // を含み、partition もテスト synth ではトークン (<AWS::Partition>)、実アカウント
-    // の synth ではリテラル (aws) になるため、stack の env から動的に両方 acknowledge する。
-    ...['<AWS::Partition>', 'aws'].map((partition) => ({
-      id: `AwsSolutions-IAM5[Resource::arn:${partition}:s3:::cdk-hnb659fds-assets-${stack.account}-${stack.region}/*]`,
-      reason:
-        'BucketDeployment の custom resource Lambda が CDK bootstrap の asset バケットから設定ファイルを取得するための CDK 既定権限。',
-    })),
-    {
-      // cspell:disable-next-line -- CFN パラメータ論理 ID (自動生成トークン)
-      id: 'AwsSolutions-IAM5[Resource::arn:aws:logs:<AWS::Region>:<AWS::AccountId>:log-group:<SsmParameterValuetidbproxyproxyloggroupnameC96584B6F00A464EAD1953AFF4B05118Parameter>:*]',
-      reason:
-        'Fluent Bit の cloudwatch_logs 出力はタスク ID を含む log stream を動的に作るため、既存の /ecs/tidb-proxy ロググループ配下の stream ワイルドカードが必要。',
-    },
-    {
-      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
-      reason: customResourceLambdaReason,
-    },
-    {
-      id: 'AwsSolutions-L1',
-      reason: customResourceLambdaReason,
-    },
   ]);
 };
 
@@ -195,7 +98,7 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
     {
       id: 'AwsSolutions-S1',
       reason:
-        '個人ブログ用途でサーバーアクセスログ用の追加バケット・コストを持たない方針 (tidb-proxy-logs と同じ割り切り)。書き込み主体は BucketDeployment のみ。',
+        '個人ブログ用途でサーバーアクセスログ用の追加バケット・コストを持たない方針。書き込み主体は BucketDeployment のみ。',
     },
     {
       id: 'AwsSolutions-CFR1',
@@ -208,8 +111,7 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
     },
     {
       id: 'AwsSolutions-CFR3',
-      reason:
-        '個人ブログ用途でアクセスログ用の追加バケット・コストを持たない方針 (tidb-proxy の VPC Flow Logs と同じ割り切り)。',
+      reason: '個人ブログ用途でアクセスログ用の追加バケット・コストを持たない方針。',
     },
   ]);
 };
