@@ -35,6 +35,11 @@ fn main() -> Result<()> {
 }
 
 async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
+    // CloudWatch の OTLP エンドポイントへの署名に使う認証情報を先に取っておく
+    if let Some(t) = &telemetry {
+        infrastructure::aws::keep_credentials_fresh(t.credentials.clone()).await;
+    }
+
     // OTel layer は自クレート群の span (lambda.handler / db.query 等) だけを
     // export する。tower_http の request span まで送るとトレースが二重になる。
     let otel_layer = telemetry.map(|t| {
@@ -54,7 +59,8 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .with(otel_layer)
         .with(tracing_subscriber::fmt::layer().json().with_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                "blog_api=debug,api=debug,adapter=debug,infrastructure=debug,tower_http=debug"
+                // shared と opentelemetry_sdk は OTel の送信の失敗を出す (成功は出さない)
+                "blog_api=debug,api=debug,adapter=debug,infrastructure=debug,tower_http=debug,shared=info,opentelemetry_sdk=warn"
                     .into()
             }),
         ))

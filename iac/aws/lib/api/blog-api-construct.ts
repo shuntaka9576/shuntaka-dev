@@ -94,9 +94,11 @@ export class BlogAPIConstruct extends Construct {
     const apiEnvironment: Record<string, string> = {
       DSQL_CLUSTER_ENDPOINT: props.dsql.clusterEndpoint,
       DSQL_DB_USER: props.dsql.dbRole,
-      // OTEL_EXPORTER_OTLP_ENDPOINT は渡さない (送り先だった tidb-proxy の ADOT Collector に
-      // VPC の外から届かない)。未設定ならアプリ側で telemetry は無効になる
+      // OTel は Collector を挟まず CloudWatch の OTLP エンドポイントへ SigV4 で送る
+      // (traces は X-Ray の Transaction Search、metrics は CloudWatch OTel Metrics)
       OTEL_SERVICE_NAME: props.observability.otelServiceName,
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `https://xray.${cdk.Aws.REGION}.amazonaws.com/v1/traces`,
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: `https://monitoring.${cdk.Aws.REGION}.amazonaws.com/v1/metrics`,
       GH_APP_ID: props.blogApiEnv.githubAppId,
       GH_APP_SECRET_PEM: ghAppSecretPem,
       GH_WEBHOOK_SECRET: ghWebhookSecret,
@@ -151,5 +153,13 @@ export class BlogAPIConstruct extends Construct {
     });
     eventFunction.addToRolePolicy(dbConnect);
     this.webFunction.role.addToPolicy(dbConnect);
+
+    // OTel の送信先 (X-Ray の OTLP traces と CloudWatch の OTLP metrics)。どちらもリソースを絞れない
+    const otelExport = new iam.PolicyStatement({
+      actions: ['xray:PutTraceSegments', 'cloudwatch:PutMetricData'],
+      resources: ['*'],
+    });
+    eventFunction.addToRolePolicy(otelExport);
+    this.webFunction.role.addToPolicy(otelExport);
   }
 }

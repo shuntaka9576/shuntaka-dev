@@ -137,7 +137,12 @@ describe('MainStack', () => {
     ))
       expect(revision.Properties.ServiceConfig.EgressNetworkConnectorArn).toBeUndefined();
 
-    const blogApiEnv = { DSQL_CLUSTER_ENDPOINT: Match.anyValue(), DSQL_DB_USER: 'blog_api' };
+    const blogApiEnv = {
+      DSQL_CLUSTER_ENDPOINT: Match.anyValue(),
+      DSQL_DB_USER: 'blog_api',
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: Match.anyValue(),
+      OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: Match.anyValue(),
+    };
     template.hasResourceProperties('AWS::Lambda::Function', {
       Environment: { Variables: Match.objectLike(blogApiEnv) },
     });

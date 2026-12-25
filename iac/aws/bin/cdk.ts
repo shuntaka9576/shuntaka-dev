@@ -8,6 +8,7 @@ import { OidcProviderStack } from '../lib/deployment/oidc-provider-stack.js';
 import { GlobalDnsStack } from '../lib/dns/global-dns-stack.js';
 import { VirginiaCertificateStack } from '../lib/dns/virginia-certificate-stack.js';
 import { applyNag } from '../lib/nag.js';
+import { TransactionSearchStack } from '../lib/observability/transaction-search-stack.js';
 import {
   applyDeployRoleSuppressions,
   applyMainStackSuppressions,
@@ -93,6 +94,16 @@ if (config.missingLambdaEnvVars.length > 0) {
 
 const oidcProviderStack = new OidcProviderStack(app, `${config.projectName.short}-oidc-provider`, {
   ssmOidcProviderArn: config.ssm.oidc.providerArn,
+  env: {
+    account: config.cdkEnv.account,
+    region: REGIONS.TOKYO,
+  },
+});
+
+// CloudWatch Transaction Search (アカウントに 1 つ。dev / prd で共有し、手で 1 回だけデプロイする)。
+// blog-api が X-Ray の OTLP エンドポイントへ traces を送るのに要る
+new TransactionSearchStack(app, `${config.projectName.short}-transaction-search`, {
+  indexingPercentage: 1,
   env: {
     account: config.cdkEnv.account,
     region: REGIONS.TOKYO,

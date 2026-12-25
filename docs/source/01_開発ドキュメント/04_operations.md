@@ -11,7 +11,9 @@
 | リクエストが cold start だったか調べたい | クエリリファレンス                     |
 | DB の中身を直接見たい                    | 開発ドキュメントの「psql接続（DSQL）」 |
 | DB を戻したい                            | バックアップとリストア                 |
-| ダッシュボードにデータが出ない           | ダッシュボード                         |
+| 全体の傾向を見たい                       | ダッシュボード                         |
+| 1 リクエストの中身を追いたい             | トレース                               |
+| ダッシュボードやトレースにデータが出ない | テレメトリが出ないとき                 |
 
 ## 見る場所
 
@@ -29,7 +31,7 @@
 | #   | 手順                         | 使うもの                                                                                                                             |
 | --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | DB まで届くかを見る          | `curl https://shuntaka.dev/api/health/db` が 200 か。prd は EventBridge の `p-st-db-healthcheck-probe` が 30 分ごとに同じ URL を叩く |
-| 2   | エラーと遅さの時間帯を絞る   | Lambda のメトリクス（Errors、Duration、Throttles、ConcurrentExecutions）                                                             |
+| 2   | エラーと遅さの時間帯を絞る   | ダッシュボード（5xx、レイテンシ、DB のレイテンシ、Event Function の Errors）                                                         |
 | 3   | その時間帯のリクエストを見る | Logs Insights で `app.request`（下のクエリ）                                                                                         |
 | 4   | エラーの中身を見る           | 同じログストリームの WARN / ERROR の行                                                                                               |
 
@@ -68,7 +70,45 @@ DB で起きやすいこと。
 
 CloudWatch Dashboards の `d-st-observability`（dev）/ `p-st-observability`（prd）。定義は `iac/aws/lib/api/observability-construct.ts`。
 
-グラフは blog-api の OTel メトリクス（PromQL）で組んでいたが、2026-12-26 に送り先だった tidb-proxy の ADOT Collector を消したので、今は空になる。blog-api は `OTEL_EXPORTER_OTLP_ENDPOINT` が無いと OTel を送らない作りで、X-Ray のトレースも同じ理由で届かない。Lambda の標準メトリクスで組み直すまでは、Lambda のコンソールのモニタリングとログで見る。
+上の 2 段は blog-api の OTel メトリクス（PromQL）、下の 3 段は Lambda の標準メトリクスと `app.request` のログで組んでいる。期間は 15 分（cold start のログは 1 時間）。
+
+| ウィジェット                          | データ                                                                                 | 見方                                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Lambda request latency                | `app.request.duration`（OTel）                                                         | blog-api のハンドラ全体の p50 / p95 / p99。`/health/db` のプローブも含む             |
+| DB client latency                     | `db.query.duration`（OTel）                                                            | 実クエリのレイテンシ。SELECT 1 は含まない                                            |
+| DB baseline latency (SELECT 1)        | `db.healthcheck.duration`（OTel）                                                      | 経路のコスト（接続、TLS、往復）。実クエリとの差が SQL の実行と結果の転送             |
+| DB connection latency                 | `db.connection.duration`（OTel）                                                       | 新しい接続の確立（IAM トークンの作成を含む）                                         |
+| Lambda cold starts / DB errors        | `lambda.cold_start.count` / `db.query.error.count`（OTel）                             | 15 分ごとの増分                                                                      |
+| blog-api / web (Next.js): requests    | `AWS/Lambda/Web` の `ExecutedRequests`、`HTTPResponseStatusClass4XX` / `5XX`           | Web Function のリクエスト数とエラー                                                  |
+| blog-api / web (Next.js): latency     | `app.request` の `durationMs`（Logs Insights）                                         | Web Function はレイテンシのメトリクスを出さないので、ログから p50 / p95 / p99 を出す |
+| blog-api / web (Next.js): concurrency | `EnvironmentConcurrentRequests` の最大                                                 | 同時に処理していたリクエスト数                                                       |
+| blog-api event function               | `AWS/Lambda` の `Invocations`、`Errors`、`Throttles`、`AsyncEventsDropped`、`Duration` | 記事の同期（Webhook の実処理）                                                       |
+| web (Next.js) cold starts             | `app.request` の `coldStart`（Logs Insights）                                          | Next.js の cold start。blog-api の分は OTel の `lambda.cold_start.count`             |
+
+## トレース
+
+blog-api は span を X-Ray の OTLP エンドポイントへ送る。CloudWatch Transaction Search で CloudWatch Logs の `aws/spans` に入り、CloudWatch のコンソールの Transaction Search で検索する（索引してトレースの要約にするのは 1%）。サービス名は `blog-api-dev` / `blog-api-prd`。
+
+| span               | 内容                                       | 主な属性                                                                      |
+| ------------------ | ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `lambda.handler`   | 1 リクエスト                               | `app.route`、`http.request.method`、`http.response.status_code`、`cold_start` |
+| `db.query`         | 1 回の SQL（SELECT 1 は `db.healthcheck`） | `db.query_type`、`db.statement_hash`、`db.rows_returned`                      |
+| `db.connect`       | 起動時の DB 接続                           | `net.peer.name`                                                               |
+| `external.request` | GitHub など外部 API の呼び出し             | `peer.service`、`external.operation`、`url.template`                          |
+
+`app.route` は axum の MatchedPath（`/users/{name}/articles`、`/webhooks/github` など）。
+
+## テレメトリが出ないとき
+
+blog-api は Collector を挟まず、CloudWatch の OTLP エンドポイントへ SigV4 で署名して直接送る（実装は `apps/blog-api/shared/src/telemetry`）。送り先は環境変数 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` で、無ければ送らない。
+
+| #   | 確認                     | 方法                                                                                |
+| --- | ------------------------ | ----------------------------------------------------------------------------------- |
+| 1   | 送信が拒否されていないか | blog-api のログの `OTLP export rejected`（WARN）。拒否の理由が `body` に入っている  |
+| 2   | Transaction Search       | `aws xray get-trace-segment-destination` が `CloudWatchLogs` か（下のハマりどころ） |
+| 3   | 権限                     | 実行ロールに `xray:PutTraceSegments` と `cloudwatch:PutMetricData` があるか         |
+
+応答のあとに flush して送るので、Event Function は応答の直後に凍結されると次の呼び出しまで送れない。
 
 ## 記事の同期
 
@@ -99,6 +139,7 @@ DSQL のバックアップはまだ組んでいない（[次期構成](../98_tas
 - 起動を待っていたリクエストは、アプリが listen した直後（数 ms）にまとめて渡される。そこでアプリは listen した時刻を持っておき、そこから 1 秒未満に受けたリクエストを cold start（`coldStart: 1`）とする
 - 起動を待っていないリクエストは、ほとんどが起動から数分たってから来る。2026-10 の本番（437 環境）では、listen から最初のリクエストまでの時間がほぼ 20 ms 未満か 1 秒以上に分かれた（20 ms〜1 秒は 2 環境）。幅を 0.1 秒にしても 10 秒にしても数はほぼ変わらない
 - 「実行環境で最初のリクエスト」では数えない。Lambda は需要より先に実行環境を立ち上げる（Web Functions の headroom、Event Functions の事前の初期化）ため、最初のリクエストでも待っていないことがある。また、起動中に並列で届いた 2 件目以降は待っていても数えられない
+- OTel の `cold_start`（`lambda.handler` span の属性、`lambda.cold_start.count`）も同じ判定を使う
 - Event Function（Docker + LWA）でも同じ方法で数える。LWA の readiness チェックは TCP にしている（HTTP の既定だと `GET /` が起動直後に届き、cold start として数えられるため）
 
 | `app.request` のフィールド | 内容                                                                                           |
@@ -146,7 +187,7 @@ filter type in ["app.ready", "app.request", "platform.initReport"]
 
 ## ハマりどころ
 
-| 現象                                        | 原因                                                                                          | 対処                                                                                             |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| ダッシュボードが空                          | blog-api が OTel を送っていない（送り先を消した）                                             | 上の「ダッシュボード」                                                                           |
-| `/api/health/db` だけで実行環境が残り続ける | 実行環境は最後のリクエストから 5〜7 分ほどで消えるので、それより短い間隔で叩くと常に 1 台残る | プローブの間隔は 30 分にしている（`iac/aws/lib/config.ts` の `healthcheckProbeIntervalMinutes`） |
+| 現象                                                                                                         | 原因                                                                                          | 対処                                                                                               |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| X-Ray に 400 で拒否される（`The OTLP API is supported with CloudWatch Logs as a Trace Segment Destination`） | Transaction Search が無効                                                                     | `st-transaction-search` スタックをデプロイする（[開発ドキュメント](01_development.md) の初回構築） |
+| `/api/health/db` だけで実行環境が残り続ける                                                                  | 実行環境は最後のリクエストから 5〜7 分ほどで消えるので、それより短い間隔で叩くと常に 1 台残る | プローブの間隔は 30 分にしている（`iac/aws/lib/config.ts` の `healthcheckProbeIntervalMinutes`）   |

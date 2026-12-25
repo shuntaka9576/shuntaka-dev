@@ -128,6 +128,17 @@ bunx dotenv -- cdk deploy \
   --require-approval never
 ```
 
+CloudWatch Transaction Search の有効化。アカウントに1つのみ作成（初回のみ）。blog-api が X-Ray の OTLP エンドポイントへトレースを送るのに要る（無効だと 400 で拒否される）
+
+```bash
+export STAGE_NAME=""
+# stageNameはこのスタックでは使用しないが、getConfig()の実行に必要
+bunx dotenv -- cdk deploy \
+  -c stageName=${STAGE_NAME} \
+  st-transaction-search \
+  --require-approval never
+```
+
 GitHub Actions用のデプロイロールの作成。deploy role は CI のデプロイ対象に含まれないため、`deploy-role-stack.ts` に権限を追加したときもこの手順で dev / prd の両方へ手動反映する（CI は CDK bootstrap ロールを assume せず、このロールの権限で直接 CloudFormation を実行する）
 
 ```bash
