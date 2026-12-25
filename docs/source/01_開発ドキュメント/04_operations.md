@@ -11,7 +11,7 @@
 | リクエストが cold start だったか調べたい | クエリリファレンス                     |
 | DB の中身を直接見たい                    | 開発ドキュメントの「psql接続（DSQL）」 |
 | DB を戻したい                            | バックアップとリストア                 |
-| ダッシュボードにデータが出ない           | ダッシュボード                         |
+| 全体の傾向を見たい                       | ダッシュボード                         |
 
 ## 見る場所
 
@@ -29,7 +29,7 @@
 | #   | 手順                         | 使うもの                                                                                                                             |
 | --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | 1   | DB まで届くかを見る          | `curl https://shuntaka.dev/api/health/db` が 200 か。prd は EventBridge の `p-st-db-healthcheck-probe` が 30 分ごとに同じ URL を叩く |
-| 2   | エラーと遅さの時間帯を絞る   | Lambda のメトリクス（Errors、Duration、Throttles、ConcurrentExecutions）                                                             |
+| 2   | エラーと遅さの時間帯を絞る   | ダッシュボード（5xx、レイテンシ、Event Function の Errors）                                                                          |
 | 3   | その時間帯のリクエストを見る | Logs Insights で `app.request`（下のクエリ）                                                                                         |
 | 4   | エラーの中身を見る           | 同じログストリームの WARN / ERROR の行                                                                                               |
 
@@ -68,7 +68,19 @@ DB で起きやすいこと。
 
 CloudWatch Dashboards の `d-st-observability`（dev）/ `p-st-observability`（prd）。定義は `iac/aws/lib/api/observability-construct.ts`。
 
-グラフは blog-api の OTel メトリクス（PromQL）で組んでいたが、2026-12-26 に送り先だった tidb-proxy の ADOT Collector を消したので、今は空になる。blog-api は `OTEL_EXPORTER_OTLP_ENDPOINT` が無いと OTel を送らない作りで、X-Ray のトレースも同じ理由で届かない。Lambda の標準メトリクスで組み直すまでは、Lambda のコンソールのモニタリングとログで見る。
+Lambda の標準メトリクスと、アプリがリクエストごとに 1 行出す `app.request` のログで組んでいる。Web Function のメトリクスは `AWS/Lambda/Web` にあり、レイテンシは出ないので、`app.request` の `durationMs` を Logs Insights で集計する。期間は 15 分（cold start は 1 時間）。
+
+| 行                         | ウィジェット                     | 中身                                                                                                            |
+| -------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| blog-api                   | requests                         | `AWS/Lambda/Web` の `ExecutedRequests`、`HTTPResponseStatusClass4XX` / `5XX`（`EndpointName=prod`）             |
+| （同上）                   | latency                          | `/aws/lambda-web/<p\|d>-st-blog-api-web` の `app.request` の `durationMs` の p50 / p95 / p99                    |
+| （同上）                   | concurrency                      | `EnvironmentConcurrentRequests` の最大                                                                          |
+| web (Next.js)              | requests / latency / concurrency | blog-api と同じ（`<p\|d>-st-web`）                                                                              |
+| blog-api の Event Function | invocations                      | `AWS/Lambda` の `Invocations`、`Errors`、`Throttles`、`AsyncEventsDropped`                                      |
+| （同上）                   | duration                         | `Duration` の p50 / p95 / 最大。記事の同期 1 回の時間                                                           |
+| -                          | cold starts                      | 2 つの Web Function の `app.request` の `coldStart` の合計（判定はクエリリファレンスの「cold start の調べ方」） |
+
+blog-api は OTel を送っていない。2026-12-26 に送り先だった tidb-proxy の ADOT Collector を消したので、SDK ごと外した（X-Ray のトレースも無い）。それまでのダッシュボードの読み方は[バックナンバー](backnumber/2026-12-tidb/04_operations.md)を参照。
 
 ## 記事の同期
 
@@ -148,5 +160,5 @@ filter type in ["app.ready", "app.request", "platform.initReport"]
 
 | 現象                                        | 原因                                                                                          | 対処                                                                                             |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| ダッシュボードが空                          | blog-api が OTel を送っていない（送り先を消した）                                             | 上の「ダッシュボード」                                                                           |
+| Web Function のレイテンシのメトリクスが無い | `AWS/Lambda/Web` は Duration を出さない                                                       | `app.request` の `durationMs` を Logs Insights で集計する（ダッシュボードもそうしている）        |
 | `/api/health/db` だけで実行環境が残り続ける | 実行環境は最後のリクエストから 5〜7 分ほどで消えるので、それより短い間隔で叩くと常に 1 台残る | プローブの間隔は 30 分にしている（`iac/aws/lib/config.ts` の `healthcheckProbeIntervalMinutes`） |

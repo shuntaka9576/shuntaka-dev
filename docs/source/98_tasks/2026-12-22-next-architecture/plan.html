@@ -1862,9 +1862,11 @@ sequenceDiagram
               とログ分析のスタック、VPC、デプロイロールの権限を消し（#945）、自宅クラスタの
               manifests と TiDB 用のツールをリポジトリから外した。01
               の文書は今の構成に書き直し、TiDB のころの文書はバックナンバーに移した。2026-12-25
-              のダンプのあとに TiDB への書き込みは無いので、自宅クラスタは取り直さずに止める。残りは
-              blog-api の OTel の送信をやめ、ダッシュボードを Lambda
-              の標準メトリクスで組み直すことと、DSQL のバックアップ（AWS Backup など）を決めること
+              のダンプのあとに TiDB
+              への書き込みは無いので、自宅クラスタは取り直さずに止める。blog-api から OTel の SDK
+              を外し、ダッシュボードを Lambda の標準メトリクスと
+              <code>app.request</code> のログで組み直した。残りは DSQL のバックアップ（AWS Backup
+              など）を決めること
             </li>
             <li data-phase="G">
               <span class="phase-title">サーバー側の実行基盤を決める</span>
@@ -1960,8 +1962,7 @@ sequenceDiagram
                   <th><code>04_operations.md</code></th>
                   <td>
                     TiDB のクエリ、ノードの再起動、Athena の手順を消し、DSQL と Lambda
-                    のログの見方にする。2026-12-26
-                    に書き直した。ダッシュボードの節は組み直したあとに書く
+                    のログの見方にする。2026-12-26 に書き直した
                   </td>
                   <td>E、F</td>
                 </tr>
@@ -2037,6 +2038,12 @@ sequenceDiagram
                   >scripts/dump-tidb.sh</code
                 >
                 を消し、<code>content-html-backfill</code> を DSQL に向けた
+              </li>
+              <li>
+                blog-api から OTel の SDK、メトリクス、X-Ray 向けの属性を外した（ログの span
+                は残した）。Web Function のメトリクスは <code>AWS/Lambda/Web</code>
+                にあってレイテンシが無いので、ダッシュボードのレイテンシと cold start は
+                <code>app.request</code> のログを Logs Insights で集計する
               </li>
             </ul>
           </details>
