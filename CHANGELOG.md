@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1225.2](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.1...2026.1225.2) - 2026-12-25
+
+- feat: close semantic search and the blog MCP server (Phase C) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/932
+- chore: hold hono and amazon-cognito-identity-js majors in the apps Phase D removes by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/936
+
 ## [2026.1225.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.0...2026.1225.1) - 2026-12-25
 
 - ci: run vp lint after svelte-kit sync generates the labs-web tsconfig by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/924
