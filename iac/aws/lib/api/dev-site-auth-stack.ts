@@ -33,11 +33,6 @@ export class DevSiteAuthStack extends cdk.Stack {
       secretName: prefix + '/web',
       generateSecretString: password,
     });
-    const mcp = new secretsmanager.Secret(this, 'Mcp', {
-      removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE,
-      secretName: prefix + '/mcp',
-      generateSecretString: password,
-    });
 
     // CloudFront の初回インポート専用。保存するのは照合用ハッシュだけ。
     const source = new s3.Bucket(this, 'ImportBucket', {
@@ -49,7 +44,7 @@ export class DevSiteAuthStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
     // パスワードだけの自動更新は KVS のハッシュと不整合になる。
-    for (const secret of [viewer, web, mcp]) {
+    for (const secret of [viewer, web]) {
       cdk.Validations.of(secret).acknowledge({
         id: 'AwsSolutions-SMG4',
         reason:
@@ -86,7 +81,6 @@ export class DevSiteAuthStack extends cdk.Stack {
       environment: {
         VIEWER: viewer.secretArn,
         WEB: web.secretArn,
-        MCP: mcp.secretArn,
         BUCKET: source.bucketName,
         KEY: key,
       },
@@ -94,7 +88,7 @@ export class DevSiteAuthStack extends cdk.Stack {
     writer.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ['secretsmanager:GetSecretValue'],
-        resources: [viewer.secretArn, web.secretArn, mcp.secretArn],
+        resources: [viewer.secretArn, web.secretArn],
       }),
     );
     writer.addToRolePolicy(
@@ -117,10 +111,6 @@ export class DevSiteAuthStack extends cdk.Stack {
     new ssm.StringParameter(this, 'StoreArn', {
       parameterName: prefix + '/store-arn',
       stringValue: store.keyValueStoreArn,
-    });
-    new ssm.StringParameter(this, 'McpSecretArn', {
-      parameterName: prefix + '/mcp-secret-arn',
-      stringValue: mcp.secretArn,
     });
   }
 }

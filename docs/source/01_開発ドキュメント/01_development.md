@@ -10,10 +10,10 @@
 
 開発サイトでは CloudFront がキャッシュを参照する前に Basic 認証とアクセス先を確認する。本番の `shuntaka.dev` にはこの認証を適用しない。
 
-![開発環境の CloudFront 認証と Web・API・MCP・GitHub Webhook の経路](assets/architecture-dev.drawio.png)
+![開発環境の CloudFront 認証と Web・API・GitHub Webhook の経路](assets/architecture-dev.drawio.png)
 
 - 閲覧者は `viewer` でログインする。未認証のクローラーも同じ 401 を受け取る。CloudFront は Basic の `Authorization` をオリジンへ転送しない。
-- **公開 MCP 経由では引き続き誰でも開発の公開記事を読める。** `mcp` は MCP サーバーが記事一覧・詳細・検索・タグの GET に使う。Web サーバーの `web` は、これらに加えて moments の GET にも使える。
+- Web サーバーの `web` は、公開記事 API と moments の GET にだけ使える。
 - GitHub の例外は `Authorization` ヘッダーとクエリがない `POST /api/webhooks/github` に限る。CloudFront が署名ヘッダーの形式を確認し、blog-api がリクエスト本文の HMAC を検証する。
 
 認証情報の生成と登録は [開発サイトの初回構築](dev-site-auth) を参照。
@@ -80,58 +80,6 @@ next build と blog-api の musl ビルド（cargo zigbuild）は main stack の
 ```bash
 gh variable set NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID --env prd --body 'GTM-XXXXXXX'
 gh variable set NEXT_PUBLIC_CLARITY_PROJECT_ID --env prd --body 'xxxxxxxxxx'
-```
-
-### ブログの MCP サーバー (mcp.<fqdn>)
-
-`apps/mcp-server`（Hono + MCP SDK v2）を mcp stack の Lambda Web Function で動かし、専用の CloudFront（`mcp.<fqdn>`）から配信する。ツールは blog-api の公開 API（`https://<fqdn>/api`）を呼ぶだけで、公開済みの記事しか返さない。
-
-| エンドポイント                | 認証                                        | 用途                                                      |
-| ----------------------------- | ------------------------------------------- | --------------------------------------------------------- |
-| `https://mcp.<fqdn>/mcp`      | なし                                        | 誰でも使える読み取り専用の MCP                            |
-| `https://mcp.<fqdn>/auth/mcp` | OAuth（DCR・PKCE S256、Cognito でログイン） | Muse などで Custom Connector として登録する（同じツール） |
-
-| ツール            | 処理                                                        |
-| ----------------- | ----------------------------------------------------------- |
-| `search_articles` | セマンティック検索（`/articles/search`）                    |
-| `list_articles`   | 新しい順の一覧。タグで絞り込める（`/articles`）             |
-| `get_article`     | slug を指定して Markdown の本文を取得（`/articles/{slug}`） |
-| `list_tags`       | タグごとの記事数（`/articles/tag-facets`）                  |
-
-認証ありのエンドポイントは、MCP サーバー自身が DCR に対応した認可サーバーとして振る舞い（`apps/mcp-server/src/oauth/`）、ログインだけを admin のユーザープールの managed login に任せる。ログインするのは admin 画面と同じユーザー。MCP クライアントにはサーバーが署名したアクセストークン（JWT）と不透明なリフレッシュトークンを渡し、Cognito のトークンはサーバーの外に出さない。認可の状態（クライアント・トランザクション・認可コード・grant）は DynamoDB に置き、Cognito のリフレッシュトークンだけを暗号化して持つ。鍵は Secrets Manager から起動時に読む。保証している性質は `src/oauth/index.ts` の冒頭に並べ、1 つずつテスト（`src/oauth/oauth.test.ts`）で確かめている。設計の背景と dev での作業記録は [ブログの MCP サーバーの追加](../98_tasks/2026-10-30-blog-mcp-server/index.md) を参照。
-
-- アクセストークンは 1 日、ログインの有効期間は 30 日（`iac/aws/lib/mcp/mcp-oauth.ts`）。リフレッシュトークンは使うたびに替わり、ログインから 30 日で再認証になる。DynamoDB の grant（`grant#<ID>`）を消せば、発行済みのトークンも期限前に失効する
-- DCR で登録できるリダイレクト先は `apps/mcp-server/src/oauth/redirect-uri.ts` の `DEFAULT_REDIRECT_URI_POLICY`（Muse・Claude・ChatGPT とループバック）。ほかのクライアントをつなぐときはここに足す
-- Web Function の endpoint は OAC を使わない `ApplicationManaged`。OAC で viewer の `Authorization` が残るかがはっきりしないため、Bearer トークンはアプリが検証する
-
-デプロイは admin stack の後（Cognito のクライアントとドメインを SSM から読むため）。CI の `all` は main → admin → mcp の順に流す。
-
-```bash
-cd iac/aws
-bunx dotenv -- cdk deploy d-st-admin --exclusively -c stageName=dev
-bunx dotenv -- cdk deploy d-st-mcp --exclusively -c stageName=dev
-```
-
-Muse からは次のプロンプトで登録する。
-
-```text
-Create a Custom Connector for my remote MCP server.
-
-Name: custom.shuntaka-dev-blog
-Transport: Streamable HTTP
-URL: https://mcp.shuntaka.dev/auth/mcp
-Authentication: OAuth 2.0 Authorization Code with PKCE (S256)
-Client registration: Dynamic Client Registration (DCR)
-
-Discover the OAuth metadata, register the client, and guide me through the login.
-After login, discover the available tools and test the connection.
-```
-
-ローカルでは `bun dev`（または `apps/mcp-server` で `bun run dev`）で、dev のブログ API を読む `http://localhost:<MCP_SERVER_PORT>/mcp` と `/auth/mcp` が起動する（main の既定は 43008）。認証ありのログインは Cognito の代わりに仮ログイン（`src/dev-login.ts`。`local-user` としてログインする）を使うため、AWS の認証は要らない。本物の Cognito とのつなぎ込みは dev 環境で確かめる。Claude Code からは次のようにつなぐ。
-
-```bash
-claude mcp add --transport http blog-local http://localhost:43008/auth/mcp
-# Claude Code の /mcp で blog-local を選び、Authenticate → 同意画面 → 仮ログイン
 ```
 
 ### リリース
@@ -276,7 +224,7 @@ Route53にNSレコードを登録
 
 AWSのRoute53からホストゾーンのNSレコードを確認し、ムームードメインのコンソール画面のNSレコードを変更
 
-証明書の作成。証明書を使うのは CloudFront だけで、us-east-1 に `<fqdn>` + `*.<fqdn>` のワイルドカード 1 枚を置く（apex・admin・images・mcp で共用）。DNS 検証レコードは Route53 に自動で作られる。main stack の依存先でもあるため、main のデプロイでも先に適用される。
+証明書の作成。証明書を使うのは CloudFront だけで、us-east-1 に `<fqdn>` + `*.<fqdn>` のワイルドカード 1 枚を置く（apex・admin・images で共用）。DNS 検証レコードは Route53 に自動で作られる。main stack の依存先でもあるため、main のデプロイでも先に適用される。
 
 ```bash
 export STAGE_NAME=""
@@ -411,11 +359,11 @@ aws ecs update-service --cluster tidb-proxy --service tidb-proxy --force-new-dep
 
 #### 開発サイトの Basic 認証（dev のみ）
 
-GitHub Actions の Deploy で `dev` の `mcp`、`main`、`all` を選ぶと、先に CDK の `d-st-site-auth` スタックが適用される。開発サイトの認証情報を手作業で登録する必要はない。本番にはこのスタックを作らない。
+GitHub Actions の Deploy で `dev` の `main`、`all` を選ぶと、先に CDK の `d-st-site-auth` スタックが適用される。開発サイトの認証情報を手作業で登録する必要はない。本番にはこのスタックを作らない。
 
 ![開発環境の認証情報を CDK で初期化する流れ](assets/architecture-dev-init.drawio.png)
 
-初回に Secrets Manager が3用途のパスワードを生成する。専用 Lambda が照合用ハッシュを非公開の S3 に書き、CloudFront がストア `d-st-site-auth` の作成時に `basic-v1` として取り込む。ファイルの有効期限は1日。青い点線は SSM 経由で参照するストアと MCP 用シークレットの ARN を示す。[通常のアクセス時](dev-site-routing)は CloudFront がストア内のハッシュと照合する。
+初回に Secrets Manager が2用途のパスワードを生成する。専用 Lambda が照合用ハッシュを非公開の S3 に書き、CloudFront がストア `d-st-site-auth` の作成時に `basic-v1` として取り込む。ファイルの有効期限は1日。青い点線は SSM 経由で参照するストアの ARN を示す。[通常のアクセス時](dev-site-routing)は CloudFront がストア内のハッシュと照合する。
 
 手元で初回構築する場合だけ、`iac/aws` で次を実行してからメインスタックをデプロイする。Web のビルドが CDK の synth 時点で開発用のパスワードを読むため、初回は別の CDK 呼び出しで先に作成する。
 
@@ -423,10 +371,8 @@ GitHub Actions の Deploy で `dev` の `mcp`、`main`、`all` を選ぶと、�
 bunx dotenv -- cdk deploy d-st-site-auth --exclusively -c stageName=dev
 ```
 
-- **閲覧用の ID とパスワード**は東京リージョンの Secrets Manager で `/dev/shuntaka/site-auth/viewer` を開いて確認する。`web` と `mcp` はサーバー専用。
+- **閲覧用の ID とパスワード**は東京リージョンの Secrets Manager で `/dev/shuntaka/site-auth/viewer` を開いて確認する。`web` はサーバー専用。
 - 通常の再デプロイではパスワードを再生成しない。[初期データの取り込み](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/kvs-with-functions-create.html)はストア作成時だけなので、パスワード単独の変更は認証エラーになる。更新時はストアのハッシュと利用側の切り替えも必要。
-
-稼働中の開発環境へ初めて導入する場合は [開発 MCP を先に配信する](../98_tasks/2026-12-20-search-console/index.md#初回公開の順序)。
 
 #### メインスタックのデプロイ
 
@@ -677,7 +623,6 @@ ORIGIN_ALLOWLIST=http://localhost:43002
 STORYBOOK_PORT=43005
 LABS_WEB_PORT=43006
 LABS_API_PORT=43007
-MCP_SERVER_PORT=43008
 EOF
 
 direnv allow .
@@ -695,7 +640,6 @@ direnv allow .
 | `STORYBOOK_PORT`       | Storybook devポート              | 43005                    |
 | `LABS_WEB_PORT`        | labs-web (SvelteKit) devポート   | 43006                    |
 | `LABS_API_PORT`        | labs プレビュー API ポート       | 43007                    |
-| `MCP_SERVER_PORT`      | mcp-server devサーバーポート     | 43008                    |
 | `NEXT_PUBLIC_SITE_URL` | フロントエンドURL                | `http://localhost:43000` |
 | `API_URL`              | API URL（サーバー側 / rewrites） | `http://localhost:43003` |
 | `ORIGIN_ALLOWLIST`     | admin-api CSRF 許可 Origin       | `http://localhost:43002` |
@@ -955,31 +899,3 @@ article-header（タイトル・日付）等のサイト chrome は再現しな�
 cd tools/shuntaka-preview.nvim
 bun run test
 ```
-
-### tidb-embedder
-
-PLaMo Embedding Service の document embedding を使い、`articles.embedding` が NULL の記事を埋め戻す。API 応答が2048次元の有限値配列であることを検証し、`embedding` カラムだけを更新するため `updated_at` は変更しない。
-
-PLaMoはnode2/node3へ1 Podずつ配置し、Tailscale Kubernetes OperatorのLoadBalancer Serviceを介して `plamo-embedding.$TAILNET` で公開する。`kubectl port-forward svc/...` は選択された1 Podへ直接転送するため、分散backfillには使わない。
-
-```bash
-kubectl apply -f cluster/manifests/plamo-embedding/deployment.yaml
-kubectl apply -f cluster/manifests/tailscale/plamo-embedding-public.yaml
-kubectl -n plamo-embedding get pods -o wide
-# node2 / node3 に1 Podずつ Readyになること
-```
-
-別ターミナルで dry-run を実行し、対象件数と全記事の次元数を確認する。
-
-```bash
-cd tools/tidb-embedder
-bun run backfill -- \
-  --endpoint mysql://root@tidb.$TAILNET:4000/blog_dev \
-  --embed-endpoint http://plamo-embedding.$TAILNET \
-  --concurrency 2 \
-  --dry-run
-```
-
-問題がなければ `--dry-run` を外して実行する。既存の embedding も再生成する場合は `--all`、特定記事だけなら `--slug <slug>`、推論のタイムアウトを変える場合は `--timeout <ms>` を付ける。1リクエストで約14/16 logical CPUを使用する実測結果から、2 Pod構成では `--concurrency 2` を上限とする。記事単位で処理を継続し、1件でも失敗した場合は非0で終了する。
-
-HNSW indexは全記事のbackfill後に `ALTER TABLE articles COMPACT` を実行してから作成する。全NULLの既存TiFlash DMFileへ先にindexを作ると、TiFlash v8.5.7がindex build中にクラッシュする事象を確認済み。

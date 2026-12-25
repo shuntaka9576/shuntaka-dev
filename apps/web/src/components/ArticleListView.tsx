@@ -4,10 +4,8 @@ import { BaseLayout } from '@/components/BaseLayout';
 import { FilteredArticleList } from '@/components/FilteredArticleList';
 import { PageReady } from '@/components/PageReady';
 import { Pagination } from '@/components/Pagination';
-import { SearchModal } from '@/components/SearchModal';
-import { SearchProvider } from '@/components/SearchProvider';
-import { SearchTriggerButton } from '@/components/SearchTriggerButton';
 import { TagFilterModal } from '@/components/TagFilterModal';
+import { TagFilterTriggerButton } from '@/components/TagFilterTriggerButton';
 import { TagFilterProvider } from '@/components/TagFilterProvider';
 import { getCachedArticles, getCachedTagFacets } from '@/lib/cachedApi';
 import { ARTICLES_PER_PAGE, USER_NAME } from '@/lib/constants';
@@ -61,34 +59,31 @@ export async function ArticleListView({ page, baseHref }: ArticleListViewProps) 
       page={page}
       baseHref={baseHref}
     >
-      <SearchProvider userName={USER_NAME}>
-        <BaseLayout showTypeHeader currentTab="posts" narrow>
-          <main className="w-full">
-            <ActiveFilterBar />
-            <FilteredArticleList userName={USER_NAME}>
-              {articles.length === 0 ? (
-                <p>No articles found.</p>
-              ) : (
-                <>
-                  {articles.map((article) => (
-                    <ArticleCard
-                      key={article.articleId}
-                      article={article}
-                      userName={USER_NAME}
-                      priority={priorityArticleIds.has(article.articleId)}
-                    />
-                  ))}
-                  <Pagination currentPage={page} totalPages={totalPages} baseHref={baseHref} />
-                </>
-              )}
-            </FilteredArticleList>
-            <PageReady />
-          </main>
-          <SearchTriggerButton />
-          <SearchModal userName={USER_NAME} defaultArticles={articles} />
-          <TagFilterModal />
-        </BaseLayout>
-      </SearchProvider>
+      <BaseLayout showTypeHeader currentTab="posts" narrow>
+        <main className="w-full">
+          <ActiveFilterBar />
+          <FilteredArticleList userName={USER_NAME}>
+            {articles.length === 0 ? (
+              <p>No articles found.</p>
+            ) : (
+              <>
+                {articles.map((article) => (
+                  <ArticleCard
+                    key={article.articleId}
+                    article={article}
+                    userName={USER_NAME}
+                    priority={priorityArticleIds.has(article.articleId)}
+                  />
+                ))}
+                <Pagination currentPage={page} totalPages={totalPages} baseHref={baseHref} />
+              </>
+            )}
+          </FilteredArticleList>
+          <PageReady />
+        </main>
+        <TagFilterTriggerButton />
+        <TagFilterModal />
+      </BaseLayout>
     </TagFilterProvider>
   );
 }

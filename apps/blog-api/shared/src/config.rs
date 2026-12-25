@@ -4,7 +4,6 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub server: ServerConfig,
     pub webhook: WebhookConfig,
-    pub embedding: EmbeddingConfig,
 }
 
 impl AppConfig {
@@ -44,17 +43,10 @@ impl AppConfig {
             lab_images_bucket: std::env::var("LAB_IMAGES_BUCKET_NAME").unwrap_or_default(),
         };
 
-        let embedding = EmbeddingConfig {
-            endpoint: std::env::var("PLAMO_EMBED_ENDPOINT")
-                .ok()
-                .filter(|value| !value.trim().is_empty()),
-        };
-
         Ok(Self {
             database,
             server,
             webhook,
-            embedding,
         })
     }
 }
@@ -67,11 +59,6 @@ pub struct DatabaseConfig {
 pub struct ServerConfig {
     /// 待ち受けアドレス (host:port)
     pub bind_addr: String,
-}
-
-pub struct EmbeddingConfig {
-    /// PLaMO Embedding Serviceのbase URL。未設定時もAPI自体は起動し、検索だけ503を返す。
-    pub endpoint: Option<String>,
 }
 
 pub struct WebhookConfig {

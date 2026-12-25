@@ -80,7 +80,6 @@ describe('AdminStack', () => {
       fqdn: 'example.com',
       adminDomain: 'admin.example.com',
       imagesDomain: 'images.example.com',
-      mcpDomain: 'mcp.example.com',
       databaseName: 'blog_dev',
       spaDistPath: path.resolve(__dirname, 'fixtures/admin-spa'),
       labsSpaDistPath: path.resolve(__dirname, 'fixtures/labs-spa'),
@@ -92,8 +91,6 @@ describe('AdminStack', () => {
         admin: {
           userPoolId: '/test/admin/user-pool-id',
           userPoolClientId: '/test/admin/user-pool-client-id',
-          mcpClientId: '/test/admin/mcp-client-id',
-          cognitoDomainUrl: '/test/admin/cognito-domain-url',
         },
         proxy: {
           vpcId: '/test/tidb-proxy/vpc/id',

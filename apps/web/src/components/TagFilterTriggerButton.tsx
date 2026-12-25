@@ -1,10 +1,9 @@
 'use client';
 
-import { useSearch } from '@/components/SearchProvider';
 import { useTagFilter } from '@/components/TagFilterProvider';
 
-/** Lucide "search" 相当 */
-function SearchIcon() {
+/** Lucide "tag" 相当 */
+function TagIcon() {
   return (
     <svg
       width="24"
@@ -17,22 +16,20 @@ function SearchIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <circle cx="11" cy="11" r="7" />
-      <path d="m20 20-3.5-3.5" />
+      <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+      <circle cx="7.5" cy="7.5" r="0.5" fill="currentColor" />
     </svg>
   );
 }
 
 /**
- * コンテンツカラムの右下に固定表示する SearchModal のトリガー。
+ * コンテンツカラムの右下に固定表示する TagFilterModal のトリガー。
  * コンテンツ幅と同じ max-width + padding のラッパーで右端を揃える。
  */
-export function SearchTriggerButton() {
-  const { openModal, searching, modalOpen } = useSearch();
-  const { filtering } = useTagFilter();
-  const active = searching || filtering;
+export function TagFilterTriggerButton() {
+  const { openTagModal, filtering, tagModalOpen } = useTagFilter();
 
-  if (modalOpen) return null;
+  if (tagModalOpen) return null;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40">
@@ -40,14 +37,14 @@ export function SearchTriggerButton() {
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={openModal}
-            aria-label="検索とタグで絞り込む"
+            onClick={openTagModal}
+            aria-label="タグで絞り込む"
             className={`pointer-events-auto relative inline-flex h-14 w-14 items-center justify-center rounded-[var(--radius-full)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-2)] ${
-              active ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
+              filtering ? 'text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'
             }`}
           >
-            <SearchIcon />
-            {active && (
+            <TagIcon />
+            {filtering && (
               <span
                 aria-hidden="true"
                 className="absolute top-1.5 right-1.5 h-2 w-2 rounded-[var(--radius-full)] bg-[var(--color-text)]"
