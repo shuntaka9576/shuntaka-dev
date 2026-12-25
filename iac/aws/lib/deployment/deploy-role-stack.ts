@@ -93,9 +93,8 @@ export class DeployRoleStack extends cdk.Stack {
                 'firehose:*',
                 'athena:*',
                 's3tables:*',
-                // admin stack (Cognito + CloudFront + Secrets Manager) のため。
+                // main stack の公開サイト (CloudFront) と dev-site-auth (Secrets Manager) のため。
                 // 上と同じ流儀で service wildcard。
-                'cognito-idp:*',
                 'cloudfront:*',
                 'secretsmanager:*',
               ],

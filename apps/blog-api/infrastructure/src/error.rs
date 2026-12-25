@@ -40,12 +40,6 @@ pub enum LambdaInvokeError {
 }
 
 #[derive(Error, Debug)]
-pub enum S3Error {
-    #[error("S3 SDK error: {0}")]
-    Sdk(String),
-}
-
-#[derive(Error, Debug)]
 pub enum WebhookError {
     #[error("Missing X-Hub-Signature-256 header")]
     MissingSignature,

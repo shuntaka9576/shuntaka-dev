@@ -13,9 +13,6 @@ import { SiteConstruct } from './site-construct.js';
 const VIRGINIA_REGION = 'us-east-1';
 
 export class MainStack extends cdk.Stack {
-  /** blog-api Event Function 実行ロールの ARN。AdminStack が lab 画像バケットへの権限付与に使う */
-  public readonly blogApiLambdaRoleArn: string;
-
   constructor(
     scope: Construct,
     id: string,
@@ -23,13 +20,6 @@ export class MainStack extends cdk.Stack {
       projectName: { long: string; short: string };
       stageName: { long: string; short: string };
       fqdn: string;
-      domain: {
-        images: string;
-      };
-      labs: {
-        repoFullName: string;
-        imagesBucketName: string;
-      };
       webFunction: {
         maxEnvironments: number;
       };
@@ -81,7 +71,7 @@ export class MainStack extends cdk.Stack {
       zoneName: props.fqdn,
     });
 
-    // CloudFront 用の証明書は us-east-1 にあるため cross-region で読む (AdminStack と同じ流儀)。
+    // CloudFront 用の証明書は us-east-1 にあるため cross-region で読む。
     // apex とサブドメインで共有するワイルドカード証明書 (<fqdn> + *.<fqdn>)
     const webCertificate = acm.Certificate.fromCertificateArn(
       this,
@@ -149,9 +139,6 @@ export class MainStack extends cdk.Stack {
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
       stageName: props.stageName.long,
-      imagesBaseUrl: `https://${props.domain.images}`,
-      labRepoFullName: props.labs.repoFullName,
-      labImagesBucketName: props.labs.imagesBucketName,
       // stage 名そのまま (`dev` / `prd`) を TiDB の database 名サフィックスにする。
       databaseName: `blog_${props.stageName.long}`,
       webFunctionCodeBucket,
@@ -164,8 +151,6 @@ export class MainStack extends cdk.Stack {
         otelServiceName,
       },
     });
-    this.blogApiLambdaRoleArn = blogApi.webApiLambdaRoleArn;
-
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
     const siteUrl = `https://${props.fqdn}`;
     new SiteConstruct(this, 'Site', {

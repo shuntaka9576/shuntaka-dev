@@ -14,10 +14,8 @@ import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-functio
 // - Web Function: HTTP をすべて受ける (CloudFront の /api/* から OAC 経由)。GitHub webhook は
 //   署名を検証したら Event Function へ Event invoke して即座に 200 を返す
 // - Event Function: Event invoke のペイロードを LWA が POST /events へ転送し、webhook の実処理
-//   (全記事スキャン / lab 同期) を行う。Web Functions は HTTP しか受けられないため残す
+//   (全記事スキャン) を行う。Web Functions は HTTP しか受けられないため残す
 export class BlogAPIConstruct extends Construct {
-  /** Event Function 実行ロールの ARN。AdminStack が lab 画像バケットへの権限付与に使う */
-  public readonly webApiLambdaRoleArn: string;
   public readonly webFunction: WebFunction;
 
   constructor(
@@ -26,12 +24,6 @@ export class BlogAPIConstruct extends Construct {
     props: {
       physicalPrefix: string;
       stageName: string;
-      /** moments 画像の配信ベース URL（例: https://images.shuntaka.dev） */
-      imagesBaseUrl: string;
-      /** lab 章コンテンツの GitHub リポジトリ (例: shuntaka9576/lab-contents-dev) */
-      labRepoFullName: string;
-      /** lab 画像バケットの物理名 (AdminStack 所有。S3 権限は AdminStack 側で付与) */
-      labImagesBucketName: string;
       databaseName: string;
       webFunctionCodeBucket: s3.Bucket;
       /** Web Function の endpoint が使える実行環境の上限 */
@@ -184,9 +176,6 @@ export class BlogAPIConstruct extends Construct {
       CLOUDINARY_CLOUD_NAME: props.blogApiEnv.cloudinaryCloudName,
       CLOUDINARY_API_KEY: props.blogApiEnv.cloudinaryApiKey,
       CLOUDINARY_API_SECRET: cloudinaryApiSecret,
-      IMAGES_BASE_URL: props.imagesBaseUrl,
-      LAB_REPO_FULL_NAME: props.labRepoFullName,
-      LAB_IMAGES_BUCKET_NAME: props.labImagesBucketName,
     };
 
     // ---- Event Function (webhook の実処理) ----
@@ -219,11 +208,6 @@ export class BlogAPIConstruct extends Construct {
     eventFunction.role?.addManagedPolicy(
       iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaVPCAccessExecutionRole'),
     );
-
-    // lab 画像バケットへの S3 権限はここでは付与しない。バケットは AdminStack 所有
-    // (CloudFront OAC のポリシー書き戻しで循環依存になるため) のため、
-    // AdminStack 側でこのロール ARN を受け取って iam.Policy をアタッチする。
-    this.webApiLambdaRoleArn = eventFunction.role!.roleArn;
 
     // ---- Web Function の VPC 出口 (egress network connector) ----
     // Web Function は VPC の外 (Lambda 管理のインフラ) で動くため、tidb-proxy の

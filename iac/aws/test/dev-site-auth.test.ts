@@ -98,7 +98,7 @@ describe('dev viewer request', () => {
     ).toEqual(challenge);
   });
 
-  it('web 用の GET は公開記事 API と moments だけ。認証ヘッダーは転送しない', async () => {
+  it('web 用の GET は公開記事 API だけ。認証ヘッダーは転送しない', async () => {
     for (const suffix of ['', '/search', '/tag-facets', '/test-article']) {
       const uri = articles + suffix;
       const query = { q: { value: 'example' } };
@@ -112,8 +112,6 @@ describe('dev viewer request', () => {
         expect(await visit(api, uri, 'web', method)).toEqual(challenge);
       }
     }
-    const moments = '/api/users/shuntaka/moments';
-    expect(await visit(api, moments, 'web')).toMatchObject({ uri: moments.slice(4), headers: {} });
     expect(await visit(api, articles, 'viewer')).toMatchObject({
       uri: articles.slice(4),
       headers: {},
@@ -121,6 +119,7 @@ describe('dev viewer request', () => {
     for (const path of [
       '/api/health/db',
       '/api/users/other/articles',
+      '/api/users/shuntaka/moments',
       '/api/events',
       webhook,
       '/api/',

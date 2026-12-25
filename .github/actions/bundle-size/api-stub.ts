@@ -1,6 +1,6 @@
 /**
  * bundle-size workflow 用の blog-api スタブ。
- * next build 時の SSG (sitemap / feed / 記事一覧・詳細 / moments prerender) が要求する
+ * next build 時の SSG (sitemap / feed / 記事一覧・詳細) が要求する
  * エンドポイントに固定データを返す。レスポンス形は apps/web/src/lib/api.ts に合わせる。
  *
  * usage: bun .github/actions/bundle-size/api-stub.ts (PORT で上書き可、デフォルト 8080)
@@ -42,11 +42,6 @@ const server = Bun.serve({
         perPage: 20,
         totalPages: 1,
       });
-    }
-
-    // GET /users/:userName/moments → MomentsPage
-    if (/^\/users\/[^/]+\/moments$/.test(pathname)) {
-      return Response.json({ moments: [], nextCursor: null });
     }
 
     // GET /users/:userName/articles/:slug → Article

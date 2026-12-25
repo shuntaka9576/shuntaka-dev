@@ -33,8 +33,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: process.env.ALLOWED_DEV_ORIGINS?.split(','),
   images: {
     // 画像の最適化 (sharp) は関数内で CPU を使い、同じ実行環境のほかのリクエストを待たせるため行わない。
-    // 記事サムネイルは Cloudinary の署名付き URL (変換パラメータを足すと署名が壊れる)、
-    // moments は事前生成済みの WebP (thumb) で、どちらも配信側でサイズが決まっている
+    // 記事サムネイルは Cloudinary の署名付き URL (変換パラメータを足すと署名が壊れる) で、
+    // 配信側でサイズが決まっている
     unoptimized: true,
   },
   experimental: {

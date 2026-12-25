@@ -6,7 +6,7 @@ on:
       stageName:
         required: true
         type: string
-      # デプロイ対象スタック: all | st-tidb-proxy | st-tidb-proxy-logs | main | admin
+      # デプロイ対象スタック: all | st-tidb-proxy | st-tidb-proxy-logs | main
       stack:
         required: false
         type: string
@@ -169,46 +169,3 @@ jobs:
           NEXT_PUBLIC_CLARITY_PROJECT_ID: ${{ vars.NEXT_PUBLIC_CLARITY_PROJECT_ID }}
           # next build 時の API の向き先。apex を CloudFront へ切り替える初回だけ旧 API を指す
           WEB_BUILD_API_URL: ${{ vars.WEB_BUILD_API_URL }}
-
-      # moments 管理画面 (Cognito + Lambda + CloudFront)。us-east-1 の証明書スタック →
-      # admin-web ビルド (Cognito 出力の SSM を参照。初回デプロイ時は空でビルドされるため、
-      # スタック適用後にもう一度 admin を deploy すると SPA に実値が焼き込まれる) → admin の順。
-      - name: CDK Deploy (admin)
-        if: inputs.stack == 'all' || inputs.stack == 'admin'
-        working-directory: iac/aws
-        run: |
-          case "$STAGE_NAME" in
-            prd) PREFIX=p ;;
-            *)   PREFIX=d ;;
-          esac
-          bunx cdk deploy "${PREFIX}-st-virginia-cert" --exclusively -c "stageName=${STAGE_NAME}" --require-approval never
-          POOL_ID=$(aws ssm get-parameter --name "/${STAGE_NAME}/shuntaka/admin/user-pool-id" --query 'Parameter.Value' --output text 2>/dev/null || echo '')
-          CLIENT_ID=$(aws ssm get-parameter --name "/${STAGE_NAME}/shuntaka/admin/user-pool-client-id" --query 'Parameter.Value' --output text 2>/dev/null || echo '')
-          (
-            cd ../../apps/admin-web
-            VITE_COGNITO_USER_POOL_ID="$POOL_ID" \
-              VITE_COGNITO_CLIENT_ID="$CLIENT_ID" \
-              VITE_IMAGES_BASE_URL="https://images.${SITE_FQDN}" \
-              VITE_PREVIEW_BASE_URL="https://${SITE_FQDN}" \
-              bun run build
-          )
-          # labs-web (SvelteKit adapter-static)。/labs 配下のマイクロフロントエンド。
-          # ビルド成果物が無い場合 admin stack 側は warning でスキップするため必ずここで作る
-          (
-            cd ../../apps/labs-web
-            bun run build
-          )
-          bunx cdk deploy "${PREFIX}-st-admin" --exclusively -c "stageName=${STAGE_NAME}" --require-approval never
-        env:
-          STAGE_NAME: ${{ inputs.stageName }}
-          # 公開サイトの apex ドメイン。GitHub Environments (dev / prd) の
-          # Environment variable。dev: shuntaka.me / prd: shuntaka.dev
-          SITE_FQDN: ${{ vars.SITE_FQDN }}
-          # admin stack が main stack (blog-api Lambda ロール ARN) に依存するため、
-          # synth 時に main stack の env 未設定エラー注釈が出ないよう他ステップと同じ env を渡す
-          GH_APP_ID: ${{ secrets.GH_APP_ID }}
-          GH_APP_SECRET_PEM_KEY_NAME: ${{ vars.GH_APP_SECRET_PEM_KEY_NAME }}
-          GH_WEBHOOK_SECRET_KEY_NAME: ${{ vars.GH_WEBHOOK_SECRET_KEY_NAME }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET_KEY_NAME: ${{ vars.CLOUDINARY_API_SECRET_KEY_NAME }}

@@ -115,7 +115,6 @@ exports[`DeployRoleStack > snapshot 1`] = `
                     "firehose:*",
                     "athena:*",
                     "s3tables:*",
-                    "cognito-idp:*",
                     "cloudfront:*",
                     "secretsmanager:*",
                   ],

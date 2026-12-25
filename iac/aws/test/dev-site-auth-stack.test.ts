@@ -155,7 +155,7 @@ it('インポートファイルはハッシュのみを含み、CloudFront が�
   );
   for (const [role, uri, allowed] of [
     ['viewer', '/', true],
-    ['web', '/api/users/shuntaka/moments', true],
+    ['web', '/api/users/shuntaka/moments', false],
     ['web', '/api/users/shuntaka/articles', true],
     ['web', '/', false],
   ] as const) {

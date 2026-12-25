@@ -1,5 +1,5 @@
 // 初回切り替え時、認証導入前のオリジンには資格情報を送らない。
-// API の公開記事・moments だけをビルドとサーバー描画から読む。
+// API の公開記事だけをビルドとサーバー描画から読む。
 export async function fetchDevApi(
   url: string,
   options: RequestInit | undefined,

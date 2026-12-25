@@ -52,13 +52,6 @@ describe('MainStack', () => {
       projectName: { long: 'test-project', short: 'tp' },
       stageName: { long: stage, short: 'dev' },
       fqdn,
-      domain: {
-        images: 'images.example.com',
-      },
-      labs: {
-        repoFullName: 'shuntaka9576/lab-contents-dev',
-        imagesBucketName: 'tp-dev-lab-assets',
-      },
       webFunction: {
         maxEnvironments: 2,
       },

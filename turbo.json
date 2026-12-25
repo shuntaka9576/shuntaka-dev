@@ -6,12 +6,8 @@
       "cache": true
     },
     "//#lint:vp": {
-      "dependsOn": ["labs-web#sync"],
-      "cache": true
-    },
-    "labs-web#sync": {
       "dependsOn": [],
-      "cache": false
+      "cache": true
     },
     "blog-api#lint": {
       "dependsOn": [],
