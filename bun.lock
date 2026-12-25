@@ -26,7 +26,7 @@
       "name": "@shuntaka-dev/web",
       "version": "0.1.0",
       "dependencies": {
-        "@fontsource/inter": "^5.3.0",
+        "@fontsource/inter": "^6.0.0",
         "@microsoft/clarity": "^1.0.2",
         "mermaid": "^13.0.0",
         "next": "^16.4.6",
@@ -373,7 +373,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "https://npm.flatt.tech/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@fontsource/inter": ["@fontsource/inter@5.3.0", "https://npm.flatt.tech/@fontsource/inter/-/inter-5.3.0.tgz", {}, "sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g=="],
+    "@fontsource/inter": ["@fontsource/inter@6.0.0", "", {}, "sha512-Czbu4oqh7nsu/uczFIfuTZue8ErqDNBOeIAb88RxiXkmVIEI2SHxWH/aIMO0XXqKx8FNDvLBAoA6pEgJjMILDw=="],
 
     "@img/colour": ["@img/colour@1.1.0", "https://npm.flatt.tech/@img/colour/-/colour-1.1.0.tgz", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
