@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib';
-import { AdminStack } from '../lib/admin/admin-stack.js';
 import { TidbProxyLogAnalyticsStack } from '../lib/analytics/tidb-proxy-log-analytics-stack.js';
 import { DevSiteAuthStack } from '../lib/api/dev-site-auth-stack.js';
 import { MainStack } from '../lib/api/main-stack.js';
@@ -11,7 +10,6 @@ import { GlobalDnsStack } from '../lib/dns/global-dns-stack.js';
 import { VirginiaCertificateStack } from '../lib/dns/virginia-certificate-stack.js';
 import { applyNag } from '../lib/nag.js';
 import {
-  applyAdminStackSuppressions,
   applyDeployRoleSuppressions,
   applyMainStackSuppressions,
   applyTidbProxyLogAnalyticsSuppressions,
@@ -73,10 +71,6 @@ const mainStack = new MainStack(app, `${config.stageName.short}-${config.project
   stageName: config.stageName,
   fqdn: config.fqdn,
   domain: config.domain,
-  labs: {
-    repoFullName: config.labs.contentsRepoFullName,
-    imagesBucketName: config.labs.imagesBucketName,
-  },
   webFunction: config.webFunction,
   observability: config.observability,
   web: config.web,
@@ -101,36 +95,6 @@ if (config.missingLambdaEnvVars.length > 0) {
     `Lambda 用環境変数が未設定のため main stack はデプロイできません: ${config.missingLambdaEnvVars.join(', ')} (iac/aws/.env か環境変数で設定してください)`,
   );
 }
-
-const adminStack = new AdminStack(
-  app,
-  `${config.stageName.short}-${config.projectName.short}-admin`,
-  {
-    physicalPrefix: `${config.stageName.short}-${config.projectName.short}`,
-    stageName: config.stageName.long,
-    fqdn: config.fqdn,
-    adminDomain: config.domain.admin,
-    imagesDomain: config.domain.images,
-    databaseName: `blog_${config.stageName.long}`,
-    labImagesBucketName: config.labs.imagesBucketName,
-    blogApiLambdaRoleArn: mainStack.blogApiLambdaRoleArn,
-    ssmParameters: {
-      globalDns: config.ssm.globalDns,
-      virginia: config.ssm.virginia,
-      admin: config.ssm.admin,
-      proxy: config.ssm.proxy,
-    },
-    env: {
-      account: config.cdkEnv.account,
-      region: REGIONS.TOKYO,
-    },
-  },
-);
-adminStack.addDependency(globalDnsStack);
-adminStack.addDependency(virginiaCertificateStack);
-// blogApiLambdaRoleArn の cross-stack 参照により暗黙の依存は発生するが、
-// 依存方向 (AdminStack → MainStack) を明示するため addDependency も付ける
-adminStack.addDependency(mainStack);
 
 const oidcProviderStack = new OidcProviderStack(app, `${config.projectName.short}-oidc-provider`, {
   ssmOidcProviderArn: config.ssm.oidc.providerArn,
@@ -194,4 +158,3 @@ applyDeployRoleSuppressions(deployRoleStack);
 applyTidbProxySuppressions(tidbProxyStack);
 applyTidbProxyLogAnalyticsSuppressions(tidbProxyLogAnalyticsStack);
 applyVirginiaCertificateSuppressions(virginiaCertificateStack);
-applyAdminStackSuppressions(adminStack);

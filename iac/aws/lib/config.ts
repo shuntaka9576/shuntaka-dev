@@ -47,7 +47,6 @@ interface AppParameter {
   };
   fqdn: string;
   domain: {
-    admin: string;
     images: string;
   };
   // Lambda Web Functions は実行環境ごとにメモリ 2 GB 固定で、実行環境がある間ずっと課金される
@@ -71,13 +70,6 @@ interface AppParameter {
     googleTagManagerId?: string;
     clarityProjectId?: string;
   };
-  labs: {
-    // 章コンテンツを管理する GitHub private リポジトリ (stage ごとに別リポジトリ)
-    contentsRepoFullName: string;
-    // lab 画像バケットの物理名 (AdminStack 所有。MainStack の blog-api には
-    // env 経由で同じ文字列を渡すためクロススタック参照が発生しない)
-    imagesBucketName: string;
-  };
   ssm: {
     oidc: {
       providerArn: string;
@@ -86,12 +78,8 @@ interface AppParameter {
       hostedZoneId: string;
     };
     virginia: {
-      // <fqdn> と *.<fqdn> の 1 枚。apex・admin・images の CloudFront はこれを使う
+      // <fqdn> と *.<fqdn> の 1 枚。apex・images の CloudFront はこれを使う
       wildcardCertificateArn: string;
-    };
-    admin: {
-      userPoolId: string;
-      userPoolClientId: string;
     };
     dsql: {
       clusterEndpoint: string;
@@ -189,7 +177,6 @@ const stageConfig: {
     },
     fqdn: 'shuntaka.me',
     domain: {
-      admin: 'admin.shuntaka.me',
       images: 'images.shuntaka.me',
     },
     webFunction: {
@@ -197,10 +184,6 @@ const stageConfig: {
     },
     // dev はアクセスがほぼ無いため、監視で実行環境を起こさない
     observability: {},
-    labs: {
-      contentsRepoFullName: 'shuntaka9576/lab-contents-dev',
-      imagesBucketName: `${stageName.dev.shortName}-${commonParameters.projectName.short}-lab-assets`,
-    },
   },
   prd: {
     ...commonParameters,
@@ -210,7 +193,6 @@ const stageConfig: {
     },
     fqdn: 'shuntaka.dev',
     domain: {
-      admin: 'admin.shuntaka.dev',
       images: 'images.shuntaka.dev',
     },
     webFunction: {
@@ -218,10 +200,6 @@ const stageConfig: {
     },
     observability: {
       healthcheckProbeIntervalMinutes: 30,
-    },
-    labs: {
-      contentsRepoFullName: 'shuntaka9576/lab-contents',
-      imagesBucketName: `${stageName.prd.shortName}-${commonParameters.projectName.short}-lab-assets`,
     },
   },
 };
@@ -398,10 +376,6 @@ export const getConfig = (stageName: string): AppParameter => {
       // us-east-1 (CloudFront 用証明書) の SSM に書き出す。読み取りは cross-region
       virginia: {
         wildcardCertificateArn: `/${config.stageName.long}/${config.projectName.long}/virginia/wildcard-certificate-arn`,
-      },
-      admin: {
-        userPoolId: `/${config.stageName.long}/${config.projectName.long}/admin/user-pool-id`,
-        userPoolClientId: `/${config.stageName.long}/${config.projectName.long}/admin/user-pool-client-id`,
       },
       dsql: {
         clusterEndpoint: `/${config.stageName.long}/${config.projectName.long}/dsql/cluster-endpoint`,

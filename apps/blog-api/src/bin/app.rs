@@ -4,10 +4,7 @@ use api::route::build_swagger_router;
 use api::route::health::build_health_check_routers;
 use api::route::users_articles::build_users_articles_routers;
 use api::route::webhooks::build_webhooks_routers;
-use infrastructure::{
-    lambda::{EventInvoker, LambdaEventInvoker},
-    s3::{LabImageStore, S3LabImageStore},
-};
+use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
 use registry::{AppRegistry, WebhookConfig};
 use std::sync::Arc;
 
@@ -76,8 +73,6 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         cloudinary_api_secret: app_config.webhook.cloudinary_api_secret,
         ogp_public_id: app_config.webhook.ogp_public_id,
         images_base_url: app_config.webhook.images_base_url,
-        lab_repo_full_name: app_config.webhook.lab_repo_full_name,
-        lab_images_bucket: app_config.webhook.lab_images_bucket,
     };
 
     // Web Function 上でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
@@ -86,13 +81,7 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|invoker| Arc::new(invoker) as Arc<dyn EventInvoker>);
 
-    // Lambda 上でのみ Some。lab 教材画像の S3 同期に使う。
-    // ローカル開発では None となり、画像同期はスキップされる。
-    let lab_image_store = S3LabImageStore::from_env()
-        .await
-        .map(|store| Arc::new(store) as Arc<dyn LabImageStore>);
-
-    let registry = AppRegistry::new(pool, webhook_config, event_invoker, lab_image_store).await;
+    let registry = AppRegistry::new(pool, webhook_config, event_invoker).await;
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない

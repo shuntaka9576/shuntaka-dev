@@ -224,7 +224,7 @@ Route53にNSレコードを登録
 
 AWSのRoute53からホストゾーンのNSレコードを確認し、ムームードメインのコンソール画面のNSレコードを変更
 
-証明書の作成。証明書を使うのは CloudFront だけで、us-east-1 に `<fqdn>` + `*.<fqdn>` のワイルドカード 1 枚を置く（apex・admin・images で共用）。DNS 検証レコードは Route53 に自動で作られる。main stack の依存先でもあるため、main のデプロイでも先に適用される。
+証明書の作成。証明書を使うのは CloudFront だけで、us-east-1 に `<fqdn>` + `*.<fqdn>` のワイルドカード 1 枚を置く（apex・images で共用）。DNS 検証レコードは Route53 に自動で作られる。main stack の依存先でもあるため、main のデプロイでも先に適用される。
 
 ```bash
 export STAGE_NAME=""
@@ -554,9 +554,9 @@ shuntaka-dev/          # bare clone
 └── fix-bar/           # 作業worktree
 ```
 
-bare clone 直下の `.envrc` に全 app（blog-api / iac / web / admin-api / admin-web）で使う env を集約し、worktree 側の `.envrc` は `source_up` で継承する。app ごとの用途はコメントで明記する。ポート依存の値だけ worktree の `.env.local`（wt.toml が生成）で上書きされる。
+bare clone 直下の `.envrc` に全 app（blog-api / iac / web）で使う env を集約し、worktree 側の `.envrc` は `source_up` で継承する。app ごとの用途はコメントで明記する。ポート依存の値だけ worktree の `.env.local`（wt.toml が生成）で上書きされる。
 
-bare clone 直下で以下を実行して初期化する。プレースホルダは実値に差し替える（Cognito は `aws ssm get-parameters --names /dev/shuntaka/admin/user-pool-id /dev/shuntaka/admin/user-pool-client-id`、images バケットは `aws cloudformation describe-stack-resources --stack-name d-st-admin --query 'StackResources[?LogicalResourceId==\`ImagesBucket\`].PhysicalResourceId' --output text` で取得）。
+bare clone 直下で以下を実行して初期化する。プレースホルダは実値に差し替える。
 
 ```bash
 cat > .envrc <<'EOF'
@@ -569,7 +569,7 @@ export CLOUDINARY_API_KEY=123456789012345
 export CLOUDINARY_API_SECRET_KEY_NAME=/dev/shuntaka/cloudinary/api-secret
 export IMAGES_BASE_URL=https://images.shuntaka.me
 
-# blog-api + admin-api の TiDB 接続文字列。Tailnet 経由で自作クラスタ上の blog_dev を組み立てる
+# blog-api の TiDB 接続文字列。Tailnet 経由で自作クラスタ上の blog_dev を組み立てる
 if [ -z "${DATABASE_URL:-}" ]; then
   TAILNET=$(tailscale status --json 2>/dev/null | jq -r '.MagicDNSSuffix // empty' 2>/dev/null)
   if [ -n "$TAILNET" ]; then
@@ -581,21 +581,6 @@ fi
 # API_URL はサーバー側 fetch と next dev の /api rewrites の向き先 (ブラウザは同一オリジンの /api を呼ぶ)
 export NEXT_PUBLIC_SITE_URL=http://localhost:43000
 export API_URL=http://localhost:43003
-
-# apps/admin-api (Hono/Lambda: 管理API)
-export COGNITO_USER_POOL_ID=ap-northeast-1_XXXXXXXXX
-export COGNITO_CLIENT_ID=xxxxxxxxxxxxxxxxxxxxxxxxxx
-export COOKIE_SECRET=local-dev-cookie-secret-at-least-32-chars
-export DEV_INSECURE_COOKIES=1
-export DEV_AUTH_BYPASS=1 # localhost限定でCognitoログインを省略（任意）
-export IMAGES_BUCKET_NAME=d-st-admin-imagesbucket-xxxxxxxxxx
-export ORIGIN_ALLOWLIST=http://localhost:43002
-
-# apps/admin-web (Vite SPA: 管理画面)
-export VITE_COGNITO_USER_POOL_ID=$COGNITO_USER_POOL_ID
-export VITE_COGNITO_CLIENT_ID=$COGNITO_CLIENT_ID
-export VITE_IMAGES_BASE_URL=$IMAGES_BASE_URL
-export VITE_PREVIEW_BASE_URL=https://shuntaka.me
 EOF
 
 direnv allow .
@@ -617,12 +602,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:43000
 API_URL=http://localhost:43003
 PORT=43003
 DOCS_PORT=43004
-ADMIN_API_PORT=43001
-ADMIN_WEB_PORT=43002
-ORIGIN_ALLOWLIST=http://localhost:43002
 STORYBOOK_PORT=43005
-LABS_WEB_PORT=43006
-LABS_API_PORT=43007
 EOF
 
 direnv allow .
@@ -633,16 +613,11 @@ direnv allow .
 | 変数                   | 内容                             | main（既定）             |
 | ---------------------- | -------------------------------- | ------------------------ |
 | `WEB_PORT`             | Next.js devサーバーポート        | 43000                    |
-| `ADMIN_API_PORT`       | admin-api devサーバーポート      | 43001                    |
-| `ADMIN_WEB_PORT`       | admin-web Vite devポート         | 43002                    |
 | `API_PORT` / `PORT`    | Rust APIポート                   | 43003                    |
 | `DOCS_PORT`            | Sphinxドキュメントポート         | 43004                    |
 | `STORYBOOK_PORT`       | Storybook devポート              | 43005                    |
-| `LABS_WEB_PORT`        | labs-web (SvelteKit) devポート   | 43006                    |
-| `LABS_API_PORT`        | labs プレビュー API ポート       | 43007                    |
 | `NEXT_PUBLIC_SITE_URL` | フロントエンドURL                | `http://localhost:43000` |
 | `API_URL`              | API URL（サーバー側 / rewrites） | `http://localhost:43003` |
-| `ORIGIN_ALLOWLIST`     | admin-api CSRF 許可 Origin       | `http://localhost:43002` |
 
 新規worktreeではブランチ名から10000-19999の範囲でポートがサービスごとに決定的に生成される。同じブランチ名なら常に同じポートになる（連番ではない）。現worktreeに割り当てられたポートは `bun run port` で確認できる。
 
@@ -651,8 +626,6 @@ bun run port
 # web         http://localhost:17265
 # api         http://localhost:14261
 # docs        http://localhost:18224
-# admin-api   http://localhost:13664
-# admin-web   http://localhost:11286
 # storybook   http://localhost:12372
 ```
 

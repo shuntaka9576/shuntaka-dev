@@ -4,14 +4,13 @@ use adapter::{
     database::ConnectionPool,
     repository::{
         articles::ArticlesRepositoryImpl, health::HealthCheckRepositoryImpl,
-        labs::LabsRepositoryImpl, users::UsersRepositoryImpl,
-        users_articles::UsersArticlesRepositoryImpl,
+        users::UsersRepositoryImpl, users_articles::UsersArticlesRepositoryImpl,
     },
 };
-use infrastructure::{lambda::EventInvoker, s3::LabImageStore};
+use infrastructure::lambda::EventInvoker;
 use kernel::repository::{
-    articles::ArticlesRepository, health::HealthCheckRepository, labs::LabsRepository,
-    users::UsersRepository, users_articles::UsersArticlesRepository,
+    articles::ArticlesRepository, health::HealthCheckRepository, users::UsersRepository,
+    users_articles::UsersArticlesRepository,
 };
 
 /// Configuration for webhook processing
@@ -27,11 +26,6 @@ pub struct WebhookConfig {
     pub ogp_public_id: String,
     /// 画像の配信ベース URL（例: https://images.shuntaka.dev）
     pub images_base_url: String,
-    /// lab-contents リポジトリの full_name（例: shuntaka9576/lab-contents-dev）。
-    /// 空文字なら lab 同期は発動せず、push は常に articles として処理される。
-    pub lab_repo_full_name: String,
-    /// lab 教材画像を配信する S3 バケット名。空文字なら画像同期をスキップする。
-    pub lab_images_bucket: String,
 }
 
 #[derive(Clone)]
@@ -39,38 +33,30 @@ pub struct AppRegistry {
     health_check_repository: Arc<dyn HealthCheckRepository>,
     users_articles_repository: Arc<dyn UsersArticlesRepository>,
     articles_repository: Arc<dyn ArticlesRepository>,
-    labs_repository: Arc<dyn LabsRepository>,
     users_repository: Arc<dyn UsersRepository>,
     webhook_config: WebhookConfig,
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
-    /// Lambda 実行環境でのみ Some。lab 教材画像の S3 同期に使う。
-    lab_image_store: Option<Arc<dyn LabImageStore>>,
 }
 
 impl AppRegistry {
-    #[allow(clippy::too_many_arguments)]
     pub async fn new(
         pool: ConnectionPool,
         webhook_config: WebhookConfig,
         event_invoker: Option<Arc<dyn EventInvoker>>,
-        lab_image_store: Option<Arc<dyn LabImageStore>>,
     ) -> Self {
         let health_check_repository = Arc::new(HealthCheckRepositoryImpl::new(pool.clone()));
         let users_articles_repository = Arc::new(UsersArticlesRepositoryImpl::new(pool.clone()));
         let articles_repository = Arc::new(ArticlesRepositoryImpl::new(pool.clone()));
-        let labs_repository = Arc::new(LabsRepositoryImpl::new(pool.clone()));
         let users_repository = Arc::new(UsersRepositoryImpl::new(pool.clone()));
 
         Self {
             health_check_repository,
             users_articles_repository,
             articles_repository,
-            labs_repository,
             users_repository,
             webhook_config,
             event_invoker,
-            lab_image_store,
         }
     }
 
@@ -86,10 +72,6 @@ impl AppRegistry {
         self.articles_repository.clone()
     }
 
-    pub fn labs_repository(&self) -> Arc<dyn LabsRepository> {
-        self.labs_repository.clone()
-    }
-
     pub fn users_repository(&self) -> Arc<dyn UsersRepository> {
         self.users_repository.clone()
     }
@@ -100,9 +82,5 @@ impl AppRegistry {
 
     pub fn event_invoker(&self) -> Option<Arc<dyn EventInvoker>> {
         self.event_invoker.clone()
-    }
-
-    pub fn lab_image_store(&self) -> Option<Arc<dyn LabImageStore>> {
-        self.lab_image_store.clone()
     }
 }
