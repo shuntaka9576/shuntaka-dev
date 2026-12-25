@@ -4,9 +4,7 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use reqwest::Client;
 
 use crate::error::GitHubError;
-use crate::github::types::{
-    AccessTokenResponse, GitHubContentItem, GitHubFileContent, JwtClaims,
-};
+use crate::github::types::{AccessTokenResponse, GitHubContentItem, GitHubFileContent, JwtClaims};
 use crate::observability::observe_external_request;
 
 #[async_trait]

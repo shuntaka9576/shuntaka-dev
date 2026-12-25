@@ -1,32 +1,51 @@
 # データベース
 
-自作クラスタ上の TiDB（MySQL 互換）に、`blog_dev` と `blog_prd` の 2 つの database を置いている。2 つは同じスキーマで、正本は `tools/dsql-cli/dsl-tidb/schema/` の DDL（`${SCHEMA}` に database 名を入れて流す。適用は `dsl-tidb/load.sh`）。
+Aurora DSQL（PostgreSQL 16 互換）を stage ごとに 1 クラスタ置き、`postgres` データベースの `app` スキーマにブログの表を置く。クラスタは `iac/aws/lib/api/main-stack.ts` の `CfnCluster` で、削除保護を掛け、スタックから外れても残す（`RETAIN`）。エンドポイントは SSM の `/<stage>/shuntaka/dsql/cluster-endpoint` にある。
+
+スキーマの正本は `tools/dsql-cli/dsl/` の DDL で、`dsql-cli migrate` が番号順に流す（使い方は[開発ドキュメント](01_development.md)の「dsql-cli」）。2026-12-26 に TiDB から移した（[TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md)）。
+
+## 接続と権限
+
+- 認証は IAM。パスワードの代わりに、15 分で切れる認証トークンを使う。blog-api は `aurora-dsql-sqlx-connector` がトークンを作り、12 分ごとに作り直す。Lambda が凍結している間はこのタイマーが進まないので、リクエストの入口でも、10 分を過ぎたトークンを作り直す（`ConnectionPool::refresh_token_if_stale`）。トークンが要るのは接続を張るときだけで、張ってある接続は期限を過ぎても使える
+- blog-api の 2 つの関数（Web Function と Event Function）は、DB ロール `blog_api` で繋ぐ。`blog_api` には `app` の USAGE と、表の SELECT / INSERT / UPDATE / DELETE だけを与える（DDL と TRUNCATE はできない）
+- `blog_api` と IAM ロールの対応付け（`AWS IAM GRANT`）は `dsql-cli grant` が行う。CDK は実行ロールに、クラスタへの `dsql:DbConnect` だけを許す。対応付けは IAM ロールの中の ID に結び付くので、実行ロールを作り直したら `grant` を流し直す
+- 開発機からは `admin` で繋ぐ（`dsql:DbConnectAdmin`。DDL と移行もこれで行う）
+- 接続時に `search_path` を `app` にするので、SQL にスキーマ名は書かない
+
+## DSQL の制約
+
+| 制約                                                        | 扱い                                                                                                |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 外部キー、トリガー、`CREATE FUNCTION`（plpgsql）が無い      | 整合と `updated_at` はアプリで守る                                                                  |
+| インデックスは `CREATE INDEX ASYNC`                         | 返る job を `migrate` が `CALL sys.wait_for_job` で待ち、`sys.jobs` で完了を確かめる                |
+| 1 トランザクションに DDL は 1 文、DDL と DML は混ぜられない | DDL は 1 文ずつ流す                                                                                 |
+| 1 トランザクションで 3,000 行・10 MiB まで、5 分まで        | 移行の投入は 500 行か 2 MiB で区切る                                                                |
+| 分離レベルは Repeatable Read 固定の楽観的同時実行制御       | 競合は SQLSTATE `40001`（`OC000` / `OC001`）。記事の取り込み（`upsert_article`）は 3 回までやり直す |
+| `statement_timeout` を設定できない                          | 重いクエリ（絞り込み付きのタグの件数）はアプリ側の `tokio::time::timeout`（8 秒）で打ち切る         |
+| text は 1 MiB、行は 2 MiB まで                              | 2026-12-25 時点で最大の記事は 1 行約 400 KB                                                         |
 
 ## ER 図
 
 表と参照は HTML の ER 図（`05_db/er.html`）にまとめている。表か列にカーソルを重ねると関連が強調され、クリックで固定できる。Ctrl / ⌘ + ホイールかピンチで拡大縮小する。
 
 ```{html-page} 05_db/er.html
-:title: TiDB（blog_dev / blog_prd）の ER 図
+:title: Aurora DSQL（app スキーマ）の ER 図
 :height: 760px
 ```
 
 - 外部キー制約は張らない。線はアプリで守っている論理的な参照
 - 表を変えたら、DDL と一緒に ER 図も直す。ER 図は AI に DDL から書き直させる
-- 2026-12-25 に tbls の生成をやめた。決定論的に描ける利点はあったが、図が読みにくかった。生成物も web-todo の 7 表が入っておらず、DDL とずれていた
-- 次期構成（Aurora DSQL）の案は[次期構成](../98_tasks/2026-12-22-next-architecture/index.md)の ER 図
+- 2026-12-25 に tbls の生成をやめた。決定論的に描ける利点はあったが、図が読みにくかった
+- Better Auth の `auth` スキーマの案は[次期構成](../98_tasks/2026-12-22-next-architecture/index.md)の ER 図
 
 ## 表の一覧
 
-| グループ | 表                                                                                                                                               | 中身                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| ブログ   | `users`                                                                                                                                          | 著者                                                         |
-| ブログ   | `articles`                                                                                                                                       | 記事。本文の Markdown と、取り込み時に作る HTML              |
-| ブログ   | `tags`                                                                                                                                           | タグ。`parent_tag_id` で 3 階層まで                          |
-| ブログ   | `articles_tags`                                                                                                                                  | 記事と末端のタグの関連                                       |
-| ブログ   | `tag_article_counts`                                                                                                                             | タグの絞り込みに出す記事数                                   |
-| 意味検索 | `article_embedding_chunks`                                                                                                                       | 記事を分けた塊と PLaMo の埋め込み（`vector(2048)`、TiFlash） |
-| moments  | `moments`                                                                                                                                        | 写真とひとこと                                               |
-| 管理画面 | `admin_sessions`                                                                                                                                 | 管理画面のセッションと Cognito のトークン                    |
-| labs     | `labs`、`lab_chapters`                                                                                                                           | ハンズオン教材と章                                           |
-| web-todo | `todo_settings`、`todo_template_items`、`todo_daily_items`、`todo_meals`、`todo_shopping_items`、`todo_quick_items`、`todo_morning_achievements` | 日次のチェックリスト、献立、買い物リスト、振り返り           |
+| 表                   | 中身                                            |
+| -------------------- | ----------------------------------------------- |
+| `users`              | 著者                                            |
+| `articles`           | 記事。本文の Markdown と、取り込み時に作る HTML |
+| `tags`               | タグ。`parent_tag_id` で 3 階層まで             |
+| `articles_tags`      | 記事と末端のタグの関連                          |
+| `tag_article_counts` | タグの絞り込みに出す記事数                      |
+
+TiDB にあった意味検索（`article_embedding_chunks`）、moments、管理画面（`admin_sessions`）、labs、web-todo の表は、機能ごと消したので移していない。TiDB の DDL は `tools/dsql-cli/dsl-tidb/` に、移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` に残している。

@@ -6,13 +6,15 @@ PORT = { script = ["echo ${API_PORT:-43003}"] }
 AWS_REGION = "ap-northeast-1"
 
 [env.development]
-# Tailnet 名は環境ごとに変わるため、tailscale CLI から動的取得して URL を組み立てる。
-# 取り込み先 database は dsql-cli の dsl-tidb で作成した `blog_dev` を既定値とする。
-# DATABASE_URL を外から渡した場合はそれを優先する（ローカル Docker TiDB の blog_test 等に
-# 向けたいとき: DATABASE_URL=mysql://root@127.0.0.1:4100/blog_test bun run dev）
-DATABASE_URL = { script = [
-  "if [ -n \"${DATABASE_URL:-}\" ]; then echo \"$DATABASE_URL\"; else TAILNET=$(tailscale status --json | jq -r .MagicDNSSuffix); echo \"mysql://root@tidb.${TAILNET}:4000/${TIDB_DATABASE:-blog_dev}\"; fi",
+# 既定では dev の Aurora DSQL に admin で繋ぐ。AWS の認証が要る（aws-vault exec <profile> の中で bun run dev）。
+# エンドポイントは SSM から読む。DSQL_CLUSTER_ENDPOINT を外から渡した場合はそれを優先する。
+# DSQL_CLUSTER_ENDPOINT を空にし DATABASE_URL に postgres:// を渡すと、素の PostgreSQL に繋ぐ
+# （例: DSQL_CLUSTER_ENDPOINT= DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run dev）
+DSQL_CLUSTER_ENDPOINT = { script = [
+  "if [ -n \"${DSQL_CLUSTER_ENDPOINT+x}\" ]; then echo \"$DSQL_CLUSTER_ENDPOINT\"; else aws ssm get-parameter --name /dev/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text; fi",
 ] }
+DSQL_DB_USER = { value = "admin", condition = { env_not_set = ["DSQL_DB_USER"] } }
+
 [tasks.run]
 command = "cargo"
 args = ["watch", "-x", "run"]

@@ -1,209 +1,148 @@
 import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { DsqlSigner } from '@aws-sdk/dsql-signer';
 import { program } from 'commander';
-import pg from 'pg';
+import type pg from 'pg';
+import { connect, isPostgresUrl, targetLabel } from './connection.js';
 import { convertJsonlToSql } from './convert.js';
 import { exportTables } from './export.js';
+import { setupRole } from './grant.js';
+import { DEFAULT_TABLES, importMysqldump } from './import.js';
+import { dropSchema, runMigrations } from './migrate.js';
 
-const { Client } = pg;
+const endpointOption = [
+  '-e, --endpoint <endpoint>',
+  'DSQL endpoint or PostgreSQL URL (postgresql://...)',
+  process.env.DSQL_CLUSTER_ENDPOINT,
+] as const;
 
-function isPostgresUrl(endpoint: string): boolean {
-  return endpoint.startsWith('postgresql://') || endpoint.startsWith('postgres://');
-}
-
-async function connectDsql(endpoint: string): Promise<pg.Client> {
-  const signer = new DsqlSigner({
-    hostname: endpoint,
-  });
-
-  const token = await signer.getDbConnectAdminAuthToken();
-
-  const client = new Client({
-    host: endpoint,
-    port: 5432,
-    database: 'postgres',
-    user: 'admin',
-    password: token,
-    ssl: true,
-  });
-
-  await client.connect();
-  return client;
-}
-
-async function connectPostgres(connectionString: string): Promise<pg.Client> {
-  const client = new Client({
-    connectionString,
-  });
-
-  await client.connect();
-  return client;
-}
-
-async function connect(endpoint: string): Promise<pg.Client> {
-  if (isPostgresUrl(endpoint)) {
-    return connectPostgres(endpoint);
+/** 接続して処理を行い、失敗したら終了コード 1 で抜ける */
+async function withClient(
+  endpoint: string | undefined,
+  label: string,
+  action: (client: pg.Client, endpoint: string) => Promise<void>,
+): Promise<void> {
+  if (!endpoint) {
+    console.error(
+      'Error: endpoint is required. Use --endpoint or set DSQL_CLUSTER_ENDPOINT env var',
+    );
+    process.exit(1);
   }
-  return connectDsql(endpoint);
-}
 
-function getSqlFiles(sqlDir: string): string[] {
-  const files = fs
-    .readdirSync(sqlDir)
-    .filter((file) => file.endsWith('.sql'))
-    .sort();
-
-  return files.map((file) => path.join(sqlDir, file));
-}
-
-async function runMigrations(endpoint: string, sqlDir: string): Promise<void> {
-  const mode = isPostgresUrl(endpoint) ? 'PostgreSQL' : 'DSQL';
-  console.log(`Connecting to ${mode}: ${endpoint}`);
-
-  const client = await connect(endpoint);
-  console.log('Connected successfully');
-
+  console.log(`Connecting to ${targetLabel(endpoint)}: ${endpoint}`);
+  let client: pg.Client | undefined;
   try {
-    const sqlFiles = getSqlFiles(sqlDir);
-
-    if (sqlFiles.length === 0) {
-      console.log(`No SQL files found in ${sqlDir}`);
-      return;
-    }
-
-    console.log(`Found ${sqlFiles.length} SQL files`);
-
-    for (const filePath of sqlFiles) {
-      const fileName = path.basename(filePath);
-      console.log(`Executing: ${fileName}`);
-
-      const sql = fs.readFileSync(filePath, 'utf-8');
-      await client.query(sql);
-
-      console.log(`  Done: ${fileName}`);
-    }
-
-    console.log('All migrations completed successfully');
+    client = await connect(endpoint);
+    console.log('Connected successfully');
+    await action(client, endpoint);
+  } catch (error) {
+    console.error(`${label} failed:`, error);
+    process.exitCode = 1;
   } finally {
-    await client.end();
+    await client?.end();
   }
 }
 
-async function dropSchema(endpoint: string): Promise<void> {
-  const mode = isPostgresUrl(endpoint) ? 'PostgreSQL' : 'DSQL';
-  console.log(`Connecting to ${mode}: ${endpoint}`);
-
-  const client = await connect(endpoint);
-  console.log('Connected successfully');
-
-  try {
-    console.log('Dropping schema app...');
-    await client.query('DROP SCHEMA IF EXISTS app CASCADE');
-    console.log('Schema dropped successfully');
-  } finally {
-    await client.end();
-  }
-}
+const splitList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
 
 program.name('dsql-cli').description('DSQL migration tool').version('0.1.0');
 
 program
   .command('migrate')
-  .description('Run migrations')
-  .option(
-    '-e, --endpoint <endpoint>',
-    'DSQL endpoint or PostgreSQL URL (postgresql://...)',
-    process.env.DSQL_CLUSTER_ENDPOINT,
-  )
+  .description('Run migrations (one statement per transaction; waits for CREATE INDEX ASYNC jobs)')
+  .option(...endpointOption)
   .option('-s, --sql-dir <dir>', 'Path to SQL files directory', 'dsl')
   .action(async (options) => {
-    const { endpoint, sqlDir } = options;
-
-    if (!endpoint) {
-      console.error(
-        'Error: endpoint is required. Use --endpoint or set DSQL_CLUSTER_ENDPOINT env var',
-      );
-      process.exit(1);
-    }
-
-    try {
-      await runMigrations(endpoint, sqlDir);
-    } catch (error) {
-      console.error('Migration failed:', error);
-      process.exit(1);
-    }
+    await withClient(options.endpoint, 'Migration', (client, endpoint) =>
+      runMigrations(client, options.sqlDir, { isDsql: !isPostgresUrl(endpoint) }),
+    );
   });
 
 program
   .command('drop')
-  .description('Drop app schema')
+  .description('Drop every table in the schema and the schema itself (dry run without --yes)')
+  .option(...endpointOption)
+  .option('--schema <name>', 'Schema name', 'app')
+  .option('--yes', 'Actually drop the tables', false)
+  .action(async (options) => {
+    await withClient(options.endpoint, 'Drop', (client) =>
+      dropSchema(client, options.schema, { dryRun: !options.yes }),
+    );
+  });
+
+program
+  .command('import-mysqldump')
+  .description('Load tables from a TiDB mysqldump (scripts/dump-tidb.sh) into empty tables')
+  .option(...endpointOption)
+  .requiredOption('-d, --dump <path>', 'mysqldump file')
+  .option('--schema <name>', 'Target schema name', 'app')
   .option(
-    '-e, --endpoint <endpoint>',
-    'DSQL endpoint or PostgreSQL URL (postgresql://...)',
-    process.env.DSQL_CLUSTER_ENDPOINT,
+    '-t, --tables <list>',
+    'Comma-separated table list (load order)',
+    DEFAULT_TABLES.join(','),
   )
   .action(async (options) => {
-    const { endpoint } = options;
-
-    if (!endpoint) {
-      console.error(
-        'Error: endpoint is required. Use --endpoint or set DSQL_CLUSTER_ENDPOINT env var',
-      );
+    if (!fs.existsSync(options.dump)) {
+      console.error(`Error: dump file not found: ${options.dump}`);
       process.exit(1);
     }
+    await withClient(options.endpoint, 'Import', (client) =>
+      importMysqldump(client, {
+        dumpPath: options.dump,
+        schema: options.schema,
+        tables: splitList(String(options.tables)),
+      }),
+    );
+  });
 
-    try {
-      await dropSchema(endpoint);
-    } catch (error) {
-      console.error('Drop failed:', error);
-      process.exit(1);
-    }
+program
+  .command('grant')
+  .description('Create the application role, grant DML on the schema, and map it to IAM roles')
+  .option(...endpointOption)
+  .option('--role <name>', 'Database role name', 'blog_api')
+  .option('--schema <name>', 'Schema name', 'app')
+  .option(
+    '--iam-role-arn <arn>',
+    'IAM role ARN to map (repeatable)',
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[],
+  )
+  .action(async (options) => {
+    await withClient(options.endpoint, 'Grant', (client, endpoint) =>
+      setupRole(client, {
+        role: options.role,
+        schema: options.schema,
+        iamRoleArns: options.iamRoleArn,
+        isDsql: !isPostgresUrl(endpoint),
+      }),
+    );
   });
 
 program
   .command('export')
   .description('Export tables to PostgreSQL TEXT-format TSV (for TiDB LOAD DATA)')
-  .option(
-    '-e, --endpoint <endpoint>',
-    'DSQL endpoint or PostgreSQL URL (postgresql://...)',
-    process.env.DSQL_CLUSTER_ENDPOINT,
-  )
+  .option(...endpointOption)
   .option('-o, --out-dir <dir>', 'Output directory for TSV files', 'backup')
   .option('-s, --schema <name>', 'Source schema name', 'app')
   .option(
     '-t, --tables <list>',
     'Comma-separated table list (load order)',
-    'users,tags,articles,articles_tags',
+    DEFAULT_TABLES.join(','),
   )
   .option('--page-size <n>', 'Rows per page (keyset pagination)', '1000')
   .action(async (options) => {
-    const { endpoint, outDir, schema, tables, pageSize } = options;
-
-    if (!endpoint) {
-      console.error(
-        'Error: endpoint is required. Use --endpoint or set DSQL_CLUSTER_ENDPOINT env var',
-      );
-      process.exit(1);
-    }
-
-    const tableList = String(tables)
-      .split(',')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+    const { outDir, schema, tables, pageSize } = options;
+    const tableList = splitList(String(tables));
     const pageSizeNum = Number.parseInt(String(pageSize), 10);
     if (!Number.isInteger(pageSizeNum) || pageSizeNum <= 0) {
       console.error(`Error: --page-size must be a positive integer (got ${pageSize})`);
       process.exit(1);
     }
 
-    const mode = isPostgresUrl(endpoint) ? 'PostgreSQL' : 'DSQL';
-    console.log(`Connecting to ${mode}: ${endpoint}`);
-    const client = await connect(endpoint);
-    console.log('Connected successfully');
-    console.log(`Exporting ${tableList.length} tables from schema "${schema}" -> ${outDir}/`);
-
-    try {
+    await withClient(options.endpoint, 'Export', async (client) => {
+      console.log(`Exporting ${tableList.length} tables from schema "${schema}" -> ${outDir}/`);
       await exportTables({
         client,
         schema,
@@ -212,12 +151,7 @@ program
         pageSize: pageSizeNum,
       });
       console.log('Export completed successfully');
-    } catch (error) {
-      console.error('Export failed:', error);
-      process.exit(1);
-    } finally {
-      await client.end();
-    }
+    });
   });
 
 program

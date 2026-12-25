@@ -46,11 +46,11 @@ secretlint と gitleaks は検出範囲が異なる（Slack Webhook / Anthropic 
 ```
 apps/
 ├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)
-├── blog-api/     # Rust/Axum バックエンドAPI (SQLx, TiDB [MySQL互換])
-└── tidb-proxy/   # ECS Fargate 常駐プロキシ (Go tsnet で Tailnet 上の TiDB へ TCP 中継 + squid)
+├── blog-api/     # Rust/Axum バックエンドAPI (SQLx, Aurora DSQL [PostgreSQL互換])
+└── tidb-proxy/   # ECS Fargate 常駐プロキシ (Go tsnet で Tailnet 上の TiDB へ TCP 中継 + squid)。blog-api は DSQL 移行で未使用、Phase F で撤去
 
 tools/
-├── dsql-cli/     # 旧DSQL用CLI + DSQL→TiDB 移行ツール (dsl-tidb/)。旧DSQLは撤去待ち
+├── dsql-cli/     # Aurora DSQL のスキーマ (dsl/)・ロール・TiDB ダンプからの移行。dsl-tidb/ は旧 TiDB 用
 └── tidb-seeder/  # TiDB 用ダミーデータ TSV ジェネレータ (load.sh と組み合わせて使う)
 
 iac/
@@ -113,35 +113,34 @@ cd iac/aws
 bunx dotenv -- cdk synth -c stageName=dev
 ```
 
-### データベース接続 (TiDB)
+### データベース接続 (Aurora DSQL)
 
-blog-api の接続先は自作クラスタ上の TiDB。ローカル開発は Tailnet 経由で dev DB (`blog_dev`) に直接繋がる（`apps/blog-api/Makefile.toml` が既定の DATABASE_URL を組み立てる。Tailscale ログインが前提）。
+blog-api の接続先は stage ごとの Aurora DSQL。ローカル開発は dev のクラスタに admin で繋がる（`apps/blog-api/Makefile.toml` が SSM からエンドポイントを読む。`aws-vault exec` の中で実行する）。
 
 ```bash
-export TAILNET=$(tailscale status --json | jq -r '.MagicDNSSuffix')
-mysql -h tidb.${TAILNET} -P 4000 -u root -p
+HOST=$(aws ssm get-parameter --name /dev/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text)
+PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --region ap-northeast-1) \
+  PGSSLMODE=require PGOPTIONS='-c search_path=app' psql -h "$HOST" -U admin -d postgres
 ```
 
 ## Tech Stack
 
 - **パッケージ管理**: Bun + Turbo
 - **フロントエンド**: Next.js 16, React 19, TypeScript 5
-- **バックエンド**: Rust (Axum, SQLx), TiDB (自作k8sクラスタ上。本番 Lambda は tidb-proxy 経由、ローカル開発は Tailnet 直結)
+- **バックエンド**: Rust (Axum, SQLx), Aurora DSQL (stage ごとに 1 クラスタ。IAM 認証、Lambda は VPC の外から接続)
 - **インフラ**: AWS CDK, Docker
 - **コード品質**: Vite+ (oxlint, oxfmt), Prettier (YAML), cspell
 
-## Database (TiDB)
+## Database (Aurora DSQL)
 
-本番/開発の DB は自作 k8s クラスタ上の TiDB（MySQL 互換）。dev/prd の分離は database (`blog_dev` / `blog_prd`) とユーザー権限で行う。
+本番/開発の DB は Aurora DSQL（PostgreSQL 16 互換）。dev / prd はクラスタごと分け、どちらも `postgres` データベースの `app` スキーマに表を置く。詳細は `docs/source/01_開発ドキュメント/03_database.md`。
 
-- ローカル開発: Tailnet 経由で `mysql://root@tidb.<tailnet>:4000/blog_dev` に直結（`apps/blog-api/Makefile.toml` の既定値。`DATABASE_URL` で上書き可）
-- 本番 Lambda: VPC 内から tidb-proxy (ECS Fargate, `tidb-proxy.internal:13306`) 経由で接続
-- スキーマ DDL: `tools/dsql-cli/dsl-tidb/schema/`（`${SCHEMA}` 注入で blog_dev / blog_prd を共用、適用は `dsl-tidb/load.sh`）
+- ローカル開発: dev のクラスタに `admin` で接続（`apps/blog-api/Makefile.toml` の既定値。`DSQL_CLUSTER_ENDPOINT` / `DSQL_DB_USER` で上書き可。`DSQL_CLUSTER_ENDPOINT` を空にすると `DATABASE_URL` の PostgreSQL に繋ぐ）
+- 本番 Lambda: VPC の外から DB ロール `blog_api` で接続。CDK は実行ロールに `dsql:DbConnect` だけを許し、IAM ロールとの対応付けは `dsql-cli grant` が行う
+- スキーマ DDL: `tools/dsql-cli/dsl/`（`dsql-cli migrate` で適用。インデックスは `CREATE INDEX ASYNC`）
+- DSQL は外部キー・トリガー・plpgsql を持たず、競合は SQLSTATE `40001` で返る（書き込みはやり直す）
 - ER 図: `docs/source/01_開発ドキュメント/05_db/er.html`（HTML を直接書く。tbls は廃止）。表を変えたら DDL と一緒に直す
-
-### 旧 DSQL（撤去待ち）
-
-旧構成の AWS DSQL クラスタは残置されているが、現行の blog-api からは参照されない（`iac/aws/lib/api/main-stack.ts` 参照）。旧 DSQL の運用コマンドは `docs/source/01_開発ドキュメント/01_development.md` の「旧DSQL（撤去待ち）」を参照。
+- 旧 TiDB（自作クラスタの `blog_dev` / `blog_prd`）は移行前のデータの確認用に残している。DDL は `tools/dsql-cli/dsl-tidb/`、移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/`
 
 ## Legacy Code Reference
 
@@ -183,11 +182,11 @@ mysql -h tidb.${TAILNET} -P 4000 -u root -p
 
 ### DBスキーマドキュメント
 
-ER 図は `docs/source/01_開発ドキュメント/05_db/er.html` に HTML で書く（`03_database.md` に埋め込み、表の一覧もそこにある）。DDL の正本は `tools/dsql-cli/dsl-tidb/schema/`。tbls の生成は 2026-12-25 にやめた。HTML の文書と ER 図の書き方は `docs/source/index.md` の「HTML で書く文書」を参照。
+ER 図は `docs/source/01_開発ドキュメント/05_db/er.html` に HTML で書く（`03_database.md` に埋め込み、表の一覧もそこにある）。DDL の正本は `tools/dsql-cli/dsl/`。tbls の生成は 2026-12-25 にやめた。HTML の文書と ER 図の書き方は `docs/source/index.md` の「HTML で書く文書」を参照。
 
 ### 移植時のマッピング
 
-| レガシー（DynamoDB）               | 新規（TiDB）              |
+| レガシー（DynamoDB）               | 新規（DSQL）              |
 | ---------------------------------- | ------------------------- |
 | `typePublishAt` ("type-timestamp") | `status` + `published_at` |
 | `type` (tech/note/life)            | `type` カラム             |

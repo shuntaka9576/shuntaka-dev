@@ -2,6 +2,8 @@
 
 blog-api (Lambda) 〜 tidb-proxy (forwarder) 〜 TiDB 経路で「遅い・おかしい」が起きたときに、原因箇所を最短で切り分けるための手順と、MiniPC クラスタ・DB の定常メンテナンス手順。設計・デプロイ手順は [OTel ボトルネック観測基盤](../98_tasks/2026-07-03-otel-bottleneck-observability/index.md) を参照。
 
+2026-12-26 に blog-api の DB を Aurora DSQL へ移し、Lambda を VPC から出した（[TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md)）。blog-api は OTel の送り先（tidb-proxy の ADOT Collector）に届かなくなったので、ダッシュボードの blog-api のグラフ、テレメトリ、X-Ray のトレースは出ない。この文書の TiDB・tidb-proxy・OTel の節は、自宅クラスタと tidb-proxy を止める Phase F で、DSQL と Lambda の標準メトリクス・ログの見方に書き直す（[次期構成](../98_tasks/2026-12-22-next-architecture/index.md)）。DSQL への接続は [開発ドキュメント](01_development.md) の「psql接続（DSQL）」を参照。
+
 ## 症状別インデックス
 
 | 症状                                     | 見る節                 |
@@ -106,6 +108,8 @@ CloudWatch Dashboards の `d-st-observability`（dev）/ `p-st-observability`（
 | 止める（コスト削減） | task def から `otel-collector` コンテナを外す（月 ~$1 が止まる）。アプリ側計装は `OTEL_EXPORTER_OTLP_ENDPOINT` 未設定なら no-op なので残してよい      |
 
 ## バックアップとリストア
+
+DSQL のバックアップはまだ組んでいない（Phase F で決める）。この節は移行前の TiDB の手順で、移行前の最終ダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` にある。
 
 本番 DB `blog_prd` の論理ダンプ取得と、開発 DB `blog_dev` への復元手順。dev / prd は同一 TiDB クラスタ上の database 分離なので、同じダンプを `-D` で流し込む先を変えるだけで環境間コピーになる。経緯とハマりどころ（mysqldump 8.x の `--single-transaction` が TiDB と非互換など）は [本番 TiDB (blog_prd) の論理ダンプ手順](../98_tasks/2026-07-05-tidb-prd-dump/index.md) を参照。
 

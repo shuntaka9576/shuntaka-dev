@@ -32,22 +32,6 @@ exports[`MainStack > snapshot 1`] = `
       "Default": "/test/hosted-zone-id",
       "Type": "AWS::SSM::Parameter::Value<String>",
     },
-    "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter": {
-      "Default": "/test/tidb-proxy/proxy/sg-id",
-      "Type": "AWS::SSM::Parameter::Value<String>",
-    },
-    "SsmParameterValuetesttidbproxyvpcidC96584B6F00A464EAD1953AFF4B05118Parameter": {
-      "Default": "/test/tidb-proxy/vpc/id",
-      "Type": "AWS::SSM::Parameter::Value<String>",
-    },
-    "SsmParameterValuetesttidbproxyvpcprivatesubnetid1C96584B6F00A464EAD1953AFF4B05118Parameter": {
-      "Default": "/test/tidb-proxy/vpc/private-subnet-id-1",
-      "Type": "AWS::SSM::Parameter::Value<String>",
-    },
-    "SsmParameterValuetesttidbproxyvpcprivatesubnetid2C96584B6F00A464EAD1953AFF4B05118Parameter": {
-      "Default": "/test/tidb-proxy/vpc/private-subnet-id-2",
-      "Type": "AWS::SSM::Parameter::Value<String>",
-    },
   },
   "Resources": {
     "AWS679f53fac002430cb0da5b7982bd22872D164C4C": {
@@ -336,252 +320,9 @@ exports[`MainStack > snapshot 1`] = `
       },
       "Type": "AWS::IAM::Policy",
     },
-    "BlogAPIImportedProxySgfromTestMainStackBlogAPILambdaSgB55D8F2D1330689EB66EF": {
-      "Properties": {
-        "Description": "mysql from lambda-sg-development",
-        "FromPort": 13306,
-        "GroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "IpProtocol": "tcp",
-        "SourceSecurityGroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "ToPort": 13306,
-      },
-      "Type": "AWS::EC2::SecurityGroupIngress",
-    },
-    "BlogAPIImportedProxySgfromTestMainStackBlogAPILambdaSgB55D8F2D3128213EFAFB": {
-      "Properties": {
-        "Description": "https from lambda-sg-development",
-        "FromPort": 3128,
-        "GroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "IpProtocol": "tcp",
-        "SourceSecurityGroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "ToPort": 3128,
-      },
-      "Type": "AWS::EC2::SecurityGroupIngress",
-    },
-    "BlogAPIImportedProxySgfromTestMainStackBlogAPILambdaSgB55D8F2D43185846FEC5": {
-      "Properties": {
-        "Description": "otlp from lambda-sg-development",
-        "FromPort": 4318,
-        "GroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "IpProtocol": "tcp",
-        "SourceSecurityGroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "ToPort": 4318,
-      },
-      "Type": "AWS::EC2::SecurityGroupIngress",
-    },
-    "BlogAPILambdaSgDB7152F1": {
-      "Properties": {
-        "GroupDescription": "blog-api lambda SG for development",
-        "GroupName": "lambda-sg-development",
-        "VpcId": {
-          "Ref": "SsmParameterValuetesttidbproxyvpcidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-      },
-      "Type": "AWS::EC2::SecurityGroup",
-    },
-    "BlogAPILambdaSgtoTestMainStackBlogAPIImportedProxySg14796E3513306EBEC0800": {
-      "Properties": {
-        "Description": "mysql via tidb-proxy",
-        "DestinationSecurityGroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "FromPort": 13306,
-        "GroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "IpProtocol": "tcp",
-        "ToPort": 13306,
-      },
-      "Type": "AWS::EC2::SecurityGroupEgress",
-    },
-    "BlogAPILambdaSgtoTestMainStackBlogAPIImportedProxySg14796E353128DEC1003E": {
-      "Properties": {
-        "Description": "https via tidb-proxy",
-        "DestinationSecurityGroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "FromPort": 3128,
-        "GroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "IpProtocol": "tcp",
-        "ToPort": 3128,
-      },
-      "Type": "AWS::EC2::SecurityGroupEgress",
-    },
-    "BlogAPILambdaSgtoTestMainStackBlogAPIImportedProxySg14796E3543186D554945": {
-      "Properties": {
-        "Description": "otlp http to adot collector sidecar",
-        "DestinationSecurityGroupId": {
-          "Ref": "SsmParameterValuetesttidbproxyproxysgidC96584B6F00A464EAD1953AFF4B05118Parameter",
-        },
-        "FromPort": 4318,
-        "GroupId": {
-          "Fn::GetAtt": [
-            "BlogAPILambdaSgDB7152F1",
-            "GroupId",
-          ],
-        },
-        "IpProtocol": "tcp",
-        "ToPort": 4318,
-      },
-      "Type": "AWS::EC2::SecurityGroupEgress",
-    },
-    "BlogAPINetworkConnector70D9F9F3": {
-      "Properties": {
-        "Configuration": {
-          "VpcEgressConfiguration": {
-            "AssociatedComputeResourceTypes": [
-              "WebFunction",
-            ],
-            "NetworkProtocol": "IPv4",
-            "SecurityGroupIds": [
-              {
-                "Fn::GetAtt": [
-                  "BlogAPILambdaSgDB7152F1",
-                  "GroupId",
-                ],
-              },
-            ],
-            "SubnetIds": [
-              {
-                "Ref": "SsmParameterValuetesttidbproxyvpcprivatesubnetid1C96584B6F00A464EAD1953AFF4B05118Parameter",
-              },
-              {
-                "Ref": "SsmParameterValuetesttidbproxyvpcprivatesubnetid2C96584B6F00A464EAD1953AFF4B05118Parameter",
-              },
-            ],
-          },
-        },
-        "Name": "dev-tp-blog-api",
-        "OperatorRole": {
-          "Fn::GetAtt": [
-            "BlogAPINetworkConnectorOperatorRoleF9631F96",
-            "Arn",
-          ],
-        },
-      },
-      "Type": "AWS::Lambda::NetworkConnector",
-    },
-    "BlogAPINetworkConnectorOperatorRoleF9631F96": {
-      "Properties": {
-        "AssumeRolePolicyDocument": {
-          "Statement": [
-            {
-              "Action": "sts:AssumeRole",
-              "Effect": "Allow",
-              "Principal": {
-                "Service": "lambda.amazonaws.com",
-              },
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-        "Policies": [
-          {
-            "PolicyDocument": {
-              "Statement": [
-                {
-                  "Action": "ec2:CreateNetworkInterface",
-                  "Effect": "Allow",
-                  "Resource": [
-                    {
-                      "Fn::Join": [
-                        "",
-                        [
-                          "arn:",
-                          {
-                            "Ref": "AWS::Partition",
-                          },
-                          ":ec2:*:*:network-interface/*",
-                        ],
-                      ],
-                    },
-                    {
-                      "Fn::Join": [
-                        "",
-                        [
-                          "arn:",
-                          {
-                            "Ref": "AWS::Partition",
-                          },
-                          ":ec2:*:*:subnet/*",
-                        ],
-                      ],
-                    },
-                    {
-                      "Fn::Join": [
-                        "",
-                        [
-                          "arn:",
-                          {
-                            "Ref": "AWS::Partition",
-                          },
-                          ":ec2:*:*:security-group/*",
-                        ],
-                      ],
-                    },
-                  ],
-                },
-                {
-                  "Action": "ec2:CreateTags",
-                  "Condition": {
-                    "StringEquals": {
-                      "ec2:ManagedResourceOperator": "network-connectors.lambda.amazonaws.com",
-                    },
-                  },
-                  "Effect": "Allow",
-                  "Resource": {
-                    "Fn::Join": [
-                      "",
-                      [
-                        "arn:",
-                        {
-                          "Ref": "AWS::Partition",
-                        },
-                        ":ec2:*:*:network-interface/*",
-                      ],
-                    ],
-                  },
-                },
-              ],
-              "Version": "2012-10-17",
-            },
-            "PolicyName": "ManageEni",
-          },
-        ],
-      },
-      "Type": "AWS::IAM::Role",
-    },
     "BlogAPIWebApiLambda34B678B7": {
       "DependsOn": [
+        "BlogAPIWebApiLambdaServiceRoleDefaultPolicyB2A8DC71",
         "BlogAPIWebApiLambdaServiceRole5C77D6FD",
       ],
       "Properties": {
@@ -603,7 +344,21 @@ exports[`MainStack > snapshot 1`] = `
               ],
             },
             "CLOUDINARY_CLOUD_NAME": "test-cloud",
-            "DATABASE_URL": "mysql://root@tidb-proxy.internal:13306/blog_development?ssl-mode=PREFERRED",
+            "DSQL_CLUSTER_ENDPOINT": {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "DsqlCluster",
+                      "Identifier",
+                    ],
+                  },
+                  ".dsql.ap-northeast-1.on.aws",
+                ],
+              ],
+            },
+            "DSQL_DB_USER": "blog_api",
             "GH_APP_ID": "12345",
             "GH_APP_SECRET_PEM": {
               "Fn::GetAtt": [
@@ -617,10 +372,6 @@ exports[`MainStack > snapshot 1`] = `
                 "Parameter.Value",
               ],
             },
-            "HTTPS_PROXY": "http://tidb-proxy.internal:3128",
-            "HTTP_PROXY": "http://tidb-proxy.internal:3128",
-            "NO_PROXY": "169.254.169.254,localhost,127.0.0.1,tidb-proxy.internal",
-            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://tidb-proxy.internal:4318",
             "OTEL_SERVICE_NAME": "blog-api-development",
           },
         },
@@ -641,21 +392,6 @@ exports[`MainStack > snapshot 1`] = `
         },
         "Runtime": "nodejs20.x",
         "Timeout": 900,
-        "VpcConfig": {
-          "SecurityGroupIds": [
-            {
-              "Fn::GetAtt": [
-                "BlogAPILambdaSgDB7152F1",
-                "GroupId",
-              ],
-            },
-          ],
-          "SubnetIds": [
-            {
-              "Ref": "SsmParameterValuetesttidbproxyvpcprivatesubnetid1C96584B6F00A464EAD1953AFF4B05118Parameter",
-            },
-          ],
-        },
       },
       "Type": "AWS::Lambda::Function",
     },
@@ -686,21 +422,43 @@ exports[`MainStack > snapshot 1`] = `
               ],
             ],
           },
-          {
-            "Fn::Join": [
-              "",
-              [
-                "arn:",
-                {
-                  "Ref": "AWS::Partition",
-                },
-                ":iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole",
-              ],
-            ],
-          },
         ],
       },
       "Type": "AWS::IAM::Role",
+    },
+    "BlogAPIWebApiLambdaServiceRoleDefaultPolicyB2A8DC71": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "dsql:DbConnect",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:dsql:ap-northeast-1:123456789012:cluster/",
+                    {
+                      "Fn::GetAtt": [
+                        "DsqlCluster",
+                        "Identifier",
+                      ],
+                    },
+                  ],
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "BlogAPIWebApiLambdaServiceRoleDefaultPolicyB2A8DC71",
+        "Roles": [
+          {
+            "Ref": "BlogAPIWebApiLambdaServiceRole5C77D6FD",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
     },
     "BlogAPIWebFunction615F9187": {
       "Properties": {
@@ -834,6 +592,24 @@ exports[`MainStack > snapshot 1`] = `
                 },
               ],
             },
+            {
+              "Action": "dsql:DbConnect",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:dsql:ap-northeast-1:123456789012:cluster/",
+                    {
+                      "Fn::GetAtt": [
+                        "DsqlCluster",
+                        "Identifier",
+                      ],
+                    },
+                  ],
+                ],
+              },
+            },
           ],
           "Version": "2012-10-17",
         },
@@ -949,12 +725,6 @@ exports[`MainStack > snapshot 1`] = `
           ],
         },
         "ServiceConfig": {
-          "EgressNetworkConnectorArn": {
-            "Fn::GetAtt": [
-              "BlogAPINetworkConnector70D9F9F3",
-              "LatestVersionArn",
-            ],
-          },
           "EnvironmentVariables": {
             "AWS_LAMBDA_NODEJS_ENTRYPOINT": "index.mjs",
             "CLOUDINARY_API_KEY": "test-api-key",
@@ -965,7 +735,21 @@ exports[`MainStack > snapshot 1`] = `
               ],
             },
             "CLOUDINARY_CLOUD_NAME": "test-cloud",
-            "DATABASE_URL": "mysql://root@tidb-proxy.internal:13306/blog_development?ssl-mode=PREFERRED",
+            "DSQL_CLUSTER_ENDPOINT": {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "DsqlCluster",
+                      "Identifier",
+                    ],
+                  },
+                  ".dsql.ap-northeast-1.on.aws",
+                ],
+              ],
+            },
+            "DSQL_DB_USER": "blog_api",
             "EVENT_FUNCTION_NAME": {
               "Ref": "BlogAPIWebApiLambda34B678B7",
             },
@@ -982,10 +766,6 @@ exports[`MainStack > snapshot 1`] = `
                 "Parameter.Value",
               ],
             },
-            "HTTPS_PROXY": "http://tidb-proxy.internal:3128",
-            "HTTP_PROXY": "http://tidb-proxy.internal:3128",
-            "NO_PROXY": "169.254.169.254,localhost,127.0.0.1,tidb-proxy.internal",
-            "OTEL_EXPORTER_OTLP_ENDPOINT": "http://tidb-proxy.internal:4318",
             "OTEL_SERVICE_NAME": "blog-api-development",
           },
           "ExecutionRoleArn": {
@@ -1217,8 +997,9 @@ exports[`MainStack > snapshot 1`] = `
       "Type": "AWS::IAM::Role",
     },
     "DsqlCluster": {
+      "DeletionPolicy": "Retain",
       "Properties": {
-        "DeletionProtectionEnabled": false,
+        "DeletionProtectionEnabled": true,
         "Tags": [
           {
             "Key": "Name",
@@ -1227,6 +1008,7 @@ exports[`MainStack > snapshot 1`] = `
         ],
       },
       "Type": "AWS::DSQL::Cluster",
+      "UpdateReplacePolicy": "Retain",
     },
     "DsqlClusterArnParamCD88DE63": {
       "Properties": {

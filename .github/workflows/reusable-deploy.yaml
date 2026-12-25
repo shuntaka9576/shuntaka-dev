@@ -97,8 +97,8 @@ jobs:
       # main 以外のステップは --exclusively で依存スタックをデプロイせず、bundling も対象スタックに
       # 限る (付けないと全スタックが bundling され、main の cargo zigbuild / next build まで走る)。
       #
-      # dev / prd 共用の shared stack。Lambda VPC 化 (タスク 4 以降) で main-stack が
-      # st-tidb-proxy の SSM 出力に依存するため、main より先にデプロイする。
+      # dev / prd 共用の shared stack。blog-api は DSQL へ移って main-stack は本スタックに依存しなくなったが、
+      # 撤去 (Phase F) までは従来どおり main より先にデプロイする。
       # GitHub ホストでは dev と prd の配信が同時に走るため、まとめて配信する (stack == 'all') ときは
       # dev からだけ出す (変更は main へのマージで dev が先に出す)。prd から出すのは stack を指定した手動実行だけ
       - name: CDK Deploy (st-tidb-proxy)

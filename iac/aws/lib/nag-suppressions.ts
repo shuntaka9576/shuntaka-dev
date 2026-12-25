@@ -157,25 +157,20 @@ export const applyVirginiaCertificateSuppressions = (stack: cdk.Stack): void => 
 
 export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
   const iam4Reason =
-    'TODO(別PR): Lambda 実行ロール (Event Function / Web Function) が CDK 既定で利用する AWS 管理ポリシーをカスタマー管理ポリシーに置き換える。AWSLambdaVPCAccessExecutionRole は VPC 内 Lambda の ENI 管理に必要な最小権限セットで AWS 公式のベストプラクティスのため許容。';
+    'TODO(別PR): Lambda 実行ロール (Event Function / Web Function) が CDK 既定で利用する AWS 管理ポリシーをカスタマー管理ポリシーに置き換える。';
   const customResourceLambdaReason =
     'BucketDeployment / autoDeleteObjects / AwsCustomResource が生成する CDK 管理の custom resource Lambda。実装は aws-cdk-lib 側の管理物のためポリシー / ランタイムはフレームワーク既定に従う。';
   const bucketDeploymentWildcardReason =
     'BucketDeployment と autoDeleteObjects の custom resource はオブジェクトキーへ動的にアクセスするため bucket/* のワイルドカードを許容する。バケットは Web Function のコード置き場専用。';
   acknowledgeRules(stack, [
-    ...[
-      'Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole',
-      'Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole',
-    ].map((finding) => ({ id: `AwsSolutions-IAM4[${finding}]`, reason: iam4Reason })),
+    {
+      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]',
+      reason: iam4Reason,
+    },
     {
       id: 'AwsSolutions-L1',
       reason: customResourceLambdaReason,
     },
-    ...['network-interface/*', 'subnet/*', 'security-group/*'].map((resource) => ({
-      id: `AwsSolutions-IAM5[Resource::arn:<AWS::Partition>:ec2:*:*:${resource}]`,
-      reason:
-        'egress network connector の operator role。Lambda が connector の ENI を作るための権限で、AWS 公式ドキュメント (Configuring networking for Lambda Web Functions > Operator role permissions) の例どおり。ENI の ID は作成時に決まるためリソースを絞れない。',
-    })),
     {
       id: 'AwsSolutions-IAM5[Resource::<BlogAPIWebApiLambda34B678B7.Arn>:*]',
       reason:
