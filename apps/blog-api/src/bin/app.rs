@@ -72,7 +72,6 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         cloudinary_api_key: app_config.webhook.cloudinary_api_key,
         cloudinary_api_secret: app_config.webhook.cloudinary_api_secret,
         ogp_public_id: app_config.webhook.ogp_public_id,
-        images_base_url: app_config.webhook.images_base_url,
     };
 
     // Web Function 上でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。

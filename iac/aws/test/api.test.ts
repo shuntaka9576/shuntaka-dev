@@ -52,9 +52,6 @@ describe('MainStack', () => {
       projectName: { long: 'test-project', short: 'tp' },
       stageName: { long: stage, short: 'dev' },
       fqdn,
-      domain: {
-        images: 'images.example.com',
-      },
       webFunction: {
         maxEnvironments: 2,
       },

@@ -20,9 +20,6 @@ export class MainStack extends cdk.Stack {
       projectName: { long: string; short: string };
       stageName: { long: string; short: string };
       fqdn: string;
-      domain: {
-        images: string;
-      };
       webFunction: {
         maxEnvironments: number;
       };
@@ -142,7 +139,6 @@ export class MainStack extends cdk.Stack {
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
       stageName: props.stageName.long,
-      imagesBaseUrl: `https://${props.domain.images}`,
       // stage 名そのまま (`dev` / `prd`) を TiDB の database 名サフィックスにする。
       databaseName: `blog_${props.stageName.long}`,
       webFunctionCodeBucket,

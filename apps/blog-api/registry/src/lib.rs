@@ -24,8 +24,6 @@ pub struct WebhookConfig {
     pub cloudinary_api_key: String,
     pub cloudinary_api_secret: String,
     pub ogp_public_id: String,
-    /// 画像の配信ベース URL（例: https://images.shuntaka.dev）
-    pub images_base_url: String,
 }
 
 #[derive(Clone)]

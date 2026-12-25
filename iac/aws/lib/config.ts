@@ -46,9 +46,6 @@ interface AppParameter {
     account: string;
   };
   fqdn: string;
-  domain: {
-    images: string;
-  };
   // Lambda Web Functions は実行環境ごとにメモリ 2 GB 固定で、実行環境がある間ずっと課金される
   // (東京で 1 台 1 時間 約 $0.031、常時 1 台で月 約 $22)。料金の見積もりは
   // docs/source/98_tasks/2026-10-15-lambda-web-functions-survey/index.md の「料金」を参照
@@ -78,7 +75,7 @@ interface AppParameter {
       hostedZoneId: string;
     };
     virginia: {
-      // <fqdn> と *.<fqdn> の 1 枚。apex・images の CloudFront はこれを使う
+      // <fqdn> と *.<fqdn> の 1 枚。apex の CloudFront はこれを使う
       wildcardCertificateArn: string;
     };
     dsql: {
@@ -176,9 +173,6 @@ const stageConfig: {
       short: stageName.dev.shortName,
     },
     fqdn: 'shuntaka.me',
-    domain: {
-      images: 'images.shuntaka.me',
-    },
     webFunction: {
       maxEnvironments: 2,
     },
@@ -192,9 +186,6 @@ const stageConfig: {
       short: stageName.prd.shortName,
     },
     fqdn: 'shuntaka.dev',
-    domain: {
-      images: 'images.shuntaka.dev',
-    },
     webFunction: {
       maxEnvironments: 3,
     },

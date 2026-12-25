@@ -567,7 +567,6 @@ export GH_WEBHOOK_SECRET_KEY_NAME=/dev/shuntaka/github-webhook/secret
 export CLOUDINARY_CLOUD_NAME=your-cloud-name
 export CLOUDINARY_API_KEY=123456789012345
 export CLOUDINARY_API_SECRET_KEY_NAME=/dev/shuntaka/cloudinary/api-secret
-export IMAGES_BASE_URL=https://images.shuntaka.me
 
 # blog-api の TiDB 接続文字列。Tailnet 経由で自作クラスタ上の blog_dev を組み立てる
 if [ -z "${DATABASE_URL:-}" ]; then

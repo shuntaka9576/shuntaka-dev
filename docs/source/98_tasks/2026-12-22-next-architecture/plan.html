@@ -1780,20 +1780,28 @@ sequenceDiagram
               のトークンで動かして解消した。2026.1225.1 から配信のランナーは
               <code>ubuntu-26.04-arm</code>。残りは Mac mini でサービスを止めることだけ
             </li>
-            <li data-phase="C" class="is-next">
+            <li data-phase="C">
               <span class="phase-title">検索と MCP を閉じる</span>
               検索の画面と API、埋め込み、mcp-server、MCP のスタック、開発の
               <code>mcp</code>
-              の資格情報と関数の許可を消す。コードからは消した（タグの絞り込みは右下のボタンから開く）。残りは
-              AWS に残る <code>d-st-mcp</code> と <code>p-st-mcp</code> のスタック、開発の
+              の資格情報と関数の許可を消す。コードからは消し、2026.1225.2 で dev と prd
+              に出した（タグの絞り込みは右下のボタンから開く）。残りは AWS に残る
+              <code>d-st-mcp</code> と <code>p-st-mcp</code> のスタック、開発の
               <code>/dev/shuntaka/site-auth/mcp</code> のシークレットを消すこと。tidb-proxy の PLaMo
               への中継（18080）は、tidb-proxy ごと Phase F で消す
             </li>
-            <li data-phase="D">
+            <li data-phase="D" class="is-next">
               <span class="phase-title"
                 >moments・labs・web-todo・admin 画面を Cognito ごと消す</span
               >
-              開発の関数とテストから moments の許可を外す
+              開発の関数とテストから moments
+              の許可を外す。コードからは消した（AdminStack、admin-web、admin-api、labs-web、blog-api
+              の moments と lab の同期、<code>IMAGES_BASE_URL</code>）。残りは AWS に残る
+              <code>d-st-admin</code> と <code>p-st-admin</code> のスタックと、prd の RETAIN
+              の資源（images と lab 画像のバケット、Cognito
+              のユーザープール）を中身を退避してから消すこと。admin スタックが読む main の
+              export（blog-api のロールの ARN）は、admin のスタックを消すまで
+              <code>exportValue</code> で残し、消したあとで外す
             </li>
             <li data-phase="E">
               <span class="phase-title">DSQL への移行</span>
@@ -2019,6 +2027,12 @@ sequenceDiagram
                 Phase C を始めた。検索（画面、API、埋め込み、tidb-embedder）と MCP（mcp-server、MCP
                 のスタック、Cognito の MCP 用クライアントと managed login のドメイン、開発の mcp
                 の資格情報）をコードから消した
+              </li>
+              <li>
+                Phase C を 2026.1225.2 で prd に出した。Phase D に進み、moments、admin
+                画面、web-todo、labs、Cognito をコードから消した。hono 5 と
+                amazon-cognito-identity-js 10 は消すアプリでしか使わないので入れず、Renovate
+                のメジャー版の更新を止めた（#936。Phase D で規則ごと消した）
               </li>
             </ul>
           </details>

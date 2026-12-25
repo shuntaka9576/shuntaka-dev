@@ -26,8 +26,6 @@ export class BlogAPIConstruct extends Construct {
     props: {
       physicalPrefix: string;
       stageName: string;
-      /** 画像の配信ベース URL（例: https://images.shuntaka.dev） */
-      imagesBaseUrl: string;
       databaseName: string;
       webFunctionCodeBucket: s3.Bucket;
       /** Web Function の endpoint が使える実行環境の上限 */
@@ -180,7 +178,6 @@ export class BlogAPIConstruct extends Construct {
       CLOUDINARY_CLOUD_NAME: props.blogApiEnv.cloudinaryCloudName,
       CLOUDINARY_API_KEY: props.blogApiEnv.cloudinaryApiKey,
       CLOUDINARY_API_SECRET: cloudinaryApiSecret,
-      IMAGES_BASE_URL: props.imagesBaseUrl,
     };
 
     // ---- Event Function (webhook の実処理) ----

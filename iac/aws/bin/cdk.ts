@@ -70,7 +70,6 @@ const mainStack = new MainStack(app, `${config.stageName.short}-${config.project
   projectName: config.projectName,
   stageName: config.stageName,
   fqdn: config.fqdn,
-  domain: config.domain,
   webFunction: config.webFunction,
   observability: config.observability,
   web: config.web,
