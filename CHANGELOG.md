@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1225.3](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.2...2026.1225.3) - 2026-12-25
+
+- feat: remove moments, the admin site, labs and Cognito (Phase D) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/937
+
 ## [2026.1225.2](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.1...2026.1225.2) - 2026-12-25
 
 - feat: close semantic search and the blog MCP server (Phase C) by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/932
