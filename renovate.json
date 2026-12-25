@@ -141,6 +141,17 @@
       "allowedVersions": "<7"
     },
     {
+      "description": "hono は v5 で hono/aws-lambda が外れ、amazon-cognito-identity-js は v10 で書き方が変わる。使っているのは admin-api・admin-web・labs-web だけで、どれも次期構成の Phase D で消すため、メジャーの更新は入れない。Phase D でこの規則も消す",
+      "matchFileNames": [
+        "apps/admin-api/**",
+        "apps/admin-web/**",
+        "apps/labs-web/**"
+      ],
+      "matchDepNames": ["hono", "amazon-cognito-identity-js"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
       "description": "plamo-embedding の python は torch 2.5.1 に cp314 wheel が無いため 3.13 系まで（3.14 化は torch>=2.9 への更新とセットで行う）",
       "matchFileNames": ["cluster/manifests/plamo-embedding/**"],
       "matchPackageNames": ["python"],
