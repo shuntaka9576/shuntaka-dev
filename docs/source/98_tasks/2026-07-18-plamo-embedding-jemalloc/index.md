@@ -2,7 +2,7 @@
 
 - 観測日: 2026-07-18
 - 対象: plamo-embedding namespace の PLaMo Embedding Pod (node2 / node3)
-- 関連: [`cluster/manifests/plamo-embedding/Dockerfile`](../../../../cluster/manifests/plamo-embedding/Dockerfile), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md), PR #684 (メモリ上限 8Gi 引き上げ)
+- 関連: [`cluster/manifests/plamo-embedding/Dockerfile`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/plamo-embedding/Dockerfile), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md), PR #684 (メモリ上限 8Gi 引き上げ)
 
 ## 症状
 

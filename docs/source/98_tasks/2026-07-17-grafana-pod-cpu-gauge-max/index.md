@@ -1,7 +1,7 @@
 # Grafana Pod一覧のCPUゲージが空に見える表示を修正
 
 - 起票日: 2026-07-17
-- 関連: [`cluster/manifests/monitoring/dashboards/cluster-pods.json`](../../../../cluster/manifests/monitoring/dashboards/cluster-pods.json), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md)
+- 関連: [`cluster/manifests/monitoring/dashboards/cluster-pods.json`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/monitoring/dashboards/cluster-pods.json), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md)
 - ステータス: 編集済み・適用待ち
 
 ## 起票理由

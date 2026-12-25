@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
 
-// mysqldump（TiDB の scripts/dump-tidb.sh が出す SQL）から、指定した表の列と行を取り出す。
+// mysqldump（旧 TiDB の scripts/dump-tidb.sh が出した SQL）から、指定した表の列と行を取り出す。
 // mysqldump は 1 つの INSERT 文を 1 行に書き（文字列中の改行は \n にエスケープされる）、
 // 列名を省いた `INSERT INTO `t` VALUES (...),(...);` の形にする。列の順番は同じダンプの
 // CREATE TABLE から取る（ALTER TABLE で足した列も、ダンプの CREATE TABLE では正しい位置に出る）。
@@ -197,7 +197,7 @@ export async function readMysqldump(
     }
   }
 
-  // dump-tidb.sh と同じく、末尾の印が無いダンプは途中で切れたものとして扱う
+  // 旧 dump-tidb.sh と同じく、末尾の印が無いダンプは途中で切れたものとして扱う
   if (!completed) {
     throw new Error(`dump seems incomplete (no '-- Dump completed' footer): ${dumpPath}`);
   }

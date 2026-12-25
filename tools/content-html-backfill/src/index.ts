@@ -3,14 +3,34 @@ import { join } from 'node:path';
 import { program } from 'commander';
 // blog-api の markdown crate の wasm 化 (pkg/ コミット済み) とローダー・フェッチは
 // packages/markdown-wasm に集約している
+import { DsqlSigner } from '@aws-sdk/dsql-signer';
 import { fetchResources, loadWasm } from 'markdown-wasm';
-import mysql from 'mysql2/promise';
+import pg from 'pg';
 
-interface ArticleRow extends mysql.RowDataPacket {
+interface ArticleRow {
   article_id: string;
   slug: string;
   content: string;
   content_html: string | null;
+}
+
+// postgres:// の URL ならローカルの PostgreSQL、それ以外は DSQL のエンドポイントとして扱う。
+// DSQL には admin の IAM トークンで繋ぐ（blog_api は Lambda の実行ロールにしか対応付けていない）。
+// トークンは呼び出したシェルの AWS 認証で作る
+async function connect(endpoint: string): Promise<pg.Client> {
+  const client =
+    endpoint.startsWith('postgresql://') || endpoint.startsWith('postgres://')
+      ? new pg.Client({ connectionString: endpoint })
+      : new pg.Client({
+          host: endpoint,
+          port: 5432,
+          database: 'postgres',
+          user: 'admin',
+          password: await new DsqlSigner({ hostname: endpoint }).getDbConnectAdminAuthToken(),
+          ssl: true,
+        });
+  await client.connect();
+  return client;
 }
 
 // 保存済み content_html と生成結果の関係。dry-run の事前確認と、実行時の不要な UPDATE スキップに使う
@@ -30,8 +50,8 @@ async function main(): Promise<void> {
       'articles.content_html を markdown crate (wasm) で生成して埋め戻す。updated_at は変更しない',
     )
     .requiredOption(
-      '--endpoint <url>',
-      'TiDB 接続 URL (例: mysql://root@tidb.<TAILNET>:4000/blog_dev)',
+      '--endpoint <endpoint>',
+      'DSQL のエンドポイント、またはローカルの PostgreSQL の URL (postgresql://...)',
     )
     .option('--all', 'content_html が埋まっている記事も再生成する', false)
     .option('--slug <slug>', '指定 slug の記事だけ処理する')
@@ -55,7 +75,7 @@ async function main(): Promise<void> {
   const timeoutMs = Number(opts.timeout);
 
   const wasm = await loadWasm();
-  const conn = await mysql.createConnection(opts.endpoint);
+  const conn = await connect(opts.endpoint);
 
   try {
     const conditions: string[] = [];
@@ -64,13 +84,13 @@ async function main(): Promise<void> {
       conditions.push('content_html IS NULL');
     }
     if (opts.slug) {
-      conditions.push('slug = ?');
       params.push(opts.slug);
+      conditions.push(`slug = $${params.length}`);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const [rows] = await conn.execute<ArticleRow[]>(
-      `SELECT article_id, slug, content, content_html FROM articles ${where}`,
+    const { rows } = await conn.query<ArticleRow>(
+      `SELECT article_id::text, slug, content, content_html FROM app.articles ${where}`,
       params,
     );
 
@@ -104,8 +124,8 @@ async function main(): Promise<void> {
           // 生成結果が保存済みと同一なら UPDATE 自体をスキップする
           console.log(`  ${row.slug}: ${detail} (スキップ)`);
         } else {
-          // updated_at は ON UPDATE を付けていないので、この UPDATE では変化しない
-          await conn.execute('UPDATE articles SET content_html = ? WHERE article_id = ?', [
+          // DSQL にはトリガーが無いので、updated_at はこの UPDATE では変化しない
+          await conn.query('UPDATE app.articles SET content_html = $1 WHERE article_id = $2', [
             html,
             row.article_id,
           ]);

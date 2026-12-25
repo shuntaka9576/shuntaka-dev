@@ -2,7 +2,7 @@
 
 - 観測日: 2026-07-03
 - 対象: 検証用 self-hosted TiDB クラスタ (`basic`, tidb-cluster namespace)
-- 関連: [2026-07-01 LOAD DATA 大容量ファイル調査](../../97_survey/2026-07-01-tidb-load-data-large-file/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](../../../../cluster/manifests/tidb-cluster/tidb-cluster.yaml)
+- 関連: [2026-07-01 LOAD DATA 大容量ファイル調査](../../97_survey/2026-07-01-tidb-load-data-large-file/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/tidb-cluster/tidb-cluster.yaml)
 
 ## 症状
 

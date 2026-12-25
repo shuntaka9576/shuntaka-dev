@@ -16,10 +16,8 @@
     "docs/source/96_incidents/**",
     "**/storybook-static/**",
     "tools/dsql-cli/backup*/**",
-    "tools/tidb-seeder/out/**",
     "**/go.mod",
     "**/go.sum",
-    "tools/dsql-cli/dsl-tidb/backfill/**",
     "packages/markdown-wasm/pkg/**",
     "packages/markdown-wasm/.pkg-fresh/**",
     "CHANGELOG.md"
@@ -56,6 +54,7 @@
     "baai",
     "babarot",
     "backchannel",
+    "backnumber",
     "backrefs",
     "backupschedules",
     "baltocdn",

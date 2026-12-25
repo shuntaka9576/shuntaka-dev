@@ -1,7 +1,7 @@
 # bench_wiki の論理ダンプ退避と削除（TiFlash は blog 検索依存のため存続）
 
 - 起票日: 2026-07-27
-- 関連: [2026-07-05 本番 TiDB (blog_prd) の論理ダンプ手順](../2026-07-05-tidb-prd-dump/index.md), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md), [2026-07-03 DROP TABLE 後の領域解放](../2026-07-03-tikv-memory-after-drop-table/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](../../../../cluster/manifests/tidb-cluster/tidb-cluster.yaml)
+- 関連: [2026-07-05 本番 TiDB (blog_prd) の論理ダンプ手順](../2026-07-05-tidb-prd-dump/index.md), [2026-07-15 TiDB Vector 検索実装](../2026-07-15-tidb-vector-search-implementation/index.md), [2026-07-03 DROP TABLE 後の領域解放](../2026-07-03-tikv-memory-after-drop-table/index.md), [`cluster/manifests/tidb-cluster/tidb-cluster.yaml`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/tidb-cluster/tidb-cluster.yaml)
 - ステータス: 実施完了（2026-07-27。blog 検索のローカル動作確認のみ任意で残）
 
 ## 起票理由
@@ -83,7 +83,7 @@ Memory limit (total) exceeded caused by 'RSS(Resident Set Size) much larger than
 process memory size would be 7.49 GiB
 ```
 
-mysqldump の全件 `SELECT *` は「全行 × 全列」の読み出しだが、TiFlash replica を持つテーブルではオプティマイザがフルスキャンを TiFlash (MPP) に振ることがある。`wiki_embedding_chunks` は 100k 行 × `VECTOR(2048)` で、TiFlash Pod のメモリ limit 8Gi（[`tidb-cluster.yaml`](../../../../cluster/manifests/tidb-cluster/tidb-cluster.yaml)）を超えて OOM した。`tidb_isolation_read_engines='tikv,tidb'` をセッションに設定すると TiKV 読みに固定できる（`tidb` は information_schema 等のメモリテーブル用に残す）。`--init-command` は mysqldump 8.0.32+ / 8.4 で使える（手元は 8.4.10）。GLOBAL で切り替えると blog-api の検索（TiFlash 依存）に影響するため、必ずセッション単位で行う。
+mysqldump の全件 `SELECT *` は「全行 × 全列」の読み出しだが、TiFlash replica を持つテーブルではオプティマイザがフルスキャンを TiFlash (MPP) に振ることがある。`wiki_embedding_chunks` は 100k 行 × `VECTOR(2048)` で、TiFlash Pod のメモリ limit 8Gi（[`tidb-cluster.yaml`](https://github.com/shuntaka9576/shuntaka-dev/blob/47f3b98/cluster/manifests/tidb-cluster/tidb-cluster.yaml)）を超えて OOM した。`tidb_isolation_read_engines='tikv,tidb'` をセッションに設定すると TiKV 読みに固定できる（`tidb` は information_schema 等のメモリテーブル用に残す）。`--init-command` は mysqldump 8.0.32+ / 8.4 で使える（手元は 8.4.10）。GLOBAL で切り替えると blog-api の検索（TiFlash 依存）に影響するため、必ずセッション単位で行う。
 
 ### 3. ダンプ検証
 

@@ -1,7 +1,7 @@
 # SSH over Tailscale が自分の所有端末に繋がらない（ACL に autogroup:self ルールが無い）
 
 - 起票日: 2026-07-28
-- 関連: [クラスタ構築手順の ACL 設定](../../01_開発ドキュメント/02_cluster.md)（ACL の正）
+- 関連: [クラスタ構築手順の ACL 設定](../../01_開発ドキュメント/backnumber/2026-12-tidb/02_cluster.md)（ACL の正）
 - ステータス: 完了
 
 ## 起票理由
@@ -52,7 +52,7 @@ Tailnet policy は deny-by-default で、当時の `acls` が許可するのは 
 }
 ```
 
-正は [02_cluster.md の ACL 設定](../../01_開発ドキュメント/02_cluster.md) に同期済み。適用は <https://login.tailscale.com/admin/acls> へ手動貼り付け。あわせて、live policy に残っていたデフォルトポリシー由来の `nodeAttrs`（funnel 許可）も、02_cluster.md の注記どおり未使用のため削除した。
+正は [02_cluster.md の ACL 設定](../../01_開発ドキュメント/backnumber/2026-12-tidb/02_cluster.md) に同期済み。適用は <https://login.tailscale.com/admin/acls> へ手動貼り付け。あわせて、live policy に残っていたデフォルトポリシー由来の `nodeAttrs`（funnel 許可）も、02_cluster.md の注記どおり未使用のため削除した。
 
 なお今回は通常の sshd への TCP 接続（SSH over Tailscale）なので `acls` 側の許可でよい。Tailscale SSH（`tailscale up --ssh` の SSH サーバー機能）を使う場合は別途 `ssh` セクションが必要（[SSH over Tailscale](https://tailscale.com/docs/reference/ssh-over-tailscale) 参照）。
 
