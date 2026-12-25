@@ -16,8 +16,6 @@ import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-functio
 // - Event Function: Event invoke のペイロードを LWA が POST /events へ転送し、webhook の実処理
 //   (全記事スキャン) を行う。Web Functions は HTTP しか受けられないため残す
 export class BlogAPIConstruct extends Construct {
-  /** Event Function 実行ロールの ARN。旧 AdminStack の import 向けに MainStack が export する */
-  public readonly webApiLambdaRoleArn: string;
   public readonly webFunction: WebFunction;
 
   constructor(
@@ -210,8 +208,6 @@ export class BlogAPIConstruct extends Construct {
     eventFunction.role?.addManagedPolicy(
       iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaVPCAccessExecutionRole'),
     );
-
-    this.webApiLambdaRoleArn = eventFunction.role!.roleArn;
 
     // ---- Web Function の VPC 出口 (egress network connector) ----
     // Web Function は VPC の外 (Lambda 管理のインフラ) で動くため、tidb-proxy の

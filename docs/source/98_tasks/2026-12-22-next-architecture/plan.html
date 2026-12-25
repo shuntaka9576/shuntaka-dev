@@ -1799,9 +1799,9 @@ sequenceDiagram
               の moments と lab の同期、<code>IMAGES_BASE_URL</code>）。残りは AWS に残る
               <code>d-st-admin</code> と <code>p-st-admin</code> のスタックと、prd の RETAIN
               の資源（images と lab 画像のバケット、Cognito
-              のユーザープール）を中身を退避してから消すこと。admin スタックが読む main の
-              export（blog-api のロールの ARN）は、admin のスタックを消すまで
-              <code>exportValue</code> で残し、消したあとで外す
+              のユーザープール）を中身を退避してから消すこと。main は admin スタックが読んでいた
+              export（blog-api のロールの ARN）を外したので、main を配信する前に admin
+              のスタックを消す
             </li>
             <li data-phase="E">
               <span class="phase-title">DSQL への移行</span>

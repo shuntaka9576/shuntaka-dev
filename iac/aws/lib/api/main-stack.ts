@@ -151,12 +151,6 @@ export class MainStack extends cdk.Stack {
         otelServiceName,
       },
     });
-    // 旧 AdminStack (d-st-admin / p-st-admin) が lab 画像バケットの権限付与のためにこのロール ARN を
-    // import している。admin stack を手で削除するまで export を外せない (外すとデプロイが
-    // "export in use" で失敗する)。admin stack を削除したらこの exportValue も消す。
-    // export 名と Output の論理 ID は従来の自動生成と同じになる (<stack>:ExportsOutputFnGetAttBlogAPIWebApiLambdaServiceRole5C77D6FDArn16EBF24F)。
-    this.exportValue(blogApi.webApiLambdaRoleArn);
-
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
     const siteUrl = `https://${props.fqdn}`;
     new SiteConstruct(this, 'Site', {

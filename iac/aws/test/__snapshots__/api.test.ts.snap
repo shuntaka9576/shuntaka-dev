@@ -13,17 +13,6 @@ exports[`MainStack > snapshot 1`] = `
     },
   },
   "Outputs": {
-    "ExportsOutputFnGetAttBlogAPIWebApiLambdaServiceRole5C77D6FDArn16EBF24F": {
-      "Export": {
-        "Name": "TestMainStack:ExportsOutputFnGetAttBlogAPIWebApiLambdaServiceRole5C77D6FDArn16EBF24F",
-      },
-      "Value": {
-        "Fn::GetAtt": [
-          "BlogAPIWebApiLambdaServiceRole5C77D6FD",
-          "Arn",
-        ],
-      },
-    },
     "SiteDistributionDomainNameA8EA627B": {
       "Value": {
         "Fn::GetAtt": [
