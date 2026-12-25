@@ -138,7 +138,7 @@ mysql -h tidb.${TAILNET} -P 4000 -u root -p
 - ローカル開発: Tailnet 経由で `mysql://root@tidb.<tailnet>:4000/blog_dev` に直結（`apps/blog-api/Makefile.toml` の既定値。`DATABASE_URL` で上書き可）
 - 本番 Lambda: VPC 内から tidb-proxy (ECS Fargate, `tidb-proxy.internal:13306`) 経由で接続
 - スキーマ DDL: `tools/dsql-cli/dsl-tidb/schema/`（`${SCHEMA}` 注入で blog_dev / blog_prd を共用、適用は `dsl-tidb/load.sh`）
-- 仮想リレーション（tbls の ER 図用）は `docs/.tbls.yaml` の `relations` で定義
+- ER 図: `docs/source/01_開発ドキュメント/05_db/er.html`（HTML を直接書く。tbls は廃止）。表を変えたら DDL と一緒に直す
 
 ### 旧 DSQL（撤去待ち）
 
@@ -184,17 +184,7 @@ mysql -h tidb.${TAILNET} -P 4000 -u root -p
 
 ### DBスキーマドキュメント
 
-tbls 生成（`docs/` で `bun run doc-gen`、生成元は TiDB `blog_dev`）。
-
-```
-docs/source/01_開発ドキュメント/05_db/
-├── articles.md                # 記事テーブル
-├── articles_tags.md           # 記事-タグ関連
-├── users.md                   # ユーザーテーブル
-├── tags.md                    # タグテーブル
-├── tag_article_counts.md      # タグ別記事数
-└── schema.json                # スキーマJSON
-```
+ER 図は `docs/source/01_開発ドキュメント/05_db/er.html` に HTML で書く（`03_database.md` に埋め込み、表の一覧もそこにある）。DDL の正本は `tools/dsql-cli/dsl-tidb/schema/`。tbls の生成は 2026-12-25 にやめた。HTML の文書と ER 図の書き方は `docs/source/index.md` の「HTML で書く文書」を参照。
 
 ### 移植時のマッピング
 

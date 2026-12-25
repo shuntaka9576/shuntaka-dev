@@ -7,6 +7,7 @@
 | 調査日     | タイトル                                                                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | 0000-00-00 | [タイトル](0000-00-00-topic/index.md)                                                                                              |
+| 2026-12-25 | [self-hosted runner と GitHub ホストの arm64 ランナーのビルド時間](2026-12-25-github-hosted-arm-runner/index.md)                   |
 | 2026-12-25 | [MCP サーバーを Next.js の /mcp に統合する案](2026-12-25-next-mcp-integration/index.md)                                            |
 | 2026-08-09 | [Next.js 16.3 更新でクライアント JS が 104 KiB 減った理由](2026-08-09-next-16-3-bundle-size-reduction/index.md)                    |
 | 2026-07-28 | [MiniPC クラスタの消費電力実測と電気料金への影響](2026-07-28-minipc-power-measurement/index.md)                                    |

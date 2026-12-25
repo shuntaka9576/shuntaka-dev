@@ -61,7 +61,6 @@
       "dependsOn": [],
       "inputs": [
         "docs/source/**",
-        "docs/.tbls.yaml",
         "docs/package.json",
         "docs/pagefind.yml",
         "docs/pyproject.toml",

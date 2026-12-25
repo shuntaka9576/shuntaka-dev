@@ -1,0 +1,414 @@
+/* ER 図（HTML で直接書く）の見た目。er.js と組で使う。書き方は er.js の先頭を参照。 */
+:root {
+  --er-fg: #1f2933;
+  --er-muted: #6b7785;
+  --er-border: #c9d1d9;
+  --er-line: #8d99a6;
+  --er-on: #2980b9;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
+    'Segoe UI', sans-serif;
+  color: var(--er-fg);
+  background: #fff;
+}
+
+.er {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* 上の道具 */
+.er-bar {
+  z-index: 3;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #e3e8ee;
+  background: #fff;
+  font-size: 13px;
+}
+
+.er-title {
+  font-size: 14px;
+}
+
+.er-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.er-tools button,
+.er-tools select {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.er-tools button:hover {
+  background: #f3f5f7;
+}
+
+.er-tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.er-zoom {
+  min-width: 44px;
+  color: var(--er-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.er-legend {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--er-muted);
+  font-size: 12px;
+}
+
+.er-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.er-legend .er-badge {
+  display: inline-block;
+}
+
+.er-glyph {
+  overflow: visible;
+}
+
+.er-glyph path {
+  fill: none;
+  stroke: var(--er-line);
+  stroke-width: 1.4;
+}
+
+.er-glyph circle {
+  fill: #fff;
+  stroke: var(--er-line);
+  stroke-width: 1.4;
+}
+
+/* 図の面 */
+.er-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  outline: none;
+  background-color: #f6f8fa;
+  background-image: radial-gradient(#d5dbe1 1px, transparent 1px);
+  background-size: 20px 20px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.er-viewport.is-panning {
+  cursor: grabbing;
+}
+
+.er-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.er-lines {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.er-rel path {
+  fill: none;
+  stroke: var(--er-line);
+  stroke-width: 1.4;
+}
+
+.er-rel circle {
+  fill: #fff;
+  stroke: var(--er-line);
+  stroke-width: 1.4;
+}
+
+.er-rel.is-on path,
+.er-rel.is-on circle {
+  stroke: var(--er-on);
+  stroke-width: 2.2;
+}
+
+/* グループの枠（位置と大きさは er.js が表から決める） */
+.er-area {
+  position: absolute;
+  z-index: 0;
+  padding: 10px 16px;
+  border: 1.5px dashed color-mix(in srgb, var(--tone, #8d99a6) 45%, white);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tone, #8d99a6) 5%, transparent);
+  color: color-mix(in srgb, var(--tone, #5f6b7a) 80%, black);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.er-area small {
+  margin-left: 8px;
+  color: var(--er-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+/* 表 */
+.er-table {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  min-width: 200px;
+  border: 1px solid var(--er-border);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 8%);
+  font-size: 12.5px;
+  transition:
+    opacity 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
+}
+
+.er-table > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px 6px 8px;
+  border-bottom: 1px solid #e3e8ee;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--tone, #5f6b7a) 11%, white);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: move;
+}
+
+.er-table > h2::before {
+  content: '';
+  align-self: stretch;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--tone, #5f6b7a);
+}
+
+.er-table > h2 small {
+  color: var(--er-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.er-table ul {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.er-table li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.er-table li::before,
+.er-badge {
+  content: '';
+  flex: none;
+  min-width: 24px;
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.er-table li.pk::before,
+.er-badge.pk {
+  content: 'PK';
+  background: #fff3dc;
+  color: #9a5b00;
+}
+
+.er-table li.uk::before,
+.er-badge.uk {
+  content: 'UQ';
+  background: #f0eafb;
+  color: #6a3fb5;
+}
+
+.er-table li[data-ref]::before,
+.er-badge.fk {
+  content: 'FK';
+  background: #e8f0fd;
+  color: #175cd3;
+}
+
+.er-table li.pk[data-ref]::before {
+  content: 'PK FK';
+  background: linear-gradient(90deg, #fff3dc 50%, #e8f0fd 50%);
+  color: #5b4a6b;
+}
+
+.er-table li b {
+  font-weight: 500;
+}
+
+.er-table li.null b::after {
+  content: '?';
+  margin-left: 1px;
+  color: var(--er-muted);
+}
+
+.er-table li i {
+  margin-left: auto;
+  padding-left: 18px;
+  color: var(--er-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-style: normal;
+}
+
+.er-table li.is-broken {
+  color: #b42318;
+}
+
+.er-table > p {
+  /* 説明は表の幅を広げない */
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 6px 10px 8px;
+  border-top: 1px dashed #e3e8ee;
+  color: var(--er-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+  white-space: normal;
+}
+
+.er-table.is-muted {
+  border-style: dashed;
+}
+
+.er-table.is-muted > h2 {
+  background: #f3f5f7;
+}
+
+.er-table.is-muted > h2::before {
+  background: #b5bec8;
+}
+
+/* 畳んだ表 */
+.er-table.is-folded li:not(.pk, .uk, [data-ref], .show, .er-more),
+.er.is-keys .er-table li:not(.pk, .uk, [data-ref], .er-more) {
+  display: none;
+}
+
+.er.is-keys .er-more {
+  display: none;
+}
+
+.er-table li.er-more {
+  color: var(--er-on);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.er-table li.er-more:hover {
+  text-decoration: underline;
+}
+
+/* 付箋 */
+.er-memo {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: 320px;
+  padding: 8px 12px;
+  border: 1px solid #f0d98a;
+  border-radius: 8px;
+  background: #fffbea;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.er-memo > :first-child {
+  margin-top: 0;
+}
+
+.er-memo > :last-child {
+  margin-bottom: 0;
+}
+
+.er-memo ul {
+  padding-left: 1.2em;
+}
+
+/* 関連の強調 */
+.er.is-focus .er-table:not(.is-on, .is-related) {
+  opacity: 0.28;
+}
+
+.er.is-focus .er-rel:not(.is-on) {
+  opacity: 0.12;
+}
+
+.er-table.is-on {
+  border-color: var(--er-on);
+  box-shadow: 0 0 0 3px rgb(41 128 185 / 22%);
+}
+
+.er-table li.is-on {
+  background: #e3f0fa;
+}

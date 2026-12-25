@@ -2,6 +2,8 @@
 
 2026-12-25 にブログと MCP の配信構成を調査した。統合は未決定で、[検索流出対策](../../98_tasks/2026-12-20-search-console/index.md)とは独立して検討する。
 
+**見送り（2026-12-25）**　[次期構成](../../98_tasks/2026-12-22-next-architecture/index.md)で MCP を閉じることにしたため、この統合は行わない。
+
 ## 背景
 
 現在は [MCP サーバー](../../98_tasks/2026-10-30-blog-mcp-server/index.md)専用の CloudFront と Web Function がある。Next.js の Route Handler から既存の Hono アプリを呼び出せれば、ブログと MCP を合わせて Web Function を 3 つから 2 つに減らせる。

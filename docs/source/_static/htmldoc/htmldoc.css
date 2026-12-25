@@ -1,0 +1,549 @@
+/*
+ * HTML で直接書いた文書の共通の見た目（docs/source/_ext/html_pages.py）。htmldoc.js と組で使う。
+ * Sphinx のページに埋め込まれると html に is-embedded が付き、余白と目次の出し方が変わる。
+ * 埋め込み時は iframe の高さを中身に合わせるので、vh を高さに使わない（伸び続ける）。
+ */
+:root {
+  --fg: #1f2933;
+  --muted: #5f6b7a;
+  --line: #e3e8ee;
+  --soft: #f5f7fa;
+  --accent: #2980b9;
+  --ok: #1e7f4f;
+  --ok-bg: #e6f4ec;
+  --open: #9a5b00;
+  --open-bg: #fff3dc;
+  --verify: #6a3fb5;
+  --verify-bg: #f0eafb;
+  --drop: #b42318;
+  --drop-bg: #fdecea;
+  --keep: #175cd3;
+  --keep-bg: #e8f0fd;
+  --new: #0e7490;
+  --new-bg: #e0f4f7;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP',
+    'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--fg);
+  background: #fff;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 全体の枠。単独で開いたとき、広い画面では左に目次を固定する */
+.doc-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 32px 32px 64px;
+}
+
+.is-embedded .doc-shell {
+  max-width: none;
+  padding: 0 0 16px;
+}
+
+@media (min-width: 1320px) {
+  html:not(.is-embedded) .doc-shell {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 48px;
+    max-width: 1500px;
+  }
+
+  html:not(.is-embedded) nav.toc {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    max-height: calc(100vh - 48px);
+    overflow: auto;
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+
+  html:not(.is-embedded) nav.toc ol {
+    columns: auto;
+  }
+}
+
+/* 目次（htmldoc.js が h2 から作る） */
+nav.toc {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+nav.toc::before {
+  content: '目次';
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+nav.toc ol {
+  margin: 0;
+  padding-left: 1.4em;
+  columns: 3 220px;
+  column-gap: 24px;
+}
+
+nav.toc li {
+  break-inside: avoid;
+  padding: 2px 0;
+}
+
+nav.toc a.is-current {
+  font-weight: 700;
+}
+
+/* 見出しと本文 */
+h1 {
+  margin: 0 0 12px;
+  font-size: 28px;
+  line-height: 1.4;
+}
+
+h2 {
+  margin: 56px 0 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 22px;
+  line-height: 1.4;
+}
+
+h3 {
+  margin: 32px 0 10px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+h4 {
+  margin: 24px 0 8px;
+  font-size: 15px;
+}
+
+p,
+ul,
+ol,
+dl {
+  margin: 0 0 14px;
+}
+
+ul,
+ol {
+  padding-left: 1.5em;
+}
+
+li + li {
+  margin-top: 4px;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+code {
+  padding: 0 0.3em;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow-wrap: normal;
+}
+
+pre.mermaid {
+  background: #fff;
+  text-align: center;
+}
+
+/* 文書の頭 */
+/* 埋め込み時は Sphinx のページの見出しと重なるので、h1 を出さない */
+.is-embedded .doc-head h1 {
+  display: none;
+}
+
+.doc-head .lead {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* 表 */
+.table-wrap {
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+th,
+td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+thead th {
+  background: var(--soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+tbody th {
+  background: #fbfcfd;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+td > ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+/* 状態の札 */
+.tag {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+
+.tag.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.tag.open {
+  background: var(--open-bg);
+  color: var(--open);
+}
+
+.tag.verify {
+  background: var(--verify-bg);
+  color: var(--verify);
+}
+
+.tag.drop {
+  background: var(--drop-bg);
+  color: var(--drop);
+}
+
+.tag.keep {
+  background: var(--keep-bg);
+  color: var(--keep);
+}
+
+.tag.new {
+  background: var(--new-bg);
+  color: var(--new);
+}
+
+/* 囲み */
+.callout {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: #eef6fc;
+}
+
+.callout.open {
+  border-color: #e0a100;
+  background: var(--open-bg);
+}
+
+.callout.ok {
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.callout > :last-child {
+  margin-bottom: 0;
+}
+
+.callout-title {
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+/* カード */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.card ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.card p:last-child {
+  margin-bottom: 0;
+}
+
+/* 時系列 */
+.timeline {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 16px 22px;
+  border-left: 2px solid var(--line);
+  margin-left: 6px;
+}
+
+.timeline > li::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--accent);
+}
+
+.timeline > li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.timeline-date {
+  font-weight: 700;
+}
+
+/* 実装フェーズ */
+.phases {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.phases > li {
+  position: relative;
+  margin: 0;
+  padding: 0 0 18px 46px;
+}
+
+.phases > li::before {
+  content: attr(data-phase);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.phases > li::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--line);
+}
+
+.phases > li:last-child::after {
+  display: none;
+}
+
+.phases > li.is-next::before {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.phases > li.is-done::before {
+  border-color: var(--ok);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.phase-title {
+  display: block;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+/* 確かめること */
+.checks {
+  padding-left: 0;
+  list-style: none;
+}
+
+.checks > li {
+  position: relative;
+  padding-left: 26px;
+}
+
+.checks > li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.45em;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid #9aa5b1;
+  border-radius: 3px;
+}
+
+/* 折りたたみ */
+details {
+  margin: 0 0 12px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+details > summary {
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details[open] > summary {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 図 */
+figure {
+  margin: 0 0 18px;
+}
+
+figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* 図や別ページの埋め込み。親の iframe が伸びるので高さは px で決める */
+.embed {
+  display: block;
+  width: 100%;
+  height: 680px;
+  margin: 0 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.embed-links {
+  margin: 0 0 18px;
+  font-size: 13px;
+  text-align: right;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+}

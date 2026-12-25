@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>次期構成の ER 図（Aurora DSQL）</title>
+    <link rel="stylesheet" href="../../_static/htmldoc/er.css" />
+    <script src="../../_static/htmldoc/er.js" defer></script>
+  </head>
+  <body>
+    <!--
+      次期構成（Aurora DSQL）の ER 図。書き方は _static/htmldoc/er.js の先頭を参照。
+      - app: 今の TiDB の DDL（tools/dsql-cli/dsl-tidb/schema/02〜06）から、DSQL（PostgreSQL）の型に置いた案
+      - auth: Better Auth v1.7.32 のスキーマ（packages/core/src/db/get-tables.ts、packages/passkey、
+        plugins/jwt、packages/oauth-provider の schema.ts）。required: false を NULL 可にした
+      構成が確定したら、01_開発ドキュメント/05_db/er.html をこの図で置き換える。
+    -->
+    <div class="er" data-title="次期構成の ER 図（Aurora DSQL・案）">
+      <div class="er-canvas">
+        <div class="er-area" data-group="app" style="--tone: #2f855a">
+          app スキーマ<small>ブログ（blog-api）。TiDB から移す</small>
+        </div>
+        <div class="er-area" data-group="auth" style="--tone: #175cd3">
+          auth スキーマ<small>Better Auth（apps/auth）。新しく作る</small>
+        </div>
+        <div class="er-area" data-group="auth-other" style="--tone: #6b7785">
+          auth スキーマ（参照なし）<small>Better Auth が使う表</small>
+        </div>
+
+        <!-- app -->
+        <article class="er-table" data-table="users" data-group="app" style="left: 40px; top: 80px">
+          <h2>users<small>著者</small></h2>
+          <ul>
+            <li class="pk"><b>user_id</b><i>uuid</i></li>
+            <li class="uk"><b>name</b><i>varchar(255)</i></li>
+            <li class="uk"><b>email</b><i>varchar(255)</i></li>
+            <li class="uk null"><b>github_installation_id</b><i>bigint</i></li>
+            <li><b>created_at</b><i>timestamptz</i></li>
+            <li><b>updated_at</b><i>timestamptz</i></li>
+          </ul>
+          <p>ブログの著者。ログインする人（auth の user）とは別物で、つなぐ列は無い</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="articles"
+          data-group="app"
+          style="left: 400px; top: 80px"
+        >
+          <h2>articles<small>記事</small></h2>
+          <ul>
+            <li class="pk"><b>article_id</b><i>uuid</i></li>
+            <li><b>title</b><i>varchar(500)</i></li>
+            <li class="uk"><b>slug</b><i>varchar(255)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>uuid</i></li>
+            <li><b>content</b><i>text</i></li>
+            <li class="null"><b>content_html</b><i>text</i></li>
+            <li class="null"><b>thumbnail</b><i>text</i></li>
+            <li><b>description</b><i>text</i></li>
+            <li><b>status</b><i>varchar(20)</i></li>
+            <li class="null"><b>type</b><i>varchar(50)</i></li>
+            <li class="null"><b>published_at</b><i>timestamptz</i></li>
+            <li><b>created_at</b><i>timestamptz</i></li>
+            <li><b>updated_at</b><i>timestamptz</i></li>
+          </ul>
+          <p>
+            一覧は (user_id, status, type, published_at, article_id) のインデックスで引く。DSQL では
+            CREATE INDEX ASYNC で作る。status は draft・review・scheduled・published・archived
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="tag_article_counts"
+          data-group="app"
+          style="left: 400px; top: 540px"
+        >
+          <h2>tag_article_counts<small>タグ別の記事数</small></h2>
+          <ul>
+            <li class="pk" data-ref="users.user_id"><b>user_id</b><i>uuid</i></li>
+            <li class="pk"><b>type</b><i>varchar(20)</i></li>
+            <li class="pk" data-ref="tags.tag_id"><b>tag_id</b><i>uuid</i></li>
+            <li><b>article_count</b><i>bigint</i></li>
+          </ul>
+          <p>移行では写さず、記事を入れたあとに集計し直す</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="articles_tags"
+          data-group="app"
+          style="left: 760px; top: 220px"
+        >
+          <h2>articles_tags<small>記事とタグ</small></h2>
+          <ul>
+            <li class="pk" data-ref="articles.article_id"><b>article_id</b><i>uuid</i></li>
+            <li class="pk" data-ref="tags.tag_id"><b>tag_id</b><i>uuid</i></li>
+          </ul>
+          <p>末端のタグだけに張る</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="tags"
+          data-group="app"
+          style="left: 1020px; top: 380px"
+        >
+          <h2>tags<small>タグ（3 階層まで）</small></h2>
+          <ul>
+            <li class="pk"><b>tag_id</b><i>uuid</i></li>
+            <li class="uk"><b>name</b><i>varchar(255)</i></li>
+            <li class="null" data-ref="tags.tag_id"><b>parent_tag_id</b><i>uuid</i></li>
+          </ul>
+          <p>親をたどってフルパス（aws/lambda/snapstart）にする。深さの上限はアプリで守る</p>
+        </article>
+
+        <!-- auth: user とつながる表 -->
+        <article
+          class="er-table"
+          data-table="account"
+          data-group="auth"
+          style="left: 1460px; top: 80px"
+        >
+          <h2>account<small>ログインの手段</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="show"><b>accountId</b><i>text</i></li>
+            <li class="show"><b>providerId</b><i>text</i></li>
+            <li data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li class="null"><b>accessToken</b><i>text</i></li>
+            <li class="null"><b>refreshToken</b><i>text</i></li>
+            <li class="null"><b>idToken</b><i>text</i></li>
+            <li class="null"><b>accessTokenExpiresAt</b><i>timestamptz</i></li>
+            <li class="null"><b>refreshTokenExpiresAt</b><i>timestamptz</i></li>
+            <li class="null"><b>scope</b><i>text</i></li>
+            <li class="null"><b>password</b><i>text</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li><b>updatedAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>
+            GitHub でつないだ記録（providerId = github）。パスワードは持たないので password
+            は使わない
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="passkey"
+          data-group="auth"
+          style="left: 1460px; top: 520px"
+        >
+          <h2>passkey<small>パスキー</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="null"><b>name</b><i>text</i></li>
+            <li><b>publicKey</b><i>text</i></li>
+            <li data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li><b>credentialID</b><i>text</i></li>
+            <li><b>counter</b><i>integer</i></li>
+            <li><b>deviceType</b><i>text</i></li>
+            <li><b>backedUp</b><i>boolean</i></li>
+            <li class="null"><b>transports</b><i>text</i></li>
+            <li class="null"><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null"><b>aaguid</b><i>text</i></li>
+          </ul>
+          <p>@better-auth/passkey。rpID は shuntaka.dev</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="user"
+          data-group="auth"
+          style="left: 1840px; top: 80px"
+        >
+          <h2>user<small>ログインする人</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li><b>name</b><i>text</i></li>
+            <li class="uk"><b>email</b><i>text</i></li>
+            <li><b>emailVerified</b><i>boolean</i></li>
+            <li class="null"><b>image</b><i>text</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li><b>updatedAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>サインアップは許可リスト（当面は自分だけ）。iOS の JWT の sub はこの id</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="session"
+          data-group="auth"
+          style="left: 1840px; top: 400px"
+        >
+          <h2>session<small>Web のセッション</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>token</b><i>text</i></li>
+            <li data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li><b>expiresAt</b><i>timestamptz</i></li>
+            <li class="null"><b>ipAddress</b><i>text</i></li>
+            <li class="null"><b>userAgent</b><i>text</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li><b>updatedAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>
+            token が __Host- の Cookie に入る。expiresAt
+            は使うたびに延びる（updateAge）。絶対期限は要検証
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="oauthRefreshToken"
+          data-group="auth"
+          data-fold
+          style="left: 2220px; top: 80px"
+        >
+          <h2>oauthRefreshToken<small>iOS の refresh token</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>token</b><i>text</i></li>
+            <li data-ref="oauthClient.clientId"><b>clientId</b><i>text</i></li>
+            <li class="null" data-ref="session.id"><b>sessionId</b><i>text</i></li>
+            <li data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li class="null"><b>referenceId</b><i>text</i></li>
+            <li class="null"><b>authorizationCodeId</b><i>text</i></li>
+            <li class="null"><b>resources</b><i>string[]</i></li>
+            <li class="null"><b>requestedUserInfoClaims</b><i>string[]</i></li>
+            <li class="show"><b>expiresAt</b><i>timestamptz</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null show"><b>revoked</b><i>timestamptz</i></li>
+            <li class="null show"><b>rotatedAt</b><i>timestamptz</i></li>
+            <li class="null"><b>rotationReplayResponse</b><i>text</i></li>
+            <li class="null"><b>rotationReplayExpiresAt</b><i>timestamptz</i></li>
+            <li class="null show"><b>authTime</b><i>timestamptz</i></li>
+            <li class="null"><b>confirmation</b><i>json</i></li>
+            <li class="show"><b>scopes</b><i>string[]</i></li>
+          </ul>
+          <p>
+            使うたびに新しい token
+            に替わり、使用済みの再提示で同じクライアントの分がすべて失効する（ドキュメントどおり）。expiresAt
+            は更新のたびに延びるので、絶対期限は authTime から決める案
+          </p>
+        </article>
+
+        <article
+          class="er-table is-muted"
+          data-table="oauthAccessToken"
+          data-group="auth"
+          data-fold
+          style="left: 2220px; top: 520px"
+        >
+          <h2>oauthAccessToken<small>不透明な access token</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>token</b><i>text</i></li>
+            <li data-ref="oauthClient.clientId"><b>clientId</b><i>text</i></li>
+            <li class="null" data-ref="session.id"><b>sessionId</b><i>text</i></li>
+            <li class="null" data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li class="null"><b>referenceId</b><i>text</i></li>
+            <li class="null"><b>authorizationCodeId</b><i>text</i></li>
+            <li class="null"><b>resources</b><i>string[]</i></li>
+            <li class="null"><b>requestedUserInfoClaims</b><i>string[]</i></li>
+            <li class="null" data-ref="oauthRefreshToken.id"><b>refreshId</b><i>text</i></li>
+            <li class="show"><b>expiresAt</b><i>timestamptz</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null"><b>revoked</b><i>timestamptz</i></li>
+            <li class="null"><b>confirmation</b><i>json</i></li>
+            <li class="show"><b>scopes</b><i>string[]</i></li>
+          </ul>
+          <p>
+            JWT の access token（blog-api 向け）は保存されないので、使わない見込み。表は作っておく
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="oauthConsent"
+          data-group="auth"
+          style="left: 2220px; top: 880px"
+        >
+          <h2>oauthConsent<small>同意</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li data-ref="oauthClient.clientId"><b>clientId</b><i>text</i></li>
+            <li class="null" data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li class="null"><b>referenceId</b><i>text</i></li>
+            <li class="null"><b>resources</b><i>string[]</i></li>
+            <li class="null"><b>requestedUserInfoClaims</b><i>string[]</i></li>
+            <li><b>scopes</b><i>string[]</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li><b>updatedAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>経路 1（カスタムスキーム）では同意画面を省かない</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="oauthClient"
+          data-group="auth"
+          data-fold
+          style="left: 2620px; top: 80px"
+        >
+          <h2>oauthClient<small>iOS アプリの登録</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>clientId</b><i>text</i></li>
+            <li class="null"><b>clientSecret</b><i>text</i></li>
+            <li class="null"><b>clientDiscoveryId</b><i>text</i></li>
+            <li class="null"><b>disabled</b><i>boolean</i></li>
+            <li class="null show"><b>skipConsent</b><i>boolean</i></li>
+            <li class="null"><b>enableEndSession</b><i>boolean</i></li>
+            <li class="null"><b>subjectType</b><i>text</i></li>
+            <li class="null show"><b>scopes</b><i>string[]</i></li>
+            <li class="null"><b>clientCredentialsScopes</b><i>string[]</i></li>
+            <li class="null" data-ref="user.id"><b>userId</b><i>text</i></li>
+            <li class="null"><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null"><b>updatedAt</b><i>timestamptz</i></li>
+            <li class="null"><b>name</b><i>text</i></li>
+            <li class="null"><b>uri</b><i>text</i></li>
+            <li class="null"><b>icon</b><i>text</i></li>
+            <li class="null"><b>contacts</b><i>string[]</i></li>
+            <li class="null"><b>tos</b><i>text</i></li>
+            <li class="null"><b>policy</b><i>text</i></li>
+            <li class="null"><b>softwareId</b><i>text</i></li>
+            <li class="null"><b>softwareVersion</b><i>text</i></li>
+            <li class="null"><b>softwareStatement</b><i>text</i></li>
+            <li class="show"><b>redirectUris</b><i>string[]</i></li>
+            <li class="null"><b>postLogoutRedirectUris</b><i>string[]</i></li>
+            <li class="null"><b>backchannelLogoutUri</b><i>text</i></li>
+            <li class="null"><b>backchannelLogoutSessionRequired</b><i>boolean</i></li>
+            <li class="null show"><b>tokenEndpointAuthMethod</b><i>text</i></li>
+            <li class="null"><b>applicationType</b><i>text</i></li>
+            <li class="null"><b>jwks</b><i>text</i></li>
+            <li class="null"><b>jwksUri</b><i>text</i></li>
+            <li class="null show"><b>grantTypes</b><i>string[]</i></li>
+            <li class="null"><b>responseTypes</b><i>string[]</i></li>
+            <li class="null show"><b>requirePKCE</b><i>boolean</i></li>
+            <li class="null"><b>dpopBoundAccessTokens</b><i>boolean</i></li>
+            <li class="null"><b>referenceId</b><i>text</i></li>
+            <li class="null"><b>metadata</b><i>json</i></li>
+          </ul>
+          <p>
+            iOS は公開クライアント（tokenEndpointAuthMethod = none、clientSecret
+            なし）。redirectUris は完全一致で比べる
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="oauthClientResource"
+          data-group="auth"
+          style="left: 2620px; top: 520px"
+        >
+          <h2>oauthClientResource<small>クライアントと resource</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li data-ref="oauthClient.clientId"><b>clientId</b><i>text</i></li>
+            <li data-ref="oauthResource.identifier"><b>resourceId</b><i>text</i></li>
+            <li class="null"><b>metadata</b><i>json</i></li>
+            <li class="null"><b>createdAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>(clientId, resourceId) は一意</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="oauthResource"
+          data-group="auth"
+          data-fold
+          style="left: 2620px; top: 760px"
+        >
+          <h2>oauthResource<small>resource（RFC 8707）</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>identifier</b><i>text</i></li>
+            <li class="show"><b>name</b><i>text</i></li>
+            <li class="null show"><b>accessTokenTtl</b><i>integer</i></li>
+            <li class="null show"><b>refreshTokenTtl</b><i>integer</i></li>
+            <li class="null"><b>signingAlgorithm</b><i>text</i></li>
+            <li class="null"><b>signingKeyId</b><i>text</i></li>
+            <li class="null"><b>allowedScopes</b><i>string[]</i></li>
+            <li class="null"><b>customClaims</b><i>json</i></li>
+            <li class="null"><b>dpopBoundAccessTokensRequired</b><i>boolean</i></li>
+            <li class="null"><b>disabled</b><i>boolean</i></li>
+            <li class="null"><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null"><b>updatedAt</b><i>timestamptz</i></li>
+            <li class="null"><b>policyVersion</b><i>integer</i></li>
+            <li class="null"><b>metadata</b><i>json</i></li>
+          </ul>
+          <p>blog-api を aud（resource）として登録するかは要検証</p>
+        </article>
+
+        <!-- auth: どこからも参照されない表 -->
+        <article
+          class="er-table"
+          data-table="verification"
+          data-group="auth-other"
+          style="left: 1460px; top: 1300px"
+        >
+          <h2>verification<small>一時的な値</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li><b>identifier</b><i>text</i></li>
+            <li><b>value</b><i>text</i></li>
+            <li><b>expiresAt</b><i>timestamptz</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li><b>updatedAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>GitHub ログインの state など</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="jwks"
+          data-group="auth-other"
+          style="left: 1840px; top: 1300px"
+        >
+          <h2>jwks<small>JWT の署名鍵</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li><b>publicKey</b><i>text</i></li>
+            <li><b>privateKey</b><i>text</i></li>
+            <li><b>createdAt</b><i>timestamptz</i></li>
+            <li class="null"><b>expiresAt</b><i>timestamptz</i></li>
+            <li class="null"><b>alg</b><i>text</i></li>
+            <li class="null"><b>crv</b><i>text</i></li>
+          </ul>
+          <p>jwt プラグイン。blog-api は公開鍵を JWKS で取り、iOS の Bearer を検証する</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="rateLimit"
+          data-group="auth-other"
+          style="left: 2220px; top: 1300px"
+        >
+          <h2>rateLimit<small>総当たり対策</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li class="uk"><b>key</b><i>text</i></li>
+            <li><b>count</b><i>integer</i></li>
+            <li><b>lastRequest</b><i>bigint</i></li>
+          </ul>
+          <p>rate limit の保存先を database にしたときに使う</p>
+        </article>
+
+        <article
+          class="er-table is-muted"
+          data-table="oauthClientAssertion"
+          data-group="auth-other"
+          style="left: 2620px; top: 1300px"
+        >
+          <h2>oauthClientAssertion<small>private_key_jwt</small></h2>
+          <ul>
+            <li class="pk"><b>id</b><i>text</i></li>
+            <li><b>expiresAt</b><i>timestamptz</i></li>
+          </ul>
+          <p>クライアント認証の jti の使い回しを防ぐ。iOS は公開クライアントなので使わない</p>
+        </article>
+
+        <aside class="er-memo" style="left: 40px; top: 820px">
+          <p><b>この図の前提</b></p>
+          <ul>
+            <li>線は論理的な参照。外部キー制約は張らず、アプリで整合を取る</li>
+            <li>app の型は、今の TiDB の DDL を DSQL（PostgreSQL）に置いた案</li>
+            <li>
+              auth は Better Auth v1.7.32 のスキーマ（コア、passkey、jwt、oauth-provider）。Better
+              Auth の CLI が出す DDL は外部キーを含むので、DDL は手で書く
+            </li>
+            <li>blog の users と auth の user は別物で、つなぐ列は無い</li>
+            <li>
+              移さない表: moments、labs、lab_chapters、todo_* の 7
+              つ、admin_sessions、article_embedding_chunks
+            </li>
+          </ul>
+        </aside>
+
+        <aside class="er-memo" style="left: 400px; top: 820px">
+          <p><b>要検証</b></p>
+          <ul>
+            <li>
+              string[] と json は Better Auth の型。DSQL の列に置く型（text に JSON
+              か、配列か）を決める
+            </li>
+            <li>
+              Better Auth の id は既定で文字列。uuid にそろえるか（advanced.database.generateId）
+            </li>
+            <li>
+              記事の content と content_html が DSQL
+              の行と列の大きさの上限に収まるか（最大の記事で確かめる）
+            </li>
+            <li>DATETIME(6)（タイムゾーンなし）から timestamptz へ写すときの扱い</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,30 @@
+/* {html-page} で埋め込んだ HTML ページ（_ext/html_pages.py）。 */
+
+/* 埋め込みのあるページは、本文の幅の上限（800px）を外して横に広く使う */
+.wy-nav-content:has(.html-page) {
+  max-width: none;
+}
+
+.html-page {
+  margin: 0 0 24px;
+}
+
+.html-page-open {
+  margin: 0 0 8px;
+  text-align: right;
+  font-size: 13px;
+}
+
+.html-page-frame {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  border: 1px solid #e1e4e5;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.html-page-frame[data-autoheight] {
+  border: 0;
+  border-radius: 0;
+}
