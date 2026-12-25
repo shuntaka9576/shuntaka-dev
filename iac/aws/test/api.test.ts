@@ -36,6 +36,8 @@ vi.mock('../lib/web-function-package.js', async () => {
     s3deploy.Source.asset(path.join(import.meta.dirname, 'fixtures/web-function'));
   return {
     blogApiWebFunctionCode: fixture,
+    // DockerImageFunction をモックしているので、イメージは使われない
+    blogApiEventFunctionCode: () => undefined,
     webWebFunctionCode: (buildEnv: Record<string, string>) => {
       webBuildEnvs.push(buildEnv);
       return fixture();

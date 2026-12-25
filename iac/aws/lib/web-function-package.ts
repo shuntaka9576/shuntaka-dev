@@ -4,7 +4,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as cdk from 'aws-cdk-lib';
+import * as ecr from 'aws-cdk-lib/aws-ecr';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
+import type { Construct } from 'constructs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,40 +32,56 @@ const zipDirectory = (dir: string, outputDir: string): void => {
   });
 };
 
+const blogApiTarget = 'aarch64-unknown-linux-musl';
+
+// blog-api のソースのハッシュ。Rust のビルドに関わるファイル (ワークスペースの Cargo.toml と
+// Cargo.lock、apps/blog-api) だけから取る。Web Function と Event Function で共有する
+const blogApiSourceHash = (): string =>
+  cdk.FileSystem.fingerprint(repoRoot, {
+    ignoreMode: cdk.IgnoreMode.DOCKER,
+    exclude: ['*', '!Cargo.toml', '!Cargo.lock', '!apps/blog-api/'],
+  });
+
+let blogApiBinary: string | undefined;
+
+/**
+ * blog-api の server を aarch64 の musl で静的リンクしてビルドし、バイナリのパスを返す (cargo-zigbuild が必要)。
+ *
+ * Web Function と Event Function は同じバイナリを使う。どちらの bundling から先に呼ばれても
+ * 1 回の synth で 1 回だけビルドする
+ */
+const buildBlogApiBinary = (): string => {
+  if (blogApiBinary === undefined) {
+    execSync(`cargo zigbuild --release --target ${blogApiTarget} --bin server`, {
+      cwd: repoRoot,
+      stdio: 'inherit',
+    });
+    blogApiBinary = path.join(repoRoot, `target/${blogApiTarget}/release/server`);
+  }
+  return blogApiBinary;
+};
+
 /**
  * blog-api (Rust / Axum) を Web Function 用に包む。
  *
  * Web Functions のランタイムは Node.js のみのため、index.mjs から server バイナリを
  * 子プロセスで起動し、HTTP は Rust が AWS_LAMBDA_HTTP_ENDPOINT で直接待ち受ける。
- * 実行環境の glibc に依存しないよう aarch64 の musl で静的リンクする (cargo-zigbuild が必要)。
+ * 実行環境の glibc に依存しないよう aarch64 の musl で静的リンクする。
  */
-export const blogApiWebFunctionCode = (): s3deploy.ISource => {
-  const target = 'aarch64-unknown-linux-musl';
-  // Event Function の Docker イメージと同じ .dockerignore で Rust のソースだけに絞ってハッシュを取る
-  const sourceHash = cdk.FileSystem.fingerprint(repoRoot, {
-    ignoreMode: cdk.IgnoreMode.DOCKER,
-    exclude: fs
-      .readFileSync(path.join(repoRoot, '.dockerignore'), 'utf-8')
-      .split('\n')
-      .filter((line) => line.trim() !== '' && !line.startsWith('#')),
-  });
-  return s3deploy.Source.asset(repoRoot, {
+export const blogApiWebFunctionCode = (): s3deploy.ISource =>
+  s3deploy.Source.asset(repoRoot, {
     assetHashType: cdk.AssetHashType.CUSTOM,
-    assetHash: createHash('sha256').update(sourceHash).update(packagingHash).digest('hex'),
+    assetHash: createHash('sha256').update(blogApiSourceHash()).update(packagingHash).digest('hex'),
     bundling: {
       image: unusedBundlingImage,
       outputType: cdk.BundlingOutput.ARCHIVED,
       local: {
         tryBundle(outputDir) {
-          execSync(`cargo zigbuild --release --target ${target} --bin server`, {
-            cwd: repoRoot,
-            stdio: 'inherit',
-          });
           const packageDir = path.join(repoRoot, 'target/web-function/blog-api');
           fs.rmSync(packageDir, { recursive: true, force: true });
           fs.mkdirSync(packageDir, { recursive: true });
           const server = path.join(packageDir, 'server');
-          fs.copyFileSync(path.join(repoRoot, `target/${target}/release/server`), server);
+          fs.copyFileSync(buildBlogApiBinary(), server);
           fs.chmodSync(server, 0o755);
           fs.copyFileSync(
             path.join(repoRoot, 'apps/blog-api/web-function/index.mjs'),
@@ -74,6 +93,60 @@ export const blogApiWebFunctionCode = (): s3deploy.ISource => {
       },
     },
   });
+
+/**
+ * blog-api の Event Function のイメージ。
+ *
+ * イメージの中では Rust をビルドしない。Web Function と同じ musl のバイナリを
+ * apps/blog-api/event-function/Dockerfile の隣に置き、その Dockerfile でイメージにする
+ * (Docker の中で依存から glibc 向けにビルドすると、GitHub ホストのランナーで 30 分以上かかった)。
+ *
+ * ハッシュは Web Function と同じくソースから取る。バイナリから取らないので、Rust のソースが
+ * 変わらなければ同じタグになり、cdk-assets は ECR に既にあるイメージを見てビルドを飛ばす。
+ * そのために DockerImageAsset ではなく、AssetStaging と synthesizer.addDockerImageAsset を直接使う
+ * (DockerImageAsset は staging したディレクトリの中身でハッシュを取る)
+ */
+export const blogApiEventFunctionCode = (scope: Construct): lambda.DockerImageCode => {
+  const stack = cdk.Stack.of(scope);
+  const dockerfileDir = path.join(repoRoot, 'apps/blog-api/event-function');
+  const dockerfile = path.join(dockerfileDir, 'Dockerfile');
+  // bundlingRequired が false のスタック (--exclusively で別のスタックを配信するとき、テスト) では
+  // AssetStaging が tryBundle を呼ばないので、Rust はビルドされない
+  const staging = new cdk.AssetStaging(scope, 'EventFunctionImage', {
+    sourcePath: dockerfileDir,
+    assetHashType: cdk.AssetHashType.CUSTOM,
+    assetHash: createHash('sha256')
+      .update(blogApiSourceHash())
+      .update(fs.readFileSync(dockerfile))
+      .update(packagingHash)
+      .digest('hex'),
+    bundling: {
+      image: unusedBundlingImage,
+      outputType: cdk.BundlingOutput.NOT_ARCHIVED,
+      local: {
+        tryBundle(outputDir) {
+          fs.copyFileSync(dockerfile, path.join(outputDir, 'Dockerfile'));
+          const server = path.join(outputDir, 'server');
+          fs.copyFileSync(buildBlogApiBinary(), server);
+          fs.chmodSync(server, 0o755);
+          return true;
+        },
+      },
+    },
+  });
+  const location = stack.synthesizer.addDockerImageAsset({
+    sourceHash: staging.assetHash,
+    directoryName: staging.relativeStagedPath(stack),
+    // fromEcr は関数の architecture からプラットフォームを決めないので明示する
+    platform: 'linux/arm64',
+  });
+  const repository = ecr.Repository.fromRepositoryName(
+    scope,
+    'EventFunctionImageRepository',
+    location.repositoryName,
+  );
+  // tagOrDigest を省くと latest を指すので、ソースのハッシュのタグを渡す
+  return lambda.DockerImageCode.fromEcr(repository, { tagOrDigest: location.imageTag });
 };
 
 /**
