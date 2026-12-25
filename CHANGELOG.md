@@ -1,5 +1,11 @@
 # Changelog
 
+## [2026.1225.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1224.0...2026.1225.0) - 2026-12-25
+
+- docs: remove the rule that only humans merge release PRs by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/920
+- docs: record the Search Console fix rollout and the recheck plan by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/922
+- ci: deploy from GitHub-hosted arm64 runners and build the Event Function image from the zigbuild binary by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/923
+
 ## [2026.1224.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1116.1...2026.1224.0) - 2026-12-24
 
 - feat: introduce AI-DLC via copy channel runtime by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/909
