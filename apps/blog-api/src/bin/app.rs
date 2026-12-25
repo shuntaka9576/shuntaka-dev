@@ -8,7 +8,7 @@ use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
 use registry::{AppRegistry, WebhookConfig};
 use std::sync::Arc;
 
-use adapter::database::connect_database_with;
+use adapter::database::{ConnectionPool, connect_database_with};
 use anyhow::{Error, Result};
 use axum::Router;
 use shared::config::AppConfig;
@@ -80,7 +80,7 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|invoker| Arc::new(invoker) as Arc<dyn EventInvoker>);
 
-    let registry = AppRegistry::new(pool, webhook_config, event_invoker).await;
+    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker).await;
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない
@@ -98,6 +98,8 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         )
         // syntect がインライン style を吐くため content_html が大きく、gzip の効果が高い
         .layer(CompressionLayer::new())
+        // DSQL の認証トークンが古ければ、ハンドラが接続を張る前に作り直す（Lambda の凍結明け）
+        .layer(axum::middleware::from_fn_with_state(pool, refresh_db_token))
         // 未マッチの 404 も含めて全リクエストに cold start の判定を付け、app.request を 1 行出す
         .layer(axum::middleware::from_fn(record_request_start))
         .with_state(registry);
@@ -111,4 +113,13 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
     let result = axum::serve(listener, app).await.map_err(Error::from);
     shared::telemetry::shutdown();
     result
+}
+
+async fn refresh_db_token(
+    axum::extract::State(pool): axum::extract::State<ConnectionPool>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    pool.refresh_token_if_stale().await;
+    next.run(request).await
 }

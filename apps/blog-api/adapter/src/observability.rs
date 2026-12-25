@@ -3,8 +3,7 @@
 //! リポジトリ層の各 SQL 実行を `observe_query` で包み、クライアント側から見た
 //! クエリレイテンシ (`db.query.duration`) と `SELECT 1` ベースライン
 //! (`db.healthcheck.duration`) を span + metrics で記録する。
-//! TiDB 内部の実行時間 (Statement Summary) との突き合わせでボトルネックが
-//! ネットワーク/proxy 側か SQL/TiDB 側かを判別するのが目的。
+//! `SELECT 1` との差から、遅さが経路 (接続・ネットワーク) 側か SQL 側かを見分けるのが目的。
 //!
 //! span 属性には生 SQL・バインド値・ユーザー ID 等を入れない。SQL は正規化後の
 //! ハッシュ (`db.statement_hash`) と論理名 (`db.query_type`) のみで識別する。
@@ -30,10 +29,9 @@ struct DbMeta {
 
 static DB_META: OnceLock<DbMeta> = OnceLock::new();
 
-/// 接続 URL から net.peer.name / db.name を切り出して保持する。
-/// 認証情報は含めない。`connect_database_with` から一度だけ呼ばれる。
-pub fn set_db_meta_from_url(url: &str) {
-    let (peer_name, db_name) = parse_mysql_url(url);
+/// net.peer.name / db.name を保持する。認証情報は含めない。
+/// `connect_database_with` から一度だけ呼ばれる。
+pub fn set_db_meta(peer_name: String, db_name: String) {
     let _ = DB_META.set(DbMeta { peer_name, db_name });
 }
 
@@ -43,26 +41,6 @@ pub fn db_meta_pair() -> (&'static str, &'static str) {
         .get()
         .map(|m| (m.peer_name.as_str(), m.db_name.as_str()))
         .unwrap_or(("unknown", "unknown"))
-}
-
-fn parse_mysql_url(url: &str) -> (String, String) {
-    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let host_and_path = rest.rsplit_once('@').map(|(_, r)| r).unwrap_or(rest);
-    let (host_port, path) = host_and_path.split_once('/').unwrap_or((host_and_path, ""));
-    let host = host_port.split(':').next().unwrap_or(host_port);
-    let db = path.split('?').next().unwrap_or("");
-    (
-        if host.is_empty() {
-            "unknown".to_string()
-        } else {
-            host.to_string()
-        },
-        if db.is_empty() {
-            "unknown".to_string()
-        } else {
-            db.to_string()
-        },
-    )
 }
 
 /// レイテンシ histogram の bucket 境界 (ms)。CloudWatch のパーセンタイルは
@@ -87,7 +65,7 @@ static HEALTHCHECK_DURATION: LazyLock<Histogram<f64>> = LazyLock::new(|| {
     global::meter("blog-api")
         .f64_histogram("db.healthcheck.duration")
         .with_unit("ms")
-        .with_description("SELECT 1 baseline latency (Lambda -> forwarder -> TiDB round trip)")
+        .with_description("SELECT 1 baseline latency (Lambda -> DB round trip)")
         .with_boundaries(latency_boundaries())
         .build()
 });
@@ -144,7 +122,7 @@ where
         "db.query",
         otel.name = span_name,
         otel.kind = "client",
-        db.system = "mysql",
+        db.system = "postgresql",
         db.name = db_name,
         db.operation = operation,
         db.statement_hash = %statement_hash,
@@ -204,8 +182,8 @@ fn sql_operation(sql: &str) -> &'static str {
     }
 }
 
-/// 空白正規化した SQL の SHA-256 先頭 8 バイト。TiDB statement digest との
-/// 突き合わせ用の安定した識別子として使う (完全一致は不要、時系列比較が目的)。
+/// 空白正規化した SQL の SHA-256 先頭 8 バイト。同じ SQL を時系列で追うための
+/// 安定した識別子として使う (DB 側の digest との完全一致は不要)。
 fn statement_hash(sql: &str) -> String {
     let normalized = sql.split_whitespace().collect::<Vec<_>>().join(" ");
     let digest = Sha256::digest(normalized.as_bytes());
@@ -217,23 +195,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_mysql_url_extracts_host_and_db() {
-        let (host, db) =
-            parse_mysql_url("mysql://root@tidb-proxy.internal:13306/blog_prd?ssl-mode=PREFERRED");
-        assert_eq!(host, "tidb-proxy.internal");
-        assert_eq!(db, "blog_prd");
-    }
-
-    #[test]
-    fn parse_mysql_url_without_credentials_and_db() {
-        let (host, db) = parse_mysql_url("mysql://localhost:4000");
-        assert_eq!(host, "localhost");
-        assert_eq!(db, "unknown");
-    }
-
-    #[test]
-    fn sql_operation_detects_select_with_hint() {
-        assert_eq!(sql_operation("SELECT /*+ USE_INDEX(a, i) */ 1"), "SELECT");
+    fn sql_operation_detects_select_with_comment() {
+        assert_eq!(sql_operation("SELECT /* comment */ 1"), "SELECT");
         assert_eq!(sql_operation("\n UPDATE articles SET x = 1"), "UPDATE");
     }
 

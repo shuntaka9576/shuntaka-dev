@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -10,11 +11,15 @@ use kernel::model::article::{
 use kernel::repository::users_articles::{
     ArticleSummaryPage, TagFacet, TagFacetsResult, UsersArticlesRepository,
 };
-use sqlx::{FromRow, MySqlPool};
+use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
 use crate::database::ConnectionPool;
 use crate::observability::observe_query;
+
+/// タグで絞ったあとのファセット集計を打ち切るまでの時間。
+/// DSQL は statement_timeout を設定できないので、クライアント側で待つのをやめる
+const FILTERED_FACETS_TIMEOUT: Duration = Duration::from_secs(8);
 
 // ─────────────────────────────────────────
 // Row types
@@ -23,10 +28,10 @@ use crate::observability::observe_query;
 /// 一覧取得（2クエリ方式）用の行。タグは別クエリで取得する。
 #[derive(FromRow)]
 struct ArticleSummaryBaseRow {
-    article_id: String,
+    article_id: Uuid,
     title: String,
     slug: String,
-    user_id: String,
+    user_id: Uuid,
     thumbnail: Option<String>,
     description: String,
     status: String,
@@ -39,17 +44,13 @@ impl TryFrom<ArticleSummaryBaseRow> for ArticleSummary {
     type Error = anyhow::Error;
 
     fn try_from(row: ArticleSummaryBaseRow) -> Result<Self, Self::Error> {
-        let article_id = Uuid::parse_str(&row.article_id)
-            .map_err(|e| anyhow::anyhow!("Invalid article_id UUID: {e}"))?;
-        let user_id = Uuid::parse_str(&row.user_id)
-            .map_err(|e| anyhow::anyhow!("Invalid user_id UUID: {e}"))?;
         let status = Status::new(row.status).map_err(|e| anyhow::anyhow!("Invalid status: {e}"))?;
 
         Ok(ArticleSummary::new(
-            ArticleId::new(article_id),
+            ArticleId::new(row.article_id),
             Title::new(row.title),
             Slug::new(row.slug),
-            UserId::new(user_id),
+            UserId::new(row.user_id),
             row.thumbnail.map(Thumbnail::new),
             Description::new(row.description),
             status,
@@ -64,23 +65,23 @@ impl TryFrom<ArticleSummaryBaseRow> for ArticleSummary {
 /// タグ取得クエリ用の行
 #[derive(FromRow)]
 struct ArticleTagsRow {
-    article_id: String,
+    article_id: Uuid,
     tag_names: String,
 }
 
 /// 詳細取得用の行（タグは相関サブクエリで1行にまとめる）
 #[derive(FromRow)]
 struct ArticleRow {
-    article_id: String,
+    article_id: Uuid,
     title: String,
     slug: String,
-    user_id: String,
+    user_id: Uuid,
     content: String,
     content_html: Option<String>,
     thumbnail: Option<String>,
     description: String,
     status: String,
-    /// GROUP_CONCAT したフルパス表記のタグ（カンマ区切り）。タグなしは NULL
+    /// string_agg したフルパス表記のタグ（カンマ区切り）。タグなしは NULL
     tag_names: Option<String>,
     published_at: Option<DateTime<Utc>>,
     created_at: Option<DateTime<Utc>>,
@@ -99,17 +100,13 @@ impl TryFrom<ArticleRow> for Article {
     type Error = anyhow::Error;
 
     fn try_from(row: ArticleRow) -> Result<Self, Self::Error> {
-        let article_id = Uuid::parse_str(&row.article_id)
-            .map_err(|e| anyhow::anyhow!("Invalid article_id UUID: {e}"))?;
-        let user_id = Uuid::parse_str(&row.user_id)
-            .map_err(|e| anyhow::anyhow!("Invalid user_id UUID: {e}"))?;
         let status = Status::new(row.status).map_err(|e| anyhow::anyhow!("Invalid status: {e}"))?;
 
         Ok(Article::new(
-            ArticleId::new(article_id),
+            ArticleId::new(row.article_id),
             Title::new(row.title),
             Slug::new(row.slug),
-            UserId::new(user_id),
+            UserId::new(row.user_id),
             Content::new(row.content),
             row.content_html.map(ContentHtml::new),
             row.thumbnail.map(Thumbnail::new),
@@ -127,6 +124,15 @@ impl TryFrom<ArticleRow> for Article {
 // SQL building helpers
 // ─────────────────────────────────────────
 
+/// タグのフルパス（aws/lambda/snapstart）を隣接リストから組み立てる CTE の本体。
+/// 非再帰の項を text にそろえる（varchar(255) のままだと、連結した再帰の項と型が合わない）
+const TAG_PATHS_CTE: &str = "tag_paths AS (
+    SELECT tag_id, name::text AS path FROM tags WHERE parent_tag_id IS NULL
+    UNION ALL
+    SELECT t.tag_id, tp.path || '/' || t.name FROM tags t
+    JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
+)";
+
 /// パスの末尾セグメント（leaf 名）を返す。"aws/lambda" → "lambda"
 fn leaf_of_path(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
@@ -135,61 +141,46 @@ fn leaf_of_path(path: &str) -> &str {
 /// タグパスのリストから leaf 名で tag_id を解決する。
 /// 返り値は paths と同じ順序で、該当タグが DB に存在しない場合は None。
 async fn resolve_tag_ids_for_paths(
-    pool: &MySqlPool,
+    pool: &PgPool,
     paths: &[String],
-) -> Result<Vec<Option<String>>, anyhow::Error> {
+) -> Result<Vec<Option<Uuid>>, anyhow::Error> {
     if paths.is_empty() {
         return Ok(vec![]);
     }
-    let leaves: Vec<&str> = paths.iter().map(|p| leaf_of_path(p)).collect();
-    let placeholders = leaves.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
-    let sql = format!("SELECT tag_id, name FROM tags WHERE name IN ({placeholders})");
-    let mut q = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(sql.as_str()));
-    for leaf in &leaves {
-        q = q.bind(*leaf);
-    }
-    let rows: Vec<(String, String)> = q.fetch_all(pool).await?;
-    let name_to_id: HashMap<String, String> =
-        rows.into_iter().map(|(id, name)| (name, id)).collect();
-    let result = leaves
+    let leaves: Vec<String> = paths.iter().map(|p| leaf_of_path(p).to_string()).collect();
+    let rows: Vec<(Uuid, String)> =
+        sqlx::query_as("SELECT tag_id, name FROM tags WHERE name = ANY($1)")
+            .bind(&leaves)
+            .fetch_all(pool)
+            .await?;
+    let name_to_id: HashMap<String, Uuid> = rows.into_iter().map(|(id, name)| (name, id)).collect();
+    Ok(leaves
         .iter()
-        .map(|leaf| name_to_id.get(*leaf).cloned())
-        .collect();
-    Ok(result)
+        .map(|leaf| name_to_id.get(leaf).copied())
+        .collect())
 }
 
 /// ページ内の記事 ID リストに対するタグを取得し、article_id → タグリストのマップを返す。
 async fn fetch_article_tags(
-    pool: &MySqlPool,
-    article_ids: &[String],
-) -> Result<HashMap<String, Vec<String>>, anyhow::Error> {
+    pool: &PgPool,
+    article_ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<String>>, anyhow::Error> {
     if article_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let placeholders = article_ids
-        .iter()
-        .map(|_| "?")
-        .collect::<Vec<_>>()
-        .join(", ");
     let sql = format!(
-        r#"WITH RECURSIVE tag_paths AS (
-    SELECT tag_id, name AS path FROM tags WHERE parent_tag_id IS NULL
-    UNION ALL
-    SELECT t.tag_id, CONCAT(tp.path, '/', t.name) FROM tags t
-    JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
-)
-SELECT at2.article_id, GROUP_CONCAT(tp.path ORDER BY tp.path SEPARATOR ',') AS tag_names
+        r#"WITH RECURSIVE {TAG_PATHS_CTE}
+SELECT at2.article_id, string_agg(tp.path, ',' ORDER BY tp.path) AS tag_names
 FROM articles_tags at2
 JOIN tag_paths tp ON at2.tag_id = tp.tag_id
-WHERE at2.article_id IN ({placeholders})
+WHERE at2.article_id = ANY($1)
 GROUP BY at2.article_id"#
     );
-    let mut q = sqlx::query_as::<_, ArticleTagsRow>(sqlx::AssertSqlSafe(sql.as_str()));
-    for id in article_ids {
-        q = q.bind(id.as_str());
-    }
-    let rows: Vec<ArticleTagsRow> = q.fetch_all(pool).await?;
-    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+    let rows: Vec<ArticleTagsRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(article_ids)
+        .fetch_all(pool)
+        .await?;
+    let mut map: HashMap<Uuid, Vec<String>> = HashMap::new();
     for row in rows {
         let mut tags: Vec<String> = row.tag_names.split(',').map(str::to_string).collect();
         tags.sort();
@@ -198,98 +189,154 @@ GROUP BY at2.article_id"#
     Ok(map)
 }
 
-/// タグフィルタ用の WITH RECURSIVE CTE 本体と WHERE 条件句を構築する。
+/// タグの絞り込みに使う CTE の本体と、記事（別名 `a`）に掛ける WHERE の条件を返す。
+/// 選んだタグの tag_id は uuid[] の `$1` 1 つで渡す。
 ///
-/// AND モード: 各タグ ID ごとに EXISTS 条件を生成して AND 連結する。
-/// OR モード:  全タグ ID の子孫をまとめた単一 EXISTS 条件を生成する。
+/// - AND: 選んだタグそれぞれについて、その子孫を含むどれかのタグが付いている記事。
+///   「選んだタグのうち、記事に当てはまらないものが 1 つも無い」と書く
+/// - OR: 選んだタグのどれかの子孫を含むタグが付いている記事
 ///
-/// 返り値: (cte_sql_body, where_conditions)
-///   AND: バインド順 → CTE 用 [tag_ids...], user_name, EXISTS 用 [tag_ids...]
-///   OR:  バインド順 → CTE 用 [tag_ids...], user_name
-fn build_list_filter_parts(tag_ids: &[String], mode: &TagFilterMode) -> (String, String) {
-    let cte_in = (0..tag_ids.len())
-        .map(|_| "?")
-        .collect::<Vec<_>>()
-        .join(", ");
-    let cte = match mode {
-        TagFilterMode::And => format!(
-            "WITH RECURSIVE tag_descendants AS (\n    \
-             SELECT tag_id, tag_id AS root_tag_id FROM tags WHERE tag_id IN ({cte_in})\n    \
-             UNION ALL\n    \
-             SELECT t.tag_id, td.root_tag_id FROM tags t \
-             JOIN tag_descendants td ON t.parent_tag_id = td.tag_id\n)"
+/// 一覧とファセット集計で共有する。条件の中の別名（`fat`、`req`）は外側の問い合わせと重ならないものにする
+fn tag_filter_parts(mode: &TagFilterMode) -> (&'static str, &'static str) {
+    match mode {
+        TagFilterMode::And => (
+            "tag_descendants AS (
+    SELECT tag_id, tag_id AS root_tag_id FROM tags WHERE tag_id = ANY($1)
+    UNION ALL
+    SELECT t.tag_id, td.root_tag_id FROM tags t
+    JOIN tag_descendants td ON t.parent_tag_id = td.tag_id
+)",
+            "  AND NOT EXISTS (
+      SELECT 1 FROM unnest($1::uuid[]) AS req(root_tag_id)
+      WHERE NOT EXISTS (
+          SELECT 1 FROM articles_tags fat
+          JOIN tag_descendants td ON fat.tag_id = td.tag_id
+          WHERE td.root_tag_id = req.root_tag_id AND fat.article_id = a.article_id))",
         ),
-        TagFilterMode::Or => format!(
-            "WITH RECURSIVE tag_descendants AS (\n    \
-             SELECT tag_id FROM tags WHERE tag_id IN ({cte_in})\n    \
-             UNION ALL\n    \
-             SELECT t.tag_id FROM tags t \
-             JOIN tag_descendants td ON t.parent_tag_id = td.tag_id\n)"
+        TagFilterMode::Or => (
+            "tag_descendants AS (
+    SELECT tag_id FROM tags WHERE tag_id = ANY($1)
+    UNION ALL
+    SELECT t.tag_id FROM tags t
+    JOIN tag_descendants td ON t.parent_tag_id = td.tag_id
+)",
+            "  AND EXISTS (
+      SELECT 1 FROM articles_tags fat
+      JOIN tag_descendants td ON fat.tag_id = td.tag_id
+      WHERE fat.article_id = a.article_id)",
         ),
-    };
-    let conditions = match mode {
-        TagFilterMode::And => (0..tag_ids.len())
-            .map(|i| {
-                format!(
-                    "  AND EXISTS (\
-                     SELECT 1 FROM articles_tags at{i} \
-                     JOIN tag_descendants td ON at{i}.tag_id = td.tag_id AND td.root_tag_id = ? \
-                     WHERE at{i}.article_id = a.article_id)"
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        TagFilterMode::Or => "  AND EXISTS (\
-                     SELECT 1 FROM articles_tags ats \
-                     JOIN tag_descendants td ON ats.tag_id = td.tag_id \
-                     WHERE ats.article_id = a.article_id)"
-            .to_string(),
-    };
-    (cte, conditions)
+    }
 }
 
-/// ファセット集計クエリ用の tag_descendants CTE 本体と WHERE 条件句を構築する。
-/// ファセットクエリでは、一覧クエリと別エイリアス (ft0, ft1..., fts) を使う。
-fn build_facets_filter_parts(tag_ids: &[String], mode: &TagFilterMode) -> (String, String) {
-    let cte_in = (0..tag_ids.len())
-        .map(|_| "?")
-        .collect::<Vec<_>>()
-        .join(", ");
-    let cte_body = match mode {
-        TagFilterMode::And => format!(
-            "tag_descendants AS (\n    \
-             SELECT tag_id, tag_id AS root_tag_id FROM tags WHERE tag_id IN ({cte_in})\n    \
-             UNION ALL\n    \
-             SELECT t.tag_id, td.root_tag_id FROM tags t \
-             JOIN tag_descendants td ON t.parent_tag_id = td.tag_id\n)"
-        ),
-        TagFilterMode::Or => format!(
-            "tag_descendants AS (\n    \
-             SELECT tag_id FROM tags WHERE tag_id IN ({cte_in})\n    \
-             UNION ALL\n    \
-             SELECT t.tag_id FROM tags t \
-             JOIN tag_descendants td ON t.parent_tag_id = td.tag_id\n)"
-        ),
+/// 一覧と件数の SQL を作る。
+/// バインド順: タグで絞るときは $1 = tag_ids (uuid[])、続けて user_name, limit, offset（件数は user_name まで）
+fn build_list_sql(filter: Option<&TagFilterMode>) -> (String, String) {
+    let (cte, conds, user) = match filter {
+        None => (String::new(), "", "$1"),
+        Some(mode) => {
+            let (cte_body, conds) = tag_filter_parts(mode);
+            (format!("WITH RECURSIVE {cte_body}\n"), conds, "$2")
+        }
     };
-    let conditions = match mode {
-        TagFilterMode::And => (0..tag_ids.len())
-            .map(|i| {
-                format!(
-                    "  AND EXISTS (\
-                     SELECT 1 FROM articles_tags ft{i} \
-                     JOIN tag_descendants td ON ft{i}.tag_id = td.tag_id AND td.root_tag_id = ? \
-                     WHERE ft{i}.article_id = a.article_id)"
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n"),
-        TagFilterMode::Or => "  AND EXISTS (\
-                     SELECT 1 FROM articles_tags fts \
-                     JOIN tag_descendants td ON fts.tag_id = td.tag_id \
-                     WHERE fts.article_id = a.article_id)"
-            .to_string(),
+    let (limit, offset) = if filter.is_some() {
+        ("$3", "$4")
+    } else {
+        ("$2", "$3")
     };
-    (cte_body, conditions)
+    // published_at が NULL の公開記事は無い前提だが、MySQL と同じく末尾に並べる（PostgreSQL の DESC は NULL が先頭）
+    let list = format!(
+        "{cte}SELECT a.article_id, a.title, a.slug, a.user_id, a.thumbnail, a.description,
+    a.status, a.published_at, a.created_at, a.updated_at
+FROM articles a
+WHERE a.user_id = (SELECT user_id FROM users WHERE name = {user})
+  AND a.status = 'published'
+{conds}
+ORDER BY a.published_at DESC NULLS LAST, a.article_id DESC
+LIMIT {limit} OFFSET {offset}"
+    );
+    let count = format!(
+        "{cte}SELECT COUNT(*)
+FROM articles a
+WHERE a.user_id = (SELECT user_id FROM users WHERE name = {user})
+  AND a.status = 'published'
+{conds}"
+    );
+    (list, count)
+}
+
+/// ファセット集計の SQL を作る。
+/// バインド順: タグで絞るときは $1 = tag_ids (uuid[])、続けて user_name
+fn build_facets_sql(filter: Option<&TagFilterMode>) -> String {
+    match filter {
+        // フィルタなし（パネル初期表示・SSR 埋め込み用）: tag_article_counts 前計算テーブルを
+        // そのまま読むだけなので O(タグ数) で終わる。type 列は廃止済み概念（書き込みは定数 'all'）だが、
+        // 型を横断して SUM で読む
+        None => format!(
+            r#"WITH RECURSIVE {TAG_PATHS_CTE}
+SELECT tp.path, SUM(tac.article_count)::bigint AS cnt
+FROM tag_article_counts tac
+JOIN tag_paths tp ON tp.tag_id = tac.tag_id
+WHERE tac.user_id = (SELECT user_id FROM users WHERE name = $1)
+GROUP BY tac.tag_id, tp.path
+HAVING SUM(tac.article_count) > 0
+ORDER BY cnt DESC, tp.path ASC"#
+        ),
+        // フィルタあり（タグ選択後の再集計）: 絞り込み後の記事集合を祖先のタグに数え上げる。
+        // 集計は anc_tag_id で行い、tag_paths の JOIN は集計後の高々タグ数行に対して行う
+        Some(mode) => {
+            let (cte_body, conds) = tag_filter_parts(mode);
+            format!(
+                r#"WITH RECURSIVE
+{TAG_PATHS_CTE},
+tag_ancestors AS (
+    SELECT tag_id AS leaf_tag_id, tag_id AS anc_tag_id FROM tags
+    UNION ALL
+    SELECT ta.leaf_tag_id, t.parent_tag_id AS anc_tag_id FROM tag_ancestors ta
+    JOIN tags t ON t.tag_id = ta.anc_tag_id WHERE t.parent_tag_id IS NOT NULL
+),
+{cte_body}
+SELECT tp.path, agg.cnt
+FROM (
+    SELECT ta.anc_tag_id, COUNT(DISTINCT ats.article_id) AS cnt
+    FROM articles a
+    JOIN articles_tags ats ON ats.article_id = a.article_id
+    JOIN tag_ancestors ta ON ta.leaf_tag_id = ats.tag_id
+    WHERE a.user_id = (SELECT user_id FROM users WHERE name = $2)
+      AND a.status = 'published'
+    {conds}
+    GROUP BY ta.anc_tag_id
+    HAVING COUNT(DISTINCT ats.article_id) > 0
+) agg
+JOIN tag_paths tp ON tp.tag_id = agg.anc_tag_id
+ORDER BY agg.cnt DESC, tp.path ASC"#
+            )
+        }
+    }
+}
+
+/// タグの絞り込みを tag_id に解決する。
+/// - None: 絞り込まない
+/// - Some(None): 結果が空と決まった（AND で未知のタグがある、OR で全部未知）
+/// - Some(Some(ids)): この tag_id で絞る
+async fn resolve_filter(
+    pool: &PgPool,
+    tag_filter: Option<&TagFilter>,
+) -> Result<Option<Option<Vec<Uuid>>>, anyhow::Error> {
+    let Some(filter) = tag_filter.filter(|f| !f.is_empty()) else {
+        return Ok(None);
+    };
+    let resolved = resolve_tag_ids_for_paths(pool, &filter.paths).await?;
+    let ids = match filter.mode {
+        // AND モード: 1つでも未知のタグがあれば空
+        TagFilterMode::And if resolved.iter().any(Option::is_none) => None,
+        TagFilterMode::And => Some(resolved.into_iter().flatten().collect()),
+        // OR モード: 未知のタグは除外する。全て未知なら空
+        TagFilterMode::Or => {
+            let ids: Vec<Uuid> = resolved.into_iter().flatten().collect();
+            (!ids.is_empty()).then_some(ids)
+        }
+    };
+    Ok(Some(ids))
 }
 
 // ─────────────────────────────────────────
@@ -312,103 +359,30 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
     ) -> Result<ArticleSummaryPage, anyhow::Error> {
         let pool = self.db.pool();
 
-        // タグフィルタが指定されている場合は leaf 名で tag_id を解決する
-        let resolved_ids: Option<Vec<String>> = match tag_filter {
+        let tag_ids = match resolve_filter(&pool, tag_filter).await? {
             None => None,
-            Some(f) if f.is_empty() => None,
-            Some(f) => {
-                let resolved = resolve_tag_ids_for_paths(&pool, &f.paths).await?;
-                match f.mode {
-                    TagFilterMode::And => {
-                        // AND モード: 1つでも未知のタグがあれば即座に空を返す
-                        if resolved.iter().any(|r| r.is_none()) {
-                            return Ok(ArticleSummaryPage {
-                                articles: vec![],
-                                total_count: 0,
-                            });
-                        }
-                        Some(resolved.into_iter().flatten().collect())
-                    }
-                    TagFilterMode::Or => {
-                        // OR モード: 未知のタグは除外する。全て未知なら空を返す
-                        let ids: Vec<String> = resolved.into_iter().flatten().collect();
-                        if ids.is_empty() {
-                            return Ok(ArticleSummaryPage {
-                                articles: vec![],
-                                total_count: 0,
-                            });
-                        }
-                        Some(ids)
-                    }
-                }
+            Some(None) => {
+                return Ok(ArticleSummaryPage {
+                    articles: vec![],
+                    total_count: 0,
+                });
             }
+            Some(Some(ids)) => Some(ids),
         };
+        let filter_mode = tag_ids.as_ref().and(tag_filter.map(|f| &f.mode));
+        let (list_sql, count_sql) = build_list_sql(filter_mode);
 
-        let filter_mode: Option<&TagFilterMode> = tag_filter.map(|f| &f.mode);
+        // PostgreSQL は符号なし整数を受け取れないので i64 にする
+        let limit = i64::try_from(limit)?;
+        let offset = i64::try_from(offset)?;
 
-        // SQL を構築する
-        let (list_sql, count_sql) = match &resolved_ids {
-            None => {
-                let list = "SELECT /*+ USE_INDEX(a, idx_articles_user_status_type_published_at_id) */\n    \
-                             a.article_id, a.title, a.slug, a.user_id, a.thumbnail, a.description,\n    \
-                             a.status, a.published_at, a.created_at, a.updated_at\n\
-                             FROM articles a\n\
-                             WHERE a.user_id = (SELECT user_id FROM users WHERE name = ?)\n  \
-                             AND a.status = 'published'\n\
-                             ORDER BY a.published_at DESC, a.article_id DESC\n\
-                             LIMIT ? OFFSET ?"
-                    .to_string();
-                let count = "SELECT COUNT(*)\n\
-                              FROM articles a\n\
-                              WHERE a.user_id = (SELECT user_id FROM users WHERE name = ?)\n  \
-                              AND a.status = 'published'"
-                    .to_string();
-                (list, count)
-            }
-            Some(ids) => {
-                let mode = filter_mode.unwrap();
-                let (cte, conds) = build_list_filter_parts(ids, mode);
-                let list = format!(
-                    "{cte}\n\
-                     SELECT /*+ USE_INDEX(a, idx_articles_user_status_type_published_at_id) */\n    \
-                     a.article_id, a.title, a.slug, a.user_id, a.thumbnail, a.description,\n    \
-                     a.status, a.published_at, a.created_at, a.updated_at\n\
-                     FROM articles a\n\
-                     WHERE a.user_id = (SELECT user_id FROM users WHERE name = ?)\n  \
-                     AND a.status = 'published'\n\
-                     {conds}\n\
-                     ORDER BY a.published_at DESC, a.article_id DESC\n\
-                     LIMIT ? OFFSET ?"
-                );
-                let count = format!(
-                    "{cte}\n\
-                     SELECT COUNT(*)\n\
-                     FROM articles a\n\
-                     WHERE a.user_id = (SELECT user_id FROM users WHERE name = ?)\n  \
-                     AND a.status = 'published'\n\
-                     {conds}"
-                );
-                (list, count)
-            }
-        };
-
-        // 一覧クエリ Future を構築する
-        // バインド順: [cte_tag_ids...], user_name, [exists_tag_ids... (AND のみ)], limit, offset
         let rows_future = {
             let mut q =
                 sqlx::query_as::<_, ArticleSummaryBaseRow>(sqlx::AssertSqlSafe(list_sql.as_str()));
-            if let Some(ids) = &resolved_ids {
-                for id in ids {
-                    q = q.bind(id.as_str());
-                }
+            if let Some(ids) = &tag_ids {
+                q = q.bind(ids);
             }
-            q = q.bind(user_name);
-            if let (Some(ids), Some(TagFilterMode::And)) = (&resolved_ids, filter_mode) {
-                for id in ids {
-                    q = q.bind(id.as_str());
-                }
-            }
-            q = q.bind(limit).bind(offset);
+            q = q.bind(user_name).bind(limit).bind(offset);
             observe_query(
                 "article_list",
                 list_sql.as_str(),
@@ -417,21 +391,12 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
             )
         };
 
-        // カウントクエリ Future を構築する
-        // バインド順: [cte_tag_ids...], user_name, [exists_tag_ids... (AND のみ)]
         let count_future = {
             let mut q = sqlx::query_as::<_, (i64,)>(sqlx::AssertSqlSafe(count_sql.as_str()));
-            if let Some(ids) = &resolved_ids {
-                for id in ids {
-                    q = q.bind(id.as_str());
-                }
+            if let Some(ids) = &tag_ids {
+                q = q.bind(ids);
             }
             q = q.bind(user_name);
-            if let (Some(ids), Some(TagFilterMode::And)) = (&resolved_ids, filter_mode) {
-                for id in ids {
-                    q = q.bind(id.as_str());
-                }
-            }
             observe_query(
                 "article_list_count",
                 count_sql.as_str(),
@@ -440,7 +405,7 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
             )
         };
 
-        // DB が Tailscale 越しで RTT が大きいため、一覧と件数を並列に投げる
+        // 一覧と件数は独立しているので並列に投げ、往復の待ちを 1 回分にする
         let (rows, total_count) = tokio::try_join!(rows_future, count_future)?;
 
         let mut articles: Vec<ArticleSummary> = rows
@@ -450,14 +415,10 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
 
         // ページ内記事のタグを別クエリで取得してマージする
         if !articles.is_empty() {
-            let article_ids: Vec<String> = articles
-                .iter()
-                .map(|a| a.article_id.as_uuid().to_string())
-                .collect();
+            let article_ids: Vec<Uuid> = articles.iter().map(|a| *a.article_id.as_uuid()).collect();
             let mut tags_map = fetch_article_tags(&pool, &article_ids).await?;
             for article in &mut articles {
-                let id_str = article.article_id.as_uuid().to_string();
-                if let Some(tags) = tags_map.remove(&id_str) {
+                if let Some(tags) = tags_map.remove(article.article_id.as_uuid()) {
                     article.tags = tags;
                 }
             }
@@ -465,7 +426,7 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
 
         Ok(ArticleSummaryPage {
             articles,
-            total_count: total_count.0 as u64,
+            total_count: u64::try_from(total_count.0)?,
         })
     }
 
@@ -475,41 +436,33 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
         slug: &str,
     ) -> Result<Option<Article>, anyhow::Error> {
         // 詳細ページは常に1記事のため、相関サブクエリ方式を維持する
-        let detail_sql = r#"
-            WITH RECURSIVE tag_paths AS (
-                SELECT tag_id, name AS path
-                FROM tags
-                WHERE parent_tag_id IS NULL
-                UNION ALL
-                SELECT t.tag_id, CONCAT(tp.path, '/', t.name)
-                FROM tags t
-                JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
-            )
-            SELECT
-                a.article_id,
-                a.title,
-                a.slug,
-                a.user_id,
-                a.content,
-                a.content_html,
-                a.thumbnail,
-                a.description,
-                a.status,
-                (SELECT GROUP_CONCAT(tp.path SEPARATOR ',')
-                 FROM articles_tags at2
-                 JOIN tag_paths tp ON at2.tag_id = tp.tag_id
-                 WHERE at2.article_id = a.article_id) AS tag_names,
-                a.published_at,
-                a.created_at,
-                a.updated_at
-            FROM articles a
-            JOIN users u ON a.user_id = u.user_id
-            WHERE a.status = 'published' AND a.slug = ? AND u.name = ?
-            "#;
+        let detail_sql = format!(
+            r#"WITH RECURSIVE {TAG_PATHS_CTE}
+SELECT
+    a.article_id,
+    a.title,
+    a.slug,
+    a.user_id,
+    a.content,
+    a.content_html,
+    a.thumbnail,
+    a.description,
+    a.status,
+    (SELECT string_agg(tp.path, ',')
+     FROM articles_tags at2
+     JOIN tag_paths tp ON at2.tag_id = tp.tag_id
+     WHERE at2.article_id = a.article_id) AS tag_names,
+    a.published_at,
+    a.created_at,
+    a.updated_at
+FROM articles a
+JOIN users u ON a.user_id = u.user_id
+WHERE a.status = 'published' AND a.slug = $1 AND u.name = $2"#
+        );
         let row: Option<ArticleRow> = observe_query(
             "article_detail",
-            detail_sql,
-            sqlx::query_as(detail_sql)
+            detail_sql.as_str(),
+            sqlx::query_as(sqlx::AssertSqlSafe(detail_sql.as_str()))
                 .bind(slug)
                 .bind(user_name)
                 .fetch_optional(&self.db.pool()),
@@ -527,127 +480,45 @@ impl UsersArticlesRepository for UsersArticlesRepositoryImpl {
     ) -> Result<TagFacetsResult, anyhow::Error> {
         let pool = self.db.pool();
 
-        // タグフィルタが指定されている場合は tag_id を解決する
-        let resolved_ids: Option<Vec<String>> = match tag_filter {
+        let tag_ids = match resolve_filter(&pool, tag_filter).await? {
             None => None,
-            Some(f) if f.is_empty() => None,
-            Some(f) => {
-                let resolved = resolve_tag_ids_for_paths(&pool, &f.paths).await?;
-                match f.mode {
-                    TagFilterMode::And => {
-                        if resolved.iter().any(|r| r.is_none()) {
-                            return Ok(TagFacetsResult { facets: vec![] });
-                        }
-                        Some(resolved.into_iter().flatten().collect())
-                    }
-                    TagFilterMode::Or => {
-                        let ids: Vec<String> = resolved.into_iter().flatten().collect();
-                        if ids.is_empty() {
-                            return Ok(TagFacetsResult { facets: vec![] });
-                        }
-                        Some(ids)
-                    }
-                }
-            }
+            Some(None) => return Ok(TagFacetsResult { facets: vec![] }),
+            Some(Some(ids)) => Some(ids),
         };
+        let filter_mode = tag_ids.as_ref().and(tag_filter.map(|f| &f.mode));
+        let facets_sql = build_facets_sql(filter_mode);
 
-        let filter_mode: Option<&TagFilterMode> = tag_filter.map(|f| &f.mode);
-
-        // ファセット集計 SQL を構築する。
-        // フィルタなし（パネル初期表示・SSR 埋め込み用）: tag_article_counts 前計算テーブルを
-        // そのまま読むだけなので O(タグ数) で完了し、事前の 44 秒超クエリを廃止できる。
-        // フィルタあり（タグ選択後の再集計）: 絞り込み後の記事集合は小さいため、
-        // 従来の祖先ロールアップクエリに MAX_EXECUTION_TIME(8000) を付けて実行し、
-        // タイムアウト時は呼び出し元がエラーとして扱う。
-        let facets_sql = match &resolved_ids {
-            None => {
-                // フィルタなし: tag_article_counts + tag_paths CTE でパス名を付けて返す。
-                // tag_article_counts の type 列は廃止済み概念（新規書き込みは定数 'all'）だが、
-                // 旧 per-type 行が残っている間も正しく合算できるよう SUM で読む
-                // （列自体の削除はスキーマクリーンアップ時）。
-                r#"WITH RECURSIVE tag_paths AS (
-    SELECT tag_id, name AS path FROM tags WHERE parent_tag_id IS NULL
-    UNION ALL
-    SELECT t.tag_id, CONCAT(tp.path, '/', t.name) FROM tags t
-    JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
-)
-SELECT tp.path, CAST(SUM(tac.article_count) AS SIGNED) AS cnt
-FROM tag_article_counts tac
-JOIN tag_paths tp ON tp.tag_id = tac.tag_id
-WHERE tac.user_id = (SELECT user_id FROM users WHERE name = ?)
-GROUP BY tac.tag_id, tp.path
-HAVING cnt > 0
-ORDER BY cnt DESC, tp.path ASC"#
-                    .to_string()
-            }
-            Some(ids) => {
-                let mode = filter_mode.unwrap();
-                let (cte_body, filter_conds) = build_facets_filter_parts(ids, mode);
-                // tag_descendants CTE を tag_ancestors の直後に追加する。
-                // MAX_EXECUTION_TIME(8000) ヒントを付けて 8 秒でタイムアウトさせる。
-                // 集計は anc_tag_id で行い、tag_paths の JOIN は集計後の高々タグ数行に対して行う。
-                // 集計前に JOIN してパス文字列で GROUP BY すると、クラスタ実測で 5 倍以上遅い
-                // （50万記事・ホット親タグ選択で 8.2s → 1.5s）。
-                format!(
-                    r#"WITH RECURSIVE
-tag_paths AS (
-    SELECT tag_id, name AS path FROM tags WHERE parent_tag_id IS NULL
-    UNION ALL
-    SELECT t.tag_id, CONCAT(tp.path, '/', t.name) FROM tags t
-    JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
-),
-tag_ancestors AS (
-    SELECT tag_id AS leaf_tag_id, tag_id AS anc_tag_id FROM tags
-    UNION ALL
-    SELECT ta.leaf_tag_id, t.parent_tag_id AS anc_tag_id FROM tag_ancestors ta
-    JOIN tags t ON t.tag_id = ta.anc_tag_id WHERE t.parent_tag_id IS NOT NULL
-),
-{cte_body}
-SELECT /*+ MAX_EXECUTION_TIME(8000) */ tp.path, agg.cnt
-FROM (
-    SELECT ta.anc_tag_id, COUNT(DISTINCT ats.article_id) AS cnt
-    FROM articles a
-    JOIN articles_tags ats ON ats.article_id = a.article_id
-    JOIN tag_ancestors ta ON ta.leaf_tag_id = ats.tag_id
-    WHERE a.user_id = (SELECT user_id FROM users WHERE name = ?)
-      AND a.status = 'published'
-    {filter_conds}
-    GROUP BY ta.anc_tag_id
-    HAVING cnt > 0
-) agg
-JOIN tag_paths tp ON tp.tag_id = agg.anc_tag_id
-ORDER BY agg.cnt DESC, tp.path ASC"#
-                )
-            }
-        };
-
-        // バインド順: [cte_tag_ids...], user_name, [exists_tag_ids... (AND のみ)]
         let mut q = sqlx::query_as::<_, (String, i64)>(sqlx::AssertSqlSafe(facets_sql.as_str()));
-        if let Some(ids) = &resolved_ids {
-            for id in ids {
-                q = q.bind(id.as_str());
-            }
+        if let Some(ids) = &tag_ids {
+            q = q.bind(ids);
         }
         q = q.bind(user_name);
-        if let (Some(ids), Some(TagFilterMode::And)) = (&resolved_ids, filter_mode) {
-            for id in ids {
-                q = q.bind(id.as_str());
-            }
-        }
 
-        let rows: Vec<(String, i64)> = observe_query(
+        let query = observe_query(
             "tag_facets",
             facets_sql.as_str(),
             q.fetch_all(&pool),
             |rows| Some(rows.len() as i64),
-        )
-        .await?;
+        );
+        let rows: Vec<(String, i64)> = if tag_ids.is_some() {
+            // 絞り込み後の集計は記事数に比例して重くなるので、待つ時間に上限を置く
+            tokio::time::timeout(FILTERED_FACETS_TIMEOUT, query)
+                .await
+                .map_err(|_| {
+                    anyhow::anyhow!(
+                        "tag facets query timed out after {}s",
+                        FILTERED_FACETS_TIMEOUT.as_secs()
+                    )
+                })??
+        } else {
+            query.await?
+        };
 
         let facets = rows
             .into_iter()
             .map(|(path, cnt)| TagFacet {
                 path,
-                count: cnt as u64,
+                count: u64::try_from(cnt).unwrap_or(0),
             })
             .collect();
 
@@ -685,49 +556,83 @@ mod tests {
     }
 
     #[test]
-    fn build_list_filter_parts_and_one_tag() {
-        let ids = vec!["id1".to_string()];
-        let (cte, conds) = build_list_filter_parts(&ids, &TagFilterMode::And);
+    fn tag_filter_and_requires_every_selected_root() {
+        let (cte, conds) = tag_filter_parts(&TagFilterMode::And);
         assert!(
             cte.contains("root_tag_id"),
-            "AND CTE should contain root_tag_id"
+            "AND CTE keeps the root of each descendant"
         );
-        assert!(cte.contains("IN (?)"), "CTE should have one placeholder");
         assert!(
-            conds.contains("td.root_tag_id = ?"),
-            "AND condition must bind root_tag_id"
+            cte.contains("= ANY($1)"),
+            "tag ids come as one uuid[] parameter"
         );
-        assert!(conds.contains("at0"), "alias at0 expected");
+        assert!(
+            conds.contains("NOT EXISTS"),
+            "AND is written as relational division"
+        );
+        assert!(conds.contains("unnest($1::uuid[])"));
     }
 
     #[test]
-    fn build_list_filter_parts_and_two_tags() {
-        let ids = vec!["id1".to_string(), "id2".to_string()];
-        let (cte, conds) = build_list_filter_parts(&ids, &TagFilterMode::And);
-        assert!(
-            cte.contains("IN (?, ?)"),
-            "CTE should have two placeholders"
-        );
-        assert!(conds.contains("at0"), "alias at0 expected");
-        assert!(conds.contains("at1"), "alias at1 expected");
-        // two separate EXISTS conditions
-        assert_eq!(conds.matches("EXISTS").count(), 2);
-    }
-
-    #[test]
-    fn build_list_filter_parts_or_mode() {
-        let ids = vec!["id1".to_string(), "id2".to_string()];
-        let (cte, conds) = build_list_filter_parts(&ids, &TagFilterMode::Or);
+    fn tag_filter_or_matches_any_descendant() {
+        let (cte, conds) = tag_filter_parts(&TagFilterMode::Or);
         assert!(
             !cte.contains("root_tag_id"),
-            "OR CTE should not contain root_tag_id"
+            "OR CTE does not need the root"
         );
-        assert!(
-            cte.contains("IN (?, ?)"),
-            "CTE should have two placeholders"
-        );
-        // single EXISTS condition for OR
+        assert!(cte.contains("= ANY($1)"));
         assert_eq!(conds.matches("EXISTS").count(), 1);
-        assert!(conds.contains("ats"), "OR uses alias 'ats'");
+        assert!(!conds.contains("NOT EXISTS"));
+    }
+
+    #[test]
+    fn list_sql_numbers_parameters_without_filter() {
+        let (list, count) = build_list_sql(None);
+        assert!(!list.contains("WITH RECURSIVE"));
+        assert!(list.contains("WHERE name = $1"));
+        assert!(list.contains("LIMIT $2 OFFSET $3"));
+        assert!(list.contains("DESC NULLS LAST"));
+        assert!(count.contains("WHERE name = $1"));
+        assert!(!count.contains("$2"));
+    }
+
+    #[test]
+    fn list_sql_numbers_parameters_with_filter() {
+        for mode in [TagFilterMode::And, TagFilterMode::Or] {
+            let (list, count) = build_list_sql(Some(&mode));
+            assert!(list.starts_with("WITH RECURSIVE tag_descendants"));
+            assert!(list.contains("WHERE name = $2"));
+            assert!(list.contains("LIMIT $3 OFFSET $4"));
+            assert!(count.contains("WHERE name = $2"));
+            assert!(!count.contains("$3"));
+        }
+    }
+
+    #[test]
+    fn facets_sql_numbers_parameters() {
+        let unfiltered = build_facets_sql(None);
+        assert!(unfiltered.contains("FROM tag_article_counts"));
+        assert!(unfiltered.contains("WHERE name = $1"));
+        // PostgreSQL の HAVING は SELECT の別名を参照できない
+        assert!(!unfiltered.contains("HAVING cnt"));
+
+        let filtered = build_facets_sql(Some(&TagFilterMode::And));
+        assert!(filtered.contains("tag_descendants AS"));
+        assert!(filtered.contains("WHERE name = $2"));
+        assert!(!filtered.contains("HAVING cnt"));
+    }
+
+    #[test]
+    fn no_mysql_only_syntax_left() {
+        let mut sqls = vec![build_facets_sql(None)];
+        for mode in [TagFilterMode::And, TagFilterMode::Or] {
+            let (list, count) = build_list_sql(Some(&mode));
+            sqls.extend([list, count, build_facets_sql(Some(&mode))]);
+        }
+        for sql in sqls {
+            for mysql_only in ["GROUP_CONCAT", "SEPARATOR", "SIGNED", "/*+", "?"] {
+                assert!(!sql.contains(mysql_only), "{mysql_only} in {sql}");
+            }
+        }
     }
 }

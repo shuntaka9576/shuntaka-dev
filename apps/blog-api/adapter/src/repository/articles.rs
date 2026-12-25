@@ -6,32 +6,34 @@ use kernel::model::article::{
     normalize_tags, parse_tag_path,
 };
 use kernel::repository::articles::{ArticlesRepository, UpsertArticleInput, UpsertResult};
-use sqlx::FromRow;
+use sqlx::{FromRow, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::database::ConnectionPool;
+use crate::database::{ConnectionPool, is_occ_conflict};
 use crate::observability::observe_query;
 
 /// sync_tags 全体を 1 span で計装するための代表 SQL（statement_hash 用）
-const TAGS_SYNC_SQL: &str =
-    "DELETE FROM articles_tags; INSERT IGNORE INTO tags; INSERT IGNORE INTO articles_tags";
+const TAGS_SYNC_SQL: &str = "DELETE FROM articles_tags; INSERT INTO tags ON CONFLICT DO NOTHING; INSERT INTO articles_tags ON CONFLICT DO NOTHING";
 
 /// sync_tag_article_counts 全体を 1 span で計装するための代表 SQL（statement_hash 用）
 const TAG_ARTICLE_COUNTS_SYNC_SQL: &str =
     "DELETE FROM tag_article_counts; INSERT INTO tag_article_counts";
 
+/// DSQL の楽観的同時実行制御で競合したときに、upsert を最初からやり直す回数の上限（初回を含む）
+const UPSERT_MAX_ATTEMPTS: u32 = 3;
+
 #[derive(FromRow)]
 struct ArticleRow {
-    article_id: String,
+    article_id: Uuid,
     title: String,
     slug: String,
-    user_id: String,
+    user_id: Uuid,
     content: String,
     content_html: Option<String>,
     thumbnail: Option<String>,
     description: String,
     status: String,
-    /// GROUP_CONCAT したフルパス表記のタグ（カンマ区切り）。タグなしは NULL
+    /// string_agg したフルパス表記のタグ（カンマ区切り）。タグなしは NULL
     tag_names: Option<String>,
     published_at: Option<DateTime<Utc>>,
     created_at: Option<DateTime<Utc>>,
@@ -42,11 +44,6 @@ impl TryFrom<ArticleRow> for Article {
     type Error = anyhow::Error;
 
     fn try_from(row: ArticleRow) -> Result<Self, Self::Error> {
-        let article_id = Uuid::parse_str(&row.article_id)
-            .map_err(|e| anyhow::anyhow!("Invalid article_id UUID: {e}"))?;
-        let user_id = Uuid::parse_str(&row.user_id)
-            .map_err(|e| anyhow::anyhow!("Invalid user_id UUID: {e}"))?;
-
         let status = Status::new(row.status).map_err(|e| anyhow::anyhow!("Invalid status: {e}"))?;
 
         // normalize_tags(書き込み時) と同じ sort 済み状態に揃えて差分比較を安定させる
@@ -57,10 +54,10 @@ impl TryFrom<ArticleRow> for Article {
         tags.sort();
 
         Ok(Article::new(
-            ArticleId::new(article_id),
+            ArticleId::new(row.article_id),
             Title::new(row.title),
             Slug::new(row.slug),
-            UserId::new(user_id),
+            UserId::new(row.user_id),
             Content::new(row.content),
             row.content_html.map(ContentHtml::new),
             row.thumbnail.map(Thumbnail::new),
@@ -75,16 +72,16 @@ impl TryFrom<ArticleRow> for Article {
 }
 
 /// 記事のタグ関連を DELETE ALL + INSERT の冪等方式で同期する。
-/// tags はパスの浅い方から順に INSERT IGNORE で存在を保証し（隣接リスト、最大3階層）、
+/// tags はパスの浅い方から順に ON CONFLICT DO NOTHING で存在を保証し（隣接リスト、最大3階層）、
 /// articles_tags は leaf タグのみに張る。articles テーブルには触れないため
 /// updated_at は変化しない。既存タグ名が別の親で登録済みの場合は
-/// INSERT IGNORE により既存の親子関係が維持される（name はグローバル一意）。
+/// ON CONFLICT DO NOTHING により既存の親子関係が維持される（name はグローバル一意）。
 async fn sync_tags(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
-    article_id: &str,
+    tx: &mut Transaction<'_, Postgres>,
+    article_id: Uuid,
     tags: &[String],
 ) -> Result<(), anyhow::Error> {
-    sqlx::query("DELETE FROM articles_tags WHERE article_id = ?")
+    sqlx::query("DELETE FROM articles_tags WHERE article_id = $1")
         .bind(article_id)
         .execute(&mut **tx)
         .await?;
@@ -94,14 +91,15 @@ async fn sync_tags(
 
         for (i, name) in segments.iter().enumerate() {
             if i == 0 {
-                sqlx::query("INSERT IGNORE INTO tags (name) VALUES (?)")
+                sqlx::query("INSERT INTO tags (name) VALUES ($1) ON CONFLICT DO NOTHING")
                     .bind(name)
                     .execute(&mut **tx)
                     .await?;
             } else {
                 sqlx::query(
-                    "INSERT IGNORE INTO tags (name, parent_tag_id) \
-                     SELECT ?, tag_id FROM tags WHERE name = ?",
+                    "INSERT INTO tags (name, parent_tag_id) \
+                     SELECT $1, tag_id FROM tags WHERE name = $2 \
+                     ON CONFLICT DO NOTHING",
                 )
                 .bind(name)
                 .bind(&segments[i - 1])
@@ -112,8 +110,9 @@ async fn sync_tags(
 
         let leaf = segments.last().expect("parse_tag_path returns non-empty");
         sqlx::query(
-            "INSERT IGNORE INTO articles_tags (article_id, tag_id) \
-             SELECT ?, tag_id FROM tags WHERE name = ?",
+            "INSERT INTO articles_tags (article_id, tag_id) \
+             SELECT $1, tag_id FROM tags WHERE name = $2 \
+             ON CONFLICT DO NOTHING",
         )
         .bind(article_id)
         .bind(leaf)
@@ -129,23 +128,20 @@ async fn sync_tags(
 /// status 変化・tags 変化のいずれに対しても正しい結果になる。
 /// トランザクション内で呼ぶことで、articles / articles_tags の変更と原子的に反映される。
 ///
-/// `type` カラムは廃止済みの概念だが、既存スキーマの PK (user_id, type, tag_id) が
-/// NOT NULL のため定数 'all' を入れる。読み取り側は type を横断して SUM するので、
-/// 旧 per-type 行が残っていても user 単位の DELETE で置き換わり整合する。
-/// カラム自体の削除はスキーマクリーンアップ時に行う。
+/// `type` カラムは廃止済みの概念だが、スキーマの PK (user_id, type, tag_id) が
+/// NOT NULL のため定数 'all' を入れる。読み取り側は type を横断して SUM する。
 async fn sync_tag_article_counts(
-    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
-    user_id: &str,
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
 ) -> Result<(), anyhow::Error> {
-    // 対象 user の既存集計を削除する（旧 per-type 行も含めて全て）
-    sqlx::query("DELETE FROM tag_article_counts WHERE user_id = ?")
+    sqlx::query("DELETE FROM tag_article_counts WHERE user_id = $1")
         .bind(user_id)
         .execute(&mut **tx)
         .await?;
 
-    // published 記事 × leaf タグ × 祖先ロールアップで再集計して INSERT する
-    let insert_sql = r#"INSERT INTO tag_article_counts (user_id, `type`, tag_id, article_count)
-WITH RECURSIVE tag_ancestors AS (
+    // published 記事 × leaf タグ × 祖先ロールアップで再集計して INSERT する。
+    // tools/dsql-cli（データ移行の集計し直し）も同じ集計を使う
+    let insert_sql = r#"WITH RECURSIVE tag_ancestors AS (
     SELECT tag_id AS leaf_tag_id, tag_id AS anc_tag_id FROM tags
     UNION ALL
     SELECT ta.leaf_tag_id, t.parent_tag_id AS anc_tag_id
@@ -153,11 +149,12 @@ WITH RECURSIVE tag_ancestors AS (
     JOIN tags t ON t.tag_id = ta.anc_tag_id
     WHERE t.parent_tag_id IS NOT NULL
 )
+INSERT INTO tag_article_counts (user_id, type, tag_id, article_count)
 SELECT a.user_id, 'all', ta.anc_tag_id, COUNT(DISTINCT ats.article_id)
 FROM articles a
 JOIN articles_tags ats ON ats.article_id = a.article_id
 JOIN tag_ancestors ta ON ta.leaf_tag_id = ats.tag_id
-WHERE a.user_id = ? AND a.status = 'published'
+WHERE a.user_id = $1 AND a.status = 'published'
 GROUP BY a.user_id, ta.anc_tag_id"#;
 
     sqlx::query(insert_sql)
@@ -173,62 +170,12 @@ pub struct ArticlesRepositoryImpl {
     db: ConnectionPool,
 }
 
-#[async_trait]
-impl ArticlesRepository for ArticlesRepositoryImpl {
-    async fn find_by_user_id_and_slug(
+impl ArticlesRepositoryImpl {
+    /// 既存記事を読んで差分を取り、1 トランザクションで書き込む。
+    /// 競合したら読み直しからやり直せるよう、読み取りもここに含める
+    async fn upsert_article_once(
         &self,
-        user_id: &UserId,
-        slug: &str,
-    ) -> Result<Option<Article>, anyhow::Error> {
-        // タグは再帰CTE（隣接リストをフルパスに展開）で取得。読み取りで得た
-        // tags は upsert 時の差分比較（tags_changed）にも使う
-        let sql = r#"
-            WITH RECURSIVE tag_paths AS (
-                SELECT tag_id, name AS path
-                FROM tags
-                WHERE parent_tag_id IS NULL
-                UNION ALL
-                SELECT t.tag_id, CONCAT(tp.path, '/', t.name)
-                FROM tags t
-                JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
-            )
-            SELECT
-                a.article_id,
-                a.title,
-                a.slug,
-                a.user_id,
-                a.content,
-                a.content_html,
-                a.thumbnail,
-                a.description,
-                a.status,
-                (SELECT GROUP_CONCAT(tp.path SEPARATOR ',')
-                 FROM articles_tags at2
-                 JOIN tag_paths tp ON at2.tag_id = tp.tag_id
-                 WHERE at2.article_id = a.article_id) AS tag_names,
-                a.published_at,
-                a.created_at,
-                a.updated_at
-            FROM articles a
-            WHERE a.user_id = ? AND a.slug = ?
-            "#;
-        let row: Option<ArticleRow> = observe_query(
-            "article_by_user_and_slug",
-            sql,
-            sqlx::query_as(sql)
-                .bind(user_id.as_uuid().to_string())
-                .bind(slug)
-                .fetch_optional(&self.db.pool()),
-            |row| Some(i64::from(row.is_some())),
-        )
-        .await?;
-
-        row.map(Article::try_from).transpose()
-    }
-
-    async fn upsert_article(
-        &self,
-        input: UpsertArticleInput,
+        input: &UpsertArticleInput,
     ) -> Result<UpsertResult, anyhow::Error> {
         let existing = self
             .find_by_user_id_and_slug(&input.user_id, input.slug.as_str())
@@ -239,6 +186,8 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
         for tag in &normalized_tags {
             parse_tag_path(tag).map_err(|e| anyhow::anyhow!(e))?;
         }
+
+        let user_id = *input.user_id.as_uuid();
 
         match existing {
             Some(article) => {
@@ -270,8 +219,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                     return Ok(UpsertResult::NoChange(article.article_id));
                 }
 
-                let article_id_str = article.article_id.as_uuid().to_string();
-                let user_id_str = input.user_id.as_uuid().to_string();
+                let article_id = *article.article_id.as_uuid();
 
                 // tag_article_counts の再計算が必要な条件:
                 //   status 変化（published ↔ draft）→ カウント対象の増減
@@ -296,15 +244,15 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
 
                     let sql = r#"
                         UPDATE articles
-                        SET title = ?,
-                            content = ?,
-                            content_html = COALESCE(?, content_html),
-                            thumbnail = ?,
-                            description = ?,
-                            status = ?,
-                            published_at = ?,
-                            updated_at = ?
-                        WHERE article_id = ?
+                        SET title = $1,
+                            content = $2,
+                            content_html = COALESCE($3, content_html),
+                            thumbnail = $4,
+                            description = $5,
+                            status = $6,
+                            published_at = $7,
+                            updated_at = $8
+                        WHERE article_id = $9
                         "#;
                     observe_query(
                         "article_update",
@@ -318,7 +266,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                             .bind(new_status)
                             .bind(published_at)
                             .bind(now)
-                            .bind(&article_id_str)
+                            .bind(article_id)
                             .execute(&mut *tx),
                         |res| Some(res.rows_affected() as i64),
                     )
@@ -330,7 +278,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                     observe_query(
                         "article_tags_sync",
                         TAGS_SYNC_SQL,
-                        sync_tags(&mut tx, &article_id_str, &normalized_tags),
+                        sync_tags(&mut tx, article_id, &normalized_tags),
                         |_| None,
                     )
                     .await?;
@@ -341,7 +289,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                     observe_query(
                         "tag_article_counts_sync",
                         TAG_ARTICLE_COUNTS_SYNC_SQL,
-                        sync_tag_article_counts(&mut tx, &user_id_str),
+                        sync_tag_article_counts(&mut tx, user_id),
                         |_| None,
                     )
                     .await?;
@@ -357,8 +305,6 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
             }
             None => {
                 let article_id = Uuid::new_v4();
-                let article_id_str = article_id.to_string();
-                let user_id_str = input.user_id.as_uuid().to_string();
                 let now = Utc::now();
                 let status = if input.should_publish {
                     "published"
@@ -392,14 +338,14 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                         published_at,
                         created_at,
                         updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                     "#;
                 observe_query(
                     "article_insert",
                     sql,
                     sqlx::query(sql)
-                        .bind(&article_id_str)
-                        .bind(&user_id_str)
+                        .bind(article_id)
+                        .bind(user_id)
                         .bind(&input.title)
                         .bind(input.slug.as_str())
                         .bind(&input.content)
@@ -419,7 +365,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                     observe_query(
                         "article_tags_sync",
                         TAGS_SYNC_SQL,
-                        sync_tags(&mut tx, &article_id_str, &normalized_tags),
+                        sync_tags(&mut tx, article_id, &normalized_tags),
                         |_| None,
                     )
                     .await?;
@@ -429,7 +375,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                 observe_query(
                     "tag_article_counts_sync",
                     TAG_ARTICLE_COUNTS_SYNC_SQL,
-                    sync_tag_article_counts(&mut tx, &user_id_str),
+                    sync_tag_article_counts(&mut tx, user_id),
                     |_| None,
                 )
                 .await?;
@@ -437,6 +383,85 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                 tx.commit().await?;
 
                 Ok(UpsertResult::Created(ArticleId::new(article_id)))
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl ArticlesRepository for ArticlesRepositoryImpl {
+    async fn find_by_user_id_and_slug(
+        &self,
+        user_id: &UserId,
+        slug: &str,
+    ) -> Result<Option<Article>, anyhow::Error> {
+        // タグは再帰CTE（隣接リストをフルパスに展開）で取得。読み取りで得た
+        // tags は upsert 時の差分比較（tags_changed）にも使う
+        let sql = r#"
+            WITH RECURSIVE tag_paths AS (
+                SELECT tag_id, name::text AS path
+                FROM tags
+                WHERE parent_tag_id IS NULL
+                UNION ALL
+                SELECT t.tag_id, tp.path || '/' || t.name
+                FROM tags t
+                JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
+            )
+            SELECT
+                a.article_id,
+                a.title,
+                a.slug,
+                a.user_id,
+                a.content,
+                a.content_html,
+                a.thumbnail,
+                a.description,
+                a.status,
+                (SELECT string_agg(tp.path, ',')
+                 FROM articles_tags at2
+                 JOIN tag_paths tp ON at2.tag_id = tp.tag_id
+                 WHERE at2.article_id = a.article_id) AS tag_names,
+                a.published_at,
+                a.created_at,
+                a.updated_at
+            FROM articles a
+            WHERE a.user_id = $1 AND a.slug = $2
+            "#;
+        let row: Option<ArticleRow> = observe_query(
+            "article_by_user_and_slug",
+            sql,
+            sqlx::query_as(sql)
+                .bind(*user_id.as_uuid())
+                .bind(slug)
+                .fetch_optional(&self.db.pool()),
+            |row| Some(i64::from(row.is_some())),
+        )
+        .await?;
+
+        row.map(Article::try_from).transpose()
+    }
+
+    /// DSQL は楽観的同時実行制御で、同じ行を同時に書いたトランザクションはコミット時に
+    /// 40001 で失敗する（同じ記事への Webhook が重なったときなど）。読み直しからやり直す
+    async fn upsert_article(
+        &self,
+        input: UpsertArticleInput,
+    ) -> Result<UpsertResult, anyhow::Error> {
+        let mut attempt = 1;
+        loop {
+            match self.upsert_article_once(&input).await {
+                Err(e) if attempt < UPSERT_MAX_ATTEMPTS && is_occ_conflict(&e) => {
+                    tracing::warn!(
+                        slug = input.slug.as_str(),
+                        attempt,
+                        error = %e,
+                        "article upsert conflicted, retrying"
+                    );
+                    tokio::time::sleep(std::time::Duration::from_millis(100 * u64::from(attempt)))
+                        .await;
+                    attempt += 1;
+                }
+                result => return result,
             }
         }
     }

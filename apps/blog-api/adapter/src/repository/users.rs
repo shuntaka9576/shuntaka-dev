@@ -10,7 +10,7 @@ use crate::observability::observe_query;
 
 #[derive(FromRow)]
 struct UserIdRow {
-    user_id: String,
+    user_id: Uuid,
 }
 
 #[derive(new)]
@@ -27,7 +27,7 @@ impl UsersRepository for UsersRepositoryImpl {
         let sql = r#"
             SELECT user_id
             FROM users
-            WHERE github_installation_id = ?
+            WHERE github_installation_id = $1
             "#;
         let row: Option<UserIdRow> = observe_query(
             "user_by_installation_id",
@@ -39,11 +39,6 @@ impl UsersRepository for UsersRepositoryImpl {
         )
         .await?;
 
-        row.map(|r| {
-            Uuid::parse_str(&r.user_id)
-                .map(UserId::new)
-                .map_err(|e| anyhow::anyhow!("Invalid user_id UUID: {e}"))
-        })
-        .transpose()
+        Ok(row.map(|r| UserId::new(r.user_id)))
     }
 }

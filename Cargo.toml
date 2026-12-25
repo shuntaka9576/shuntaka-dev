@@ -27,9 +27,11 @@ sqlx = { version = "0.9.0", features = [
   "uuid",
   "chrono",
   "macros",
-  "mysql",
+  "postgres",
   "migrate",
 ] }
+# Aurora DSQL の IAM 認証トークンを作り、期限前に作り直してプールに渡す。occ は楽観的同時実行制御の判定
+aurora-dsql-sqlx-connector = { version = "0.2.3", features = ["pool", "occ"] }
 tokio = { version = "1.52.3", features = ["full"] }
 async-trait = "0.1.89"
 derive-new = "0.7.0"
