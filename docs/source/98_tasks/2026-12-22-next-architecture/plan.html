@@ -1,0 +1,1984 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>
+      次期構成: Mini PC・管理系・moments・検索・MCP の撤去、DSQL への移行、Better Auth
+      による認証の庭
+    </title>
+    <link rel="stylesheet" href="../../_static/htmldoc/htmldoc.css" />
+    <script src="../../_static/htmldoc/htmldoc.js"></script>
+  </head>
+  <body>
+    <!--
+      この文書の本文。index.md は {html-page} でこの HTML を埋め込むだけなので、直すときはここを直接編集する。
+      リンクはビルド後の名前（index.html）で書く。行き先が無ければ Sphinx のビルドが警告する。
+      構成が確定したら「01 への反映」の表どおりに 01_開発ドキュメント へ写す。
+    -->
+    <div class="doc-shell">
+      <nav class="toc" aria-label="目次"></nav>
+      <main class="doc document">
+        <header class="doc-head">
+          <h1>
+            次期構成: Mini PC・管理系・moments・検索・MCP の撤去、DSQL への移行、Better Auth
+            による認証の庭
+          </h1>
+          <div class="meta">
+            <span>起票日 2026-12-22</span>
+            <span>更新 2026-12-25</span>
+            <span><span class="tag open">構成検討中</span> 構成図と方針の確定待ち（Phase A）</span>
+          </div>
+          <p class="lead">
+            自宅の Mini PC クラスタ、管理系、検索、MCP をやめ、DB を TiDB から Aurora DSQL
+            に移す。そのうえで Better Auth を新しく立て、Web と iOS
+            でそれぞれに合った認証を試す。この文書で次期構成を 1 枚にまとめ、構成図を確定させる。
+          </p>
+          <div class="callout">
+            <div class="callout-title">構成が確定したら 01 に反映する</div>
+            <p>
+              この文書は作業計画（98）の断面で、決まったことの正本ではない。構成が確定したら、<a
+                href="#reflect"
+                >01 への反映</a
+              >の表どおりに 01_開発ドキュメント（構成図、ER
+              図、DB、環境構築、運用、認証）を書き換える。
+            </p>
+          </div>
+          <details>
+            <summary>関連する文書</summary>
+            <ul>
+              <li>
+                <a href="../2026-06-26-dsql-to-tidb-migration/index.html">DSQL → TiDB 移行</a
+                >（今回はこの逆向き）
+              </li>
+              <li>
+                <a href="../2026-06-29-blog-api-tidb-proxy/index.html"
+                  >blog-api: Lambda + tsnet を VPC + Fargate Proxy 構成に移行</a
+                >（撤去する tidb-proxy）
+              </li>
+              <li>
+                <a href="../2026-07-12-logs-admin-architecture/index.html"
+                  >logs 管理画面のアーキテクチャ決定</a
+                >、<a href="../2026-07-28-labs-feature/index.html">labs 機能</a>、<a
+                  href="../2026-08-18-web-todo/index.html"
+                  >web-todo</a
+                >（撤去する管理系）
+              </li>
+              <li>
+                <a href="../2026-07-15-tidb-vector-search-implementation/index.html"
+                  >TiDB Vector 検索実装</a
+                >、<a href="../2026-07-18-vector-search-pagination-redesign/index.html"
+                  >ベクトル検索ページネーションの再設計</a
+                >（閉じる検索）
+              </li>
+              <li>
+                <a href="../2026-10-30-blog-mcp-server/index.html">ブログの MCP サーバー</a>（閉じる
+                MCP）
+              </li>
+              <li>
+                <a href="../2026-10-15-lambda-web-functions-survey/index.html"
+                  >Lambda Web Functions + CloudFront OAC への移行検討</a
+                >（今の配信構成）
+              </li>
+              <li>
+                <a href="https://zenn.dev/yumemi_inc/articles/do-you-really-need-dpop"
+                  >本当にあなたのアプリケーションに DPoP 認証方式は必要ですか？</a
+                >（Web と iOS の認証方式の下敷き。2026-12-25 に読み直して反映）
+              </li>
+              <li>
+                <a href="https://zenn.dev/yumemi_inc/articles/refresh-token-in-httponly-cookie"
+                  >リフレッシュトークンを HttpOnly Cookie に入れる</a
+                >（2026-12-22 版の Web の方式の下敷き。12-25 にセッション Cookie へ変えた）
+              </li>
+              <li>
+                <a href="../2026-12-20-search-console/index.html"
+                  >Search Console で記事の正規 URL がずれた原因と開発サイトの検索対策</a
+                >（開発サイトの Basic 認証と検索対策。次期構成の前提）
+              </li>
+              <li>
+                <a href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
+                  >self-hosted runner と GitHub ホストの arm64 ランナーのビルド時間</a
+                >（ランナー移行のベンチ）
+              </li>
+              <li>
+                <a href="../../97_survey/2026-12-25-next-mcp-integration/index.html"
+                  >MCP サーバーを Next.js の /mcp に統合する案</a
+                >（MCP を閉じるので見送り）
+              </li>
+            </ul>
+          </details>
+        </header>
+
+        <section>
+          <h2 id="summary">概要</h2>
+          <div class="cards">
+            <div class="card">
+              <h3><span class="tag drop">やめる</span></h3>
+              <ul>
+                <li>自宅の Mini PC クラスタ（TiDB、PLaMo、Grafana）</li>
+                <li>Mac mini の self-hosted runner</li>
+                <li>意味検索（RAG）と MCP</li>
+                <li>moments、管理系（admin、web-todo、labs）と Cognito</li>
+                <li>tidb-proxy とログ分析のスタック、VPC</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3><span class="tag keep">移す</span></h3>
+              <ul>
+                <li>DB を TiDB から Aurora DSQL へ（stage ごとに 1 クラスタ、IAM 認証）</li>
+                <li>デプロイを GitHub ホストの <code>ubuntu-24.04-arm</code> へ</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3><span class="tag new">作る</span></h3>
+              <ul>
+                <li>Better Auth の apps/auth（<code>/api/auth</code>）</li>
+                <li>Web はセッション Cookie だけ。ブラウザにトークンを置かない</li>
+                <li>Swift の iOS アプリ。OAuth 2.1 + PKCE の Bearer</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3><span class="tag open">未決</span></h3>
+              <ul>
+                <li>サーバー側の実行基盤（Web Function に傾いている）</li>
+                <li>Web から blog-api の保護 API を呼ぶ方式</li>
+                <li>Apple Developer Program の加入時期</li>
+                <li>CSP、開発の関数を壊したときの戻し方</li>
+              </ul>
+              <p><a href="#open">未決事項の一覧</a></p>
+            </div>
+          </div>
+        </section>
+
+        <section>
+          <h2 id="background">起票理由</h2>
+          <ul class="timeline">
+            <li>
+              <span class="timeline-date">2026-12-22</span> 次の方針を決めた。
+              <ul>
+                <li>自宅の Mini PC クラスタ（GMKtec ×3）をやめる</li>
+                <li>DB を TiDB から Aurora DSQL に移す</li>
+                <li>moments を削除する</li>
+                <li>管理系の仕組み（admin.&lt;fqdn&gt;、web-todo、labs）をすべて削除する</li>
+                <li>
+                  iOS アプリを作る。認証は Better Auth で作り、Web
+                  とネイティブそれぞれに合った方式を試す庭にする。可能な限りセキュリティに注意した構成にする
+                </li>
+              </ul>
+            </li>
+            <li>
+              <span class="timeline-date">2026-12-25</span> 次のことを足した。
+              <ul>
+                <li>
+                  開発サイト（<code>shuntaka.me</code>）の Basic
+                  認証と検索対策（#918、#919）を次期構成の前提に加えた（<a href="#dev-site"
+                    >開発サイトの保護と検索対策</a
+                  >）
+                </li>
+                <li>
+                  Mac mini の self-hosted runner をやめる。ランナーが 1 台しかなく、リリース PR
+                  のマージで dev と prd
+                  のデプロイが直列に並んで本番の配信が待たされたため。デプロイは GitHub ホストの
+                  arm64 Linux ランナーに移す
+                </li>
+                <li>
+                  移行を軽くする。意味検索（RAG）と MCP
+                  を閉じてソースコードからも消し、増えた負債を先に片付ける。Better Auth
+                  は初めて使うので、移行の範囲をそこに絞る。self-hosted runner
+                  の廃止を最初にやり、移す前にビルド時間の差をベンチで測る
+                </li>
+                <li>
+                  Web Function には無料枠がない。サーバー側（blog-api と apps/auth）を通常の
+                  Lambda（Lambda Web Adapter）にして費用を抑える案を考えたが、CloudFront の OAC で
+                  Function URL に POST すると本文の SHA-256 をクライアントが送る必要がある（<a
+                    href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html"
+                    >AWS のドキュメント</a
+                  >）。Webhook とブラウザの POST が通らないので、サーバー側の実行基盤は未決にした
+                </li>
+                <li>
+                  この計画を HTML で書き直し、次期構成の ER 図を足した。tbls による ER 図はやめた
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="decisions">決定事項</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>論点</th>
+                  <th>決定</th>
+                  <th>状態</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>進め方</th>
+                  <td>
+                    負債を先に消してから移行する。Better Auth は初めて使うので、範囲をそこに絞る
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>自前ランナー</th>
+                  <td>
+                    最初にやる。デプロイを GitHub ホストの <code>ubuntu-24.04-arm</code> に移し、Mac
+                    mini の self-hosted runner を外す（公開リポジトリなので無料。Lambda と同じ arm64
+                    Linux でビルドできる）。移す前にビルド時間をベンチで比べる
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>自宅クラスタ</th>
+                  <td>廃止。TiDB、PLaMo Embedding、Grafana など k8s 上のものはすべて止める</td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>DB</th>
+                  <td>Aurora DSQL。stage ごとに 1 クラスタ</td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>検索</th>
+                  <td>
+                    閉じる。意味検索（PLaMo の埋め込みと TiDB
+                    のベクトル検索）の画面・API・埋め込みの同期をコードから消す。タグの絞り込みは残す
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>MCP</th>
+                  <td>
+                    閉じる。<code>/mcp</code>（認証なし）と <code>/auth/mcp</code>（Cognito の
+                    OAuth）の両方、mcp-server、MCP のスタックを消す
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>moments</th>
+                  <td>削除</td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>管理系</th>
+                  <td>
+                    admin-web / admin-api、web-todo、labs をすべて削除。MCP も閉じるので Cognito
+                    も消す
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>実行基盤</th>
+                  <td>
+                    apps/web（Next.js）は Web Function のまま。blog-api と apps/auth を通常の Lambda
+                    にするかは未決（<a href="#runtime">サーバー側の実行基盤</a>）
+                  </td>
+                  <td><span class="tag open">一部未決</span></td>
+                </tr>
+                <tr>
+                  <th>認証</th>
+                  <td>
+                    Better Auth を新設。Web は Better Auth のセッション Cookie
+                    だけで、ブラウザにトークンを置かない。iOS は OAuth 2.1 + PKCE（RFC 8252）の
+                    Bearer
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>モバイル</th>
+                  <td>Swift（iOS のみ）</td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+                <tr>
+                  <th>ER 図</th>
+                  <td>
+                    tbls をやめ、HTML で書く（AI が DDL
+                    から書き、ズームと関連の強調で読む）。この計画の ER 図は
+                    <a href="er.html">er.html</a>
+                  </td>
+                  <td><span class="tag ok">決定</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2 id="diagram">次期構成図</h2>
+          <figure>
+            <a href="next-architecture.drawio.png" target="_blank" rel="noopener"
+              ><img src="next-architecture.drawio.png" alt="次期構成図"
+            /></a>
+            <figcaption>
+              draw.io の PNG（図のデータを埋め込み済み）なので、draw.io
+              でそのまま開いて編集できる。クリックで原寸を開く。
+            </figcaption>
+          </figure>
+          <ul>
+            <li>
+              apps/web の SSR は、今と同じく <code>https://shuntaka.dev/api</code> 経由で blog-api
+              の公開 API を呼ぶ
+            </li>
+            <li>DSQL は blog-api の 2 関数（API 関数と Event Function）と apps/auth から使う</li>
+            <li>
+              blog-api から apps/auth への JWKS は、iOS アプリの Bearer を検証するためのもの。Web
+              はセッション Cookie なので使わない
+            </li>
+            <li>
+              Cloudinary は今と同じく OGP 画像の配信だけに使う（blog-api は署名付き URL
+              を作るだけで、API は呼ばない）
+            </li>
+            <li>
+              DSQL は Aurora、SSM は Systems Manager のアイコンで代用している（draw.io
+              に専用のアイコンがない）
+            </li>
+            <li>
+              図では blog-api の API と apps/auth を Web Function で描いている。通常の Lambda
+              にするかは未決
+            </li>
+          </ul>
+
+          <h3>今の構成との違い</h3>
+          <p>
+            今の構成は
+            <a href="../../01_開発ドキュメント/01_development.html">環境構築の構成図</a>を参照。
+          </p>
+          <ul>
+            <li>
+              VPC が無くなる。DSQL は IAM 認証の公開エンドポイントで繋がるため、tidb-proxy（squid /
+              tsnet / otel-collector / FireLens）と egress network connector が要らない。Lambda
+              はインターネットへ直接出る
+            </li>
+            <li>
+              <code>admin.&lt;fqdn&gt;</code>・<code>images.&lt;fqdn&gt;</code>・<code
+                >mcp.&lt;fqdn&gt;</code
+              >
+              の CloudFront、API Gateway、Cognito、DynamoDB、MCP 用の Secrets Manager、mcp-server
+              が無くなる（開発サイトの認証用の Secrets Manager は dev に残る）
+            </li>
+            <li>
+              意味検索（PLaMo の埋め込み、ベクトル検索）が無くなる。Webhook
+              の同期は記事の取り込みだけになる
+            </li>
+            <li>
+              図は本番（<code>shuntaka.dev</code>）を描いている。開発（<code>shuntaka.me</code>）だけにある
+              Basic 認証は<a href="../../01_開発ドキュメント/01_development.html#dev-site-routing"
+                >開発環境の差分</a
+              >の図を参照
+            </li>
+            <li>
+              <code>shuntaka.dev</code> の CloudFront に <code>/api/auth/*</code> と
+              <code>/.well-known/*</code> の behavior が増える。<code>/api/*</code>
+              より先に評価されるよう並べる。<code>/api/auth/*</code> は Cookie
+              をオリジンに渡し、キャッシュしない
+            </li>
+            <li>右側の k8s クラスタ（TiDB / PLaMo / Grafana）と Tailnet が無くなる</li>
+            <li>
+              デプロイは Mac mini の self-hosted runner ではなく、GitHub ホストの
+              <code>ubuntu-24.04-arm</code> で行う（図の右上）
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="db">DB（Aurora DSQL）</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>論点</th>
+                  <th>決定</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>クラスタ</th>
+                  <td>
+                    stage ごとに 1 つ。dev / prd を database 名で分けない。<code
+                      >main-stack.ts</code
+                    >
+                    に残っている旧 DSQL の <code>CfnCluster</code> を使い回し、prd
+                    は削除保護を有効にする
+                  </td>
+                </tr>
+                <tr>
+                  <th>スキーマ</th>
+                  <td>
+                    <code>app</code>（users / tags / articles / articles_tags /
+                    tag_article_counts）と <code>auth</code>（Better Auth）。blog の
+                    <code>users</code>（著者）と Better Auth の
+                    <code>user</code>（ログインする人）は別物として分ける
+                  </td>
+                </tr>
+                <tr>
+                  <th>接続</th>
+                  <td>
+                    IAM トークン。Rust は DSQL の SQLx 用コネクタ、Node は
+                    <code>@aws/aurora-dsql-node-postgres-connector</code>
+                  </td>
+                </tr>
+                <tr>
+                  <th>DB の権限</th>
+                  <td>
+                    DSQL のカスタムロールを IAM ロールに紐付け、blog-api は
+                    <code>app</code>、apps/auth は <code>auth</code> だけに GRANT する
+                  </td>
+                </tr>
+                <tr>
+                  <th>外部キー</th>
+                  <td>
+                    使わない（今の方針どおりアプリ側で整合を取る）。Better Auth の CLI が出す DDL
+                    は外部キーを含むので、DDL は手で書く
+                  </td>
+                </tr>
+                <tr>
+                  <th>インデックス</th>
+                  <td><code>CREATE INDEX ASYNC</code> で作る</td>
+                </tr>
+                <tr>
+                  <th>競合</th>
+                  <td>
+                    楽観的同時実行制御。<code>40001</code> は再試行する。1
+                    トランザクションで更新できる行数に上限があるので、移行の投入は小分けにする
+                  </td>
+                </tr>
+                <tr>
+                  <th><code>updated_at</code></th>
+                  <td>トリガーが無いのでアプリで入れる</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="er">ER 図</h3>
+          <p>
+            app は今の TiDB の DDL（<code>tools/dsql-cli/dsl-tidb/schema/</code> の 02〜06）を DSQL
+            の型に置いた案、auth は Better Auth v1.7.32
+            のスキーマ（コア、passkey、jwt、oauth-provider）から起こした。線は論理的な参照で、外部キー制約は張らない。表か列に重ねると関連が強調され、クリックで固定できる。
+          </p>
+          <iframe
+            class="embed"
+            src="er.html"
+            title="次期構成の ER 図（Aurora DSQL）"
+            loading="lazy"
+          ></iframe>
+          <p class="embed-links">
+            <a href="er.html" target="_blank" rel="noopener">ER 図を別のタブで全画面表示</a>
+          </p>
+
+          <h3>移行</h3>
+          <ul>
+            <li>
+              移行するのは <code>users</code> / <code>tags</code> / <code>articles</code> /
+              <code>articles_tags</code>（<code>tag_article_counts</code>
+              は投入後に集計し直す）。2026-06 の移行の逆で、TiDB から TSV を出して DSQL に入れる
+            </li>
+            <li>
+              moments・labs・todo・<code>admin_sessions</code> は移さない。<code
+                >article_embedding_chunks</code
+              >
+              は検索を閉じるので移さない
+            </li>
+            <li>
+              最終ダンプは S3 に置いてから自宅クラスタを止める（手順は
+              <a href="../2026-07-05-tidb-prd-dump/index.html">本番 TiDB の論理ダンプ手順</a>）
+            </li>
+            <li>
+              移行の前後で、記事数、サイトマップの URL の集合（2026-12-25 時点で 97 件）、各記事の
+              canonical を比べる。記事 API が 404 を返すと、記事ページは 200 +
+              <code>noindex</code> のソフト 404 になる（<a
+                href="../2026-12-20-search-console/index.html"
+                >記録</a
+              >）。HTTP の状態だけでは欠けた記事に気づけない
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="removal">撤去対象</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>区分</th>
+                  <th>対象</th>
+                  <th>主な場所</th>
+                  <th>Phase</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>self-hosted runner</th>
+                  <td>
+                    Mac mini の runner の登録、<code>reusable-deploy.yaml</code> の
+                    <code>runs-on: [self-hosted, macOS, ARM64]</code> と zizmor の無視指定、<code
+                      >brew install zig</code
+                    >
+                    など runner に残す前提の手順
+                  </td>
+                  <td>
+                    <code>.github/workflows/reusable-deploy.yaml</code>、GitHub の Settings →
+                    Actions → Runners
+                  </td>
+                  <td>B</td>
+                </tr>
+                <tr>
+                  <th>検索</th>
+                  <td>
+                    検索の画面（入力、結果、類似度の表示）、<code>/users/{name}/articles/search</code>、PLaMo
+                    の埋め込みクライアント、Webhook
+                    時の再埋め込み、<code>article_embedding_chunks</code>、tidb-embedder、embedding-bench
+                  </td>
+                  <td>
+                    <code>apps/web/src/components/Search*.tsx</code
+                    >・<code>SimilarityMeter.tsx</code>・<code>src/lib/searchQuery.ts</code>、<code
+                      >apps/blog-api</code
+                    >
+                    の embedding 関連、<code>tools/tidb-embedder</code>、<code
+                      >tools/embedding-bench</code
+                    >
+                  </td>
+                  <td>C</td>
+                </tr>
+                <tr>
+                  <th>MCP</th>
+                  <td>
+                    mcp-server（<code>/mcp</code> と
+                    <code>/auth/mcp</code
+                    >）、<code>*-st-mcp</code>（CloudFront、<code>mcp.&lt;fqdn&gt;</code>、DynamoDB
+                    の grant、Secrets Manager の鍵）、Cognito の MCP 用クライアントと managed
+                    login、デプロイの mcp の段、開発の
+                    <code>mcp</code>
+                    の資格情報（<code>/dev/shuntaka/site-auth/mcp</code>）と関数の許可
+                  </td>
+                  <td>
+                    <code>apps/mcp-server/</code
+                    >、<code>iac/aws/lib/mcp/</code>、<code>.github/workflows/reusable-deploy.yaml</code>、<code
+                      >iac/aws/lib/api/dev-site-auth*.ts</code
+                    >
+                  </td>
+                  <td>C</td>
+                </tr>
+                <tr>
+                  <th>管理画面</th>
+                  <td>
+                    <code>AdminStack</code> 一式（Cognito、admin-api Lambda、HTTP API、EventBridge
+                    の todo 生成、SPA バケット、CloudFront、Route 53 の admin / images）
+                  </td>
+                  <td>
+                    <code>iac/aws/lib/admin/</code>、<code>apps/admin-api/</code>、<code
+                      >apps/admin-web/</code
+                    >
+                  </td>
+                  <td>D</td>
+                </tr>
+                <tr>
+                  <th>web-todo</th>
+                  <td><code>todo_*</code> の 7 テーブル</td>
+                  <td><code>apps/admin-api/src/todo/</code></td>
+                  <td>D</td>
+                </tr>
+                <tr>
+                  <th>labs</th>
+                  <td>
+                    labs-web、lab 画像バケット、blog-api の lab
+                    同期（<code>LAB_REPO_FULL_NAME</code>）、<code>labs</code> /
+                    <code>lab_chapters</code>、GitHub App の lab-contents へのインストール
+                  </td>
+                  <td><code>apps/labs-web/</code>、<code>apps/blog-api</code> の labs 関連</td>
+                  <td>D</td>
+                </tr>
+                <tr>
+                  <th>moments</th>
+                  <td>
+                    <code>/users/{name}/moments</code>、apps/web の
+                    <code>/moments</code> とナビのタブ、<code>moments</code> テーブル、images
+                    バケット
+                  </td>
+                  <td>
+                    <code>apps/blog-api</code> の
+                    users_moments、<code>apps/web/src/app/moments/</code>、<code
+                      >apps/web/src/components/Moment*.tsx</code
+                    >
+                  </td>
+                  <td>D</td>
+                </tr>
+                <tr>
+                  <th>その他の TiDB 前提</th>
+                  <td>
+                    <code>admin_sessions</code
+                    >、<code>article_embedding_chunks</code>、ローカル開発の Tailnet 直結
+                  </td>
+                  <td><code>apps/blog-api/Makefile.toml</code></td>
+                  <td>E</td>
+                </tr>
+                <tr>
+                  <th>egress ゲートウェイ</th>
+                  <td>
+                    <code>st-tidb-proxy</code>（VPC、ECS Fargate、ECR、Cloud
+                    Map、squid、otel-collector、FireLens）、egress network connector、blog-api の
+                    VPC 設定と SG
+                  </td>
+                  <td>
+                    <code>iac/aws/lib/proxy/</code
+                    >、<code>iac/aws/ecspresso/</code>、<code>apps/tidb-proxy/</code>、<code
+                      >.github/workflows/deploy-tidb-proxy.yaml</code
+                    >
+                  </td>
+                  <td>E, F</td>
+                </tr>
+                <tr>
+                  <th>ログ分析</th>
+                  <td><code>st-tidb-proxy-logs</code>（S3 Tables、Firehose、Athena）</td>
+                  <td><code>iac/aws/lib/analytics/</code></td>
+                  <td>F</td>
+                </tr>
+                <tr>
+                  <th>自宅クラスタ</th>
+                  <td>
+                    GMKtec ×3 とスイッチ、k8s、TiDB（blog_dev / blog_prd）、PLaMo Embedding、Grafana
+                    / Prometheus / NgMonitoring
+                  </td>
+                  <td>
+                    <code>cluster/</code>、<code
+                      >docs/source/01_開発ドキュメント/02_cluster.md</code
+                    >
+                  </td>
+                  <td>F</td>
+                </tr>
+                <tr>
+                  <th>Tailscale</th>
+                  <td>
+                    tidb-proxy の <code>tag:proxy</code> デバイスと ACL、OAuth
+                    クライアント（<code>/shared/shuntaka/tailscale/*</code>）
+                  </td>
+                  <td>Tailscale の管理画面、SSM</td>
+                  <td>F</td>
+                </tr>
+                <tr>
+                  <th>TiDB 用ツール</th>
+                  <td>tidb-seeder、<code>dsql-cli/dsl-tidb</code>（移行が終わってから）</td>
+                  <td><code>tools/</code></td>
+                  <td>F</td>
+                </tr>
+                <tr>
+                  <th>tbls</th>
+                  <td>tbls の設定と生成物、<code>doc-gen</code>。ER 図は HTML で書く</td>
+                  <td>
+                    <code>docs/.tbls.yaml</code>、<code
+                      >docs/source/01_開発ドキュメント/05_db/</code
+                    >
+                  </td>
+                  <td><span class="tag ok">済</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            prd の images バケット・lab 画像バケット・Cognito ユーザープールは <code>RETAIN</code> /
+            削除保護付きなので、スタックを消しても残る。中身を退避してから手で消す。
+          </p>
+          <p>
+            MCP も閉じるので、Cognito を残す理由（<code>/auth/mcp</code>
+            のログイン）は無くなった。MCP
+            のスタックが管理画面のスタック（Cognito）に依存しているので、MCP を先に消し（Phase
+            C）、管理画面と一緒に Cognito を消す（Phase D）。
+          </p>
+        </section>
+
+        <section>
+          <h2 id="keep">残すもの</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>対象</th>
+                  <th>変わる点</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th><code>shuntaka.dev</code> の CloudFront + apps/web</th>
+                  <td>
+                    <code>/api/auth/*</code> と <code>/.well-known/*</code> の behavior
+                    を足す。検索の画面を消す。apps/web は Web Function のまま
+                  </td>
+                </tr>
+                <tr>
+                  <th>blog-api（API 関数 + Event Function）</th>
+                  <td>
+                    sqlx を MySQL から Postgres（DSQL）へ。VPC を外す。検索の API
+                    と埋め込みを消す。API を通常の Lambda に替えるかは未決
+                  </td>
+                </tr>
+                <tr>
+                  <th>Cloudinary（OGP 画像）、GitHub App</th>
+                  <td>lab-contents へのインストールを外す</td>
+                </tr>
+                <tr>
+                  <th>Route 53、ワイルドカード証明書</th>
+                  <td>admin / images / mcp のレコードを消す</td>
+                </tr>
+                <tr>
+                  <th>CloudWatch のダッシュボードと <code>/health/db</code> の監視</th>
+                  <td>tidb-proxy のパネルを消す。<code>/health/db</code> は DSQL を叩く</td>
+                </tr>
+                <tr>
+                  <th>OIDC のデプロイロール、tagpr のリリース</th>
+                  <td>
+                    デプロイ対象のスタックから tidb-proxy / logs / admin / mcp を外す。ランナーを
+                    GitHub ホストに替える
+                  </td>
+                </tr>
+                <tr>
+                  <th>開発サイトの Basic 認証（<code>d-st-site-auth</code>、dev のみ）</th>
+                  <td>
+                    <code>viewer</code> と <code>web</code> を残し、<code>mcp</code>
+                    の資格情報を消す。関数から moments と MCP の許可を外し、iOS の経路の例外を足す
+                  </td>
+                </tr>
+                <tr>
+                  <th>検索対策（canonical、robots.txt、サイトマップ）</th>
+                  <td>変わらない。新しいページにも同じ方針を当てる</td>
+                </tr>
+                <tr>
+                  <th>計測（GTM、GA4、Clarity）</th>
+                  <td>
+                    残す。認証のページでは読み込まない（<a href="#security">セキュリティ方針</a
+                    >）。Clarity がアプリと GTM の両方から読み込まれているのを直す
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2 id="search">検索（閉じる）</h2>
+          <p>
+            2026-12-25 に意味検索を閉じることにした。PLaMo
+            の埋め込みは自宅クラスタと一緒に消え、DSQL は pgvector を含む拡張に対応していない（<a
+              href="https://docs.aws.amazon.com/ja_jp/aurora-dsql/latest/userguide/working-with-postgresql-compatibility-unsupported-features.html"
+              >Aurora DSQL でサポートされていない PostgreSQL 機能</a
+            >）。2026-12-22 の版では Ruri v3 と S3 Vectors
+            に載せ替える案だったが、移行を軽くするため載せ替えない。
+          </p>
+          <ul>
+            <li>
+              画面の検索（入力、結果、類似度の表示）、blog-api の
+              <code>/users/{name}/articles/search</code>、埋め込みのクライアント、Webhook
+              時の再埋め込みを消す
+            </li>
+            <li>タグでの絞り込みは検索ではないので残す</li>
+            <li>
+              再開するときは、この文書の 2026-12-22 版の案（<code>cl-nagoya/ruri-v3-130m</code> を
+              Lambda のコンテナで動かし、ベクトルは S3 Vectors に置く）から検討し直す
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="auth">認証（Better Auth）</h2>
+
+          <h3 id="auth-overview">全体像</h3>
+          <p>
+            Better Auth を <code>apps/auth</code>（Hono + Better Auth、Node.js
+            24）として動かし、<code>https://shuntaka.dev/api/auth</code> に置く。実行基盤（Web
+            Function か通常の Lambda か）は未決。apps/web と同じオリジンなので
+            <code>__Host-</code> の Cookie が使える。ログインの要求はキャッシュできないので、通常の
+            Lambda にする場合もコールドスタートは許す。
+          </p>
+          <p>
+            Better Auth は初めて使うので、範囲を Web のログインとアカウント画面、iOS の OAuth
+            に絞る。クライアントごとに方式を分ける。2026-12-25 に
+            <a href="https://zenn.dev/yumemi_inc/articles/do-you-really-need-dpop">DPoP の記事</a
+            >を読み直して、Web の方式を変えた。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>クライアント</th>
+                  <th>方式</th>
+                  <th>ブラウザ・端末に置くもの</th>
+                  <th>API の呼び方</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Web（apps/web）</th>
+                  <td>Better Auth のセッション。同じオリジンなので OAuth を使わない</td>
+                  <td>
+                    <code>__Host-</code> のセッション
+                    Cookie（HttpOnly、Secure、SameSite=Lax）だけ。トークンは置かない
+                  </td>
+                  <td><code>/api/auth/*</code> に Cookie が自動で付く</td>
+                </tr>
+                <tr>
+                  <th>iOS（Swift）</th>
+                  <td>OAuth 2.1 認可コード + PKCE S256（RFC 8252）。ASWebAuthenticationSession</td>
+                  <td>
+                    refresh token は
+                    Keychain（<code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>）、access
+                    token はメモリ
+                  </td>
+                  <td>
+                    <code>Authorization: Bearer</code>（JWT 10 分）。blog-api が JWKS で検証する
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>ログインの手段はすべてのクライアントで共通にする。</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>手段</th>
+                  <th>扱い</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>パスキー</th>
+                  <td>
+                    主にこれを使う。rpID は <code>shuntaka.dev</code>、userVerification は required
+                  </td>
+                </tr>
+                <tr>
+                  <th>GitHub</th>
+                  <td>初回の登録と、パスキーを失くしたときの回復用</td>
+                </tr>
+                <tr>
+                  <th>パスワード</th>
+                  <td>
+                    持たない。メール送信の基盤も持たないので、マジックリンクやメールの OTP
+                    も使わない
+                  </td>
+                </tr>
+                <tr>
+                  <th>サインアップ</th>
+                  <td>
+                    許可リスト（当面は自分だけ）。開放するときは rate limit とボット対策を見直す
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            セッション Cookie は、GitHub ログインの戻り（別サイトからのトップレベル遷移）と iOS の
+            authorize で送られる必要があるため SameSite=Lax にする。
+          </p>
+
+          <h3 id="auth-web">Web（セッション Cookie）</h3>
+          <p>
+            Web は Better Auth と同じオリジンにあり、IdP も OAuth
+            も挟まない。記事によると、この場合は HttpOnly のセッション Cookie
+            で足りる。トークンをブラウザに置かなければ、XSS
+            でトークンを持ち出されることもない。当面守る機能はアカウント画面（プロフィール、セッション、パスキー）だけで、Better
+            Auth 自身の API で足りる。
+          </p>
+          <details>
+            <summary>経緯（2026-12-22 版の方式からの変更）</summary>
+            <p>
+              2026-12-22 の版では、<a
+                href="https://zenn.dev/yumemi_inc/articles/refresh-token-in-httponly-cookie"
+                >リフレッシュトークンの記事</a
+              >の方式にしていた。refresh token を HttpOnly Cookie に、access token を JS
+              のメモリに置き、blog-api には Bearer で送る形で、Web から blog-api の保護 API
+              を呼ぶ前提だった。当面その API は無いので、トークンをやめてセッション Cookie
+              にした。Bearer を使わないので、開発サイトの Basic 認証と
+              <code>Authorization</code> がぶつかる問題も Web では起きない。
+            </p>
+          </details>
+          <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant B as ブラウザ（apps/web）
+  participant A as apps/auth（/api/auth）
+  participant D as DSQL（auth スキーマ）
+  B->>A: POST パスキーでサインイン（WebAuthn）
+  A->>A: Origin が shuntaka.dev か確かめる
+  A->>D: 新しいセッションを作る（ログインのたびに ID を変える）
+  A-->>B: Set-Cookie __Host- のセッション（HttpOnly, Secure, SameSite=Lax）
+  B->>A: アカウント画面からセッションの取得、パスキーやセッションの管理（変更は POST）
+  A->>D: セッションを引き、絶対期限を確かめる
+  A-->>B: 200
+  B->>A: POST ログアウト
+  A->>D: セッションを消す
+  A-->>B: Cookie を消す
+</pre>
+          <ul>
+            <li>
+              apps/web のページはこれまでどおりキャッシュし、ログイン状態は SSR
+              で扱わない。ログイン後の UI はクライアントで描く
+            </li>
+            <li>
+              状態を変える要求は POST だけにし、GET に副作用を持たせない。Origin を Better Auth の
+              <code>trustedOrigins</code> で確かめる
+            </li>
+            <li>
+              セッションには、延長しても越えない絶対期限を持たせる。Better Auth の
+              <code>expiresIn</code> と <code>updateAge</code> は延長する仕組みなので、<code
+                >disableSessionRefresh</code
+              >
+              で延長を止める案を確かめる（<a href="#verify">要検証</a>）
+            </li>
+            <li>
+              将来 Web から blog-api の保護 API
+              を呼ぶときも、ブラウザにトークンを渡さない。方式は未決事項に置く
+            </li>
+          </ul>
+
+          <h3 id="auth-ios">iOS（OAuth 2.1 + PKCE）</h3>
+          <p>
+            アプリは公開クライアント（<code>token_endpoint_auth_method: none</code>）として Better
+            Auth の oauth-provider に登録する。ログイン画面は WebView
+            に埋め込まず、ASWebAuthenticationSession で Safari の画面を使う（RFC 8252）。
+          </p>
+          <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant App as iOS アプリ
+  participant S as ASWebAuthenticationSession
+  participant A as apps/auth（/api/auth）
+  participant R as リソースサーバー（blog-api）
+  App->>App: code_verifier と state を作る
+  App->>S: authorize の URL を開く（code_challenge S256、resource、scope に offline_access）
+  S->>A: GET /api/auth/oauth2/authorize
+  A-->>S: ログイン画面（パスキー / GitHub）
+  S->>A: ログイン
+  A-->>S: 302 redirect_uri（code と state）
+  S-->>App: コールバックで code を受け取る（経路は下記）
+  App->>A: POST /api/auth/oauth2/token（code と code_verifier）
+  A-->>App: access token と refresh token
+  App->>App: refresh token を Keychain、access token はメモリ
+  App->>R: Authorization: Bearer access token
+  App->>A: 期限切れで refresh_token grant（ローテーション）
+</pre>
+          <ul>
+            <li>
+              コールバックの経路は下の「開発者アカウントとコールバックの経路」に書く。最終的には
+              Associated Domains で関連付けた HTTPS（Universal Link）にする
+            </li>
+            <li>Keychain は端末だけに置き、iCloud キーチェーンに同期しない</li>
+            <li>
+              Bearer で足りる。<a
+                href="https://zenn.dev/yumemi_inc/articles/do-you-really-need-dpop"
+                >DPoP の記事</a
+              >も、ネイティブアプリは Web の XSS がほぼ無いので、多くは Bearer
+              で十分としている。Secure Enclave の鍵に縛る DPoP は庭で後から試す
+            </li>
+            <li>
+              refresh token のローテーション、再利用の検知、絶対期限は Better Auth の oauth-provider
+              で確かめる（<a href="#verify">要検証</a>）
+            </li>
+          </ul>
+
+          <h4 id="auth-ios-callback">開発者アカウントとコールバックの経路</h4>
+          <p>
+            ログインからアプリに戻るコールバックには 2 つの経路がある。どちらを使えるかは Apple
+            Developer Program（年 99 ドル）に入っているかで決まる。
+          </p>
+          <details>
+            <summary>経緯</summary>
+            <ul>
+              <li>
+                2026-12-22 の時点では、Universal Link の HTTPS コールバック（経路
+                2）だけで設計した。カスタム URL
+                スキームは、ほかのアプリも同じスキームを名乗れるため（RFC 8252 の 8.6）
+              </li>
+              <li>
+                2026-12-25 に、個人のアプリで Apple Developer Program が要るかを確かめた。HTTPS
+                コールバックの host は「アプリに関連付けたドメイン」でなければならない（<a
+                  href="https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)"
+                  ><code>https(host:path:)</code></a
+                >）。その関連付けに使う Associated Domains は、無料のアカウントでは使えない。経路 2
+                は有料が前提だった
+              </li>
+              <li>
+                無料のアカウントで使える iOS の機能は App Groups、Background Modes、Data
+                Protection、HealthKit、HomeKit、Inter-App Audio、Keychain Sharing、Maps、Wireless
+                Accessory Configuration の 9 つだけ（<a
+                  href="https://developer.apple.com/help/account/reference/supported-capabilities-ios"
+                  >Supported capabilities (iOS)</a
+                >）。Associated Domains、App Attest、Push Notifications、Sign in with Apple
+                は含まれない。Keychain に保存するだけなら機能の追加は要らない
+              </li>
+            </ul>
+          </details>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>項目</th>
+                  <th>経路 1: 無料のアカウント + カスタム URL スキーム</th>
+                  <th>経路 2: Apple Developer Program + Universal Link</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>費用</th>
+                  <td>無料</td>
+                  <td>年 99 ドル</td>
+                </tr>
+                <tr>
+                  <th>redirect_uri</th>
+                  <td>
+                    <code>dev.shuntaka.app:/oauth/callback</code>（RFC 8252 の
+                    7.1。自分のドメインを逆にしたスキーム）
+                  </td>
+                  <td><code>https://shuntaka.dev/ios/callback</code></td>
+                </tr>
+                <tr>
+                  <th>ASWebAuthenticationSession</th>
+                  <td><code>callback: .customScheme("dev.shuntaka.app")</code></td>
+                  <td>
+                    <code>callback: .https(host: "shuntaka.dev", path: "/ios/callback")</code>。iOS
+                    17.4 以上
+                  </td>
+                </tr>
+                <tr>
+                  <th>アプリの設定</th>
+                  <td>
+                    要らない。スキームを Info.plist
+                    に登録しなくても、セッションがコールバックを受け取る
+                  </td>
+                  <td>
+                    Associated Domains に <code>applinks:shuntaka.dev</code> と
+                    <code>webcredentials:shuntaka.dev</code>
+                  </td>
+                </tr>
+                <tr>
+                  <th>サーバーの設定</th>
+                  <td>Better Auth の iOS クライアントにこの redirect_uri を登録する</td>
+                  <td>
+                    同じく登録する。加えて <code>/.well-known/apple-app-site-association</code> を
+                    apps/auth から返す
+                  </td>
+                </tr>
+                <tr>
+                  <th>横取り</th>
+                  <td>
+                    コールバックはセッションが直接受け取り、OS
+                    経由でほかのアプリに渡らない。ただし、ほかのアプリが同じ client_id
+                    とスキームで自分のセッションを開けば、クライアントになりすませる
+                  </td>
+                  <td>
+                    関連付けたドメインを OS が確かめるので、ほかのアプリはこのコールバックを使えない
+                  </td>
+                </tr>
+                <tr>
+                  <th>横取りへの対策</th>
+                  <td>
+                    PKCE S256 + state。authorize で同意画面を省かない（RFC 8252 の
+                    8.6）。ログインはパスキーなので、なりすましたアプリでも本人の操作が要る
+                  </td>
+                  <td>PKCE S256 + state</td>
+                </tr>
+                <tr>
+                  <th>ログイン画面のパスキー</th>
+                  <td>
+                    使える見込み。ログイン画面は Web なので、rpID <code>shuntaka.dev</code> の
+                    WebAuthn になる（要検証）
+                  </td>
+                  <td>使える</td>
+                </tr>
+                <tr>
+                  <th>ネイティブのパスキー</th>
+                  <td>使えない</td>
+                  <td>使える（<code>webcredentials</code>）</td>
+                </tr>
+                <tr>
+                  <th>App Attest</th>
+                  <td>使えない</td>
+                  <td>使える</td>
+                </tr>
+                <tr>
+                  <th>実機に入れたアプリの期限</th>
+                  <td>7 日。毎週 Xcode から入れ直す</td>
+                  <td>開発用のプロビジョニングプロファイルで 1 年</td>
+                </tr>
+                <tr>
+                  <th>上限</th>
+                  <td>
+                    端末は 3 台、1 台に入れられるアプリは 3 つ、App ID は 10 個。端末と App ID
+                    の登録は 7 日で切れる（<a
+                      href="https://developer.apple.com/support/compare-memberships/"
+                      >Compare memberships</a
+                    >）
+                  </td>
+                  <td>個人で使う範囲では気にしなくてよい</td>
+                </tr>
+                <tr>
+                  <th>配布</th>
+                  <td>できない。TestFlight も使えない</td>
+                  <td>TestFlight、App Store</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            経路 2 の apple-app-site-association は次の形にする。Team ID は加入後に決まり、bundle ID
+            の <code>dev.shuntaka.app</code> は仮。
+          </p>
+          <pre><code>{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["&lt;Team ID&gt;.dev.shuntaka.app"],
+        "components": [{ "/": "/ios/callback" }]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["&lt;Team ID&gt;.dev.shuntaka.app"]
+  }
+}</code></pre>
+          <ul>
+            <li>
+              <code>Content-Type: application/json</code> で、リダイレクトせずに返す。Apple は自分の
+              CDN を経由して取りに来る
+            </li>
+            <li>
+              CloudFront では <code>/.well-known/apple-app-site-association</code> を apps/auth
+              に向ける
+            </li>
+          </ul>
+          <p>
+            経路 1 から経路 2 に移るときは次の順にする。加入する時期は<a href="#open">未決事項</a
+            >に置く。
+          </p>
+          <ol>
+            <li>Apple Developer Program に入り、アプリに Associated Domains を付ける</li>
+            <li>apple-app-site-association を出す</li>
+            <li>
+              Better Auth の iOS クライアントに HTTPS の redirect_uri を足す（redirect_uri
+              は完全一致で比べる）
+            </li>
+            <li>アプリのコールバックを <code>.https(host:path:)</code> に替える</li>
+            <li>
+              アプリが移ったら、カスタムスキームの redirect_uri を消す。残すとなりすましの経路が残る
+            </li>
+          </ol>
+
+          <h3 id="security">セキュリティ方針</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>脅威・論点</th>
+                  <th>対策</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>フィッシング</th>
+                  <td>パスキーを主にする。パスワードを持たない</td>
+                </tr>
+                <tr>
+                  <th>XSS</th>
+                  <td>
+                    Web はブラウザにトークンを置かない（HttpOnly のセッション Cookie だけ）。XSS
+                    が動いている間の操作はどの方式でも防げないので、CSP と出力のエスケープで防ぐ
+                  </td>
+                </tr>
+                <tr>
+                  <th>CSRF</th>
+                  <td>
+                    状態を変える要求は POST だけ。Origin を検証する（Better Auth の
+                    <code>trustedOrigins</code>）。SameSite=Lax
+                  </td>
+                </tr>
+                <tr>
+                  <th>サブドメインからの Cookie 上書き</th>
+                  <td><code>__Host-</code> 接頭辞。Domain 属性は付けない</td>
+                </tr>
+                <tr>
+                  <th>セッション固定</th>
+                  <td>ログインのたびに新しいセッションを作る</td>
+                </tr>
+                <tr>
+                  <th>セッションの盗用</th>
+                  <td>
+                    絶対期限を持たせる。アカウント画面でセッションを一覧して失効できる。DBSC
+                    は庭で試す
+                  </td>
+                </tr>
+                <tr>
+                  <th>iOS の refresh token の盗用</th>
+                  <td>
+                    ローテーション + 再利用検知（同じクライアントの分をまとめて失効）+
+                    絶対期限。Keychain（ThisDeviceOnly）
+                  </td>
+                </tr>
+                <tr>
+                  <th>ネイティブのリダイレクト横取り</th>
+                  <td>
+                    PKCE S256 + state。経路 1（カスタムスキーム）では同意画面を省かない。経路 2 で
+                    Universal Link の HTTPS コールバックにする
+                  </td>
+                </tr>
+                <tr>
+                  <th>トークンの使い回し</th>
+                  <td><code>aud</code> を blog-api に限る（RFC 8707 の resource）</td>
+                </tr>
+                <tr>
+                  <th>トークンの形式</th>
+                  <td>
+                    JWT（<code>typ: at+jwt</code>、RFC 9068）。blog-api は iss / aud / exp / typ を
+                    JWKS で検証する
+                  </td>
+                </tr>
+                <tr>
+                  <th>計測タグへの漏洩</th>
+                  <td>
+                    認証のページ（ログイン、アカウント、<code>/ios/callback</code>）では
+                    GTM・GA4・Clarity を読み込まない。GA4 は
+                    <code>page_view</code> で URL をクエリごと送り（2026-12-25 に確認）、Clarity
+                    は画面を記録するため
+                  </td>
+                </tr>
+                <tr>
+                  <th>ログからの漏洩</th>
+                  <td>
+                    Cookie と Authorization をアプリのログに出さない。CloudFront の標準ログで Cookie
+                    を記録しない
+                  </td>
+                </tr>
+                <tr>
+                  <th>DB の権限</th>
+                  <td>DSQL のロールを IAM ロールに紐付け、スキーマ単位で GRANT する</td>
+                </tr>
+                <tr>
+                  <th>総当たり</th>
+                  <td>Better Auth の rate limit（DSQL に保存）</td>
+                </tr>
+                <tr>
+                  <th>秘密情報</th>
+                  <td>
+                    <code>BETTER_AUTH_SECRET</code> と GitHub OAuth のシークレットは SSM
+                    SecureString。VPC が無いので Lambda から直接読める
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="garden">庭で後から試すこと</h3>
+          <ul>
+            <li>
+              DPoP（RFC 9449）で iOS の refresh token を Secure Enclave の鍵に縛る。Better Auth
+              が対応していなければ自前で実装する
+            </li>
+            <li>
+              App Attest で正規のアプリからの要求かを確かめる（Apple Developer Program が要る）
+            </li>
+            <li>
+              iOS ネイティブのパスキー（ASAuthorizationController +
+              <code>webcredentials:shuntaka.dev</code>。Apple Developer Program が要る）
+            </li>
+            <li>
+              Web の DBSC（Device Bound Session Credentials）で、セッション Cookie を端末の鍵に縛る
+            </li>
+            <li>
+              Web でトークンを扱う方式（2026-12-22 版の、refresh token を HttpOnly Cookie
+              に置く方式）や BFF との比較。blog-api の保護 API を Web から呼ぶ必要が出たら
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="dev-site">開発サイトの保護と検索対策</h2>
+          <p>
+            2026-12-25 に、開発サイト <code>shuntaka.me</code> を Basic 認証で保護し、本番の
+            canonical・robots.txt・サイトマップを直した（<a
+              href="../2026-12-20-search-console/index.html"
+              >経緯</a
+            >、#918、#919、#922）。Google が本番の記事の代わりに開発側の同じ記事を正規 URL
+            に選んでいたため。次期構成はこれをそのまま前提にする。
+          </p>
+
+          <h3>引き継ぐもの</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>対象</th>
+                  <th>次期構成での扱い</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th><code>d-st-site-auth</code>（パスワード、照合用ハッシュの取り込み、KVS）</th>
+                  <td>
+                    dev だけに残す。本番には作らない。MCP を閉じるので
+                    <code>mcp</code> のパスワードを消し、<code>viewer</code> と <code>web</code> の
+                    2 つにする
+                  </td>
+                </tr>
+                <tr>
+                  <th>開発の CloudFront の viewer-request 関数（Web 用と API 用）</th>
+                  <td>残す。moments と MCP の許可を外し、iOS の経路の例外を足す</td>
+                </tr>
+                <tr>
+                  <th>資格情報の使い分け</th>
+                  <td>
+                    残す（<code>viewer</code> は閲覧者、<code>web</code> は Web のビルドと SSR）
+                  </td>
+                </tr>
+                <tr>
+                  <th>canonical、robots.txt、サイトマップ</th>
+                  <td>
+                    残す（各ページが自身の URL、robots.txt の
+                    <code>Allow: /_next/static/</code
+                    >、サイトマップの全件取得）。ログイン・アカウント・<code>/ios/callback</code>
+                    など新しいページは <code>noindex</code> にし、サイトマップに載せない。<code
+                      >/api/</code
+                    >
+                    は robots.txt で拒否済み
+                  </td>
+                </tr>
+                <tr>
+                  <th>配信後の確認</th>
+                  <td>
+                    残す。本番は未認証で 200、canonical、robots.txt、サイトマップの件数、JS・CSS
+                    の取得、GA4 の <code>page_view</code>。開発は未認証で 401。ページを変えた Phase
+                    では Search Console の公開 URL テストも見る（手順は<a
+                      href="../2026-12-20-search-console/index.html"
+                      >記録</a
+                    >）
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>ぶつかる点</h3>
+          <p>
+            開発の関数は <code>Authorization: Basic</code> を確かめ、オリジンへ送る前に
+            <code>Authorization</code> を消す。Web はセッション Cookie にしたので、Bearer
+            とぶつかるのは iOS だけになった。Basic を持たないクライアント（iOS アプリ、Apple の
+            CDN）は残る。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>次期構成で増えるもの</th>
+                  <th>ぶつかる点</th>
+                  <th>案</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Better Auth（<code>/api/auth/*</code>）のブラウザからの利用</th>
+                  <td>
+                    画面の遷移と同一オリジンの fetch には、ブラウザが覚えた Basic
+                    が付くので通る見込み。セッション Cookie は関数が消さない
+                  </td>
+                  <td>例外を足さない（要検証）</td>
+                </tr>
+                <tr>
+                  <th>iOS アプリ</th>
+                  <td>
+                    ログイン画面は ASWebAuthenticationSession で Basic
+                    を入力できる。アプリから直接呼ぶ token エンドポイントとリソース API には Basic
+                    が無い。開発用のパスワードをアプリに埋め込みたくない
+                  </td>
+                  <td>
+                    token エンドポイント（<code>POST /api/auth/oauth2/token</code
+                    >）を例外にする。code + PKCE か refresh token で認証される。リソース API は
+                    Bearer の形（JWT の 3 つの部分）だけを関数で確かめて通し、<code
+                      >Authorization</code
+                    >
+                    を消さずに転送する。署名・<code>aud</code>・期限の検証は blog-api
+                    が必ず行う。経路 2 の apple-app-site-association も例外にする
+                  </td>
+                </tr>
+                <tr>
+                  <th>moments と MCP の削除</th>
+                  <td>
+                    関数が <code>web</code> の資格情報に <code>/api/users/shuntaka/moments</code> の
+                    GET を、<code>mcp</code> の資格情報に記事 API を許している
+                  </td>
+                  <td>消す Phase で、関数とテストから外す</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            例外にするのは、記事の本文を返さず、下流で別の方法で認証される経路だけにする（Webhook は
+            HMAC、token は PKCE か refresh token、iOS のリソース API は JWT）。ページと公開記事の
+            API は、未認証なら今までどおり 401
+            を返す。クローラーから開発の本文を隠すという目的は変わらない。
+          </p>
+
+          <h3>2026-12-25 の 503 から引き継ぐこと</h3>
+          <p>
+            #918 の配信で、開発サイトがすべて 503 になった。CloudFront Functions（JS 2.0）が
+            <code>catch {</code>（引数を省いた catch）を構文エラーとして扱ったため。Node の VM
+            を使うテストでは通っていた。直すには再デプロイが要るが、Web
+            のビルド（<code>generateStaticParams</code>）が稼働中の開発 API
+            から記事を取るので、壊れたサイトに依存してデプロイも失敗した。関数だけを AWS
+            で直接直して復旧した（<a href="../2026-12-20-search-console/index.html">記録</a>）。
+          </p>
+          <ul>
+            <li>
+              関数を変える Phase（moments と MCP の削除、iOS の例外）では、公開前に
+              <code>TestFunction</code> で確かめる。未認証の
+              401、例外の経路が通ること、計算量を見る。Node のテストだけで判断しない
+            </li>
+            <li>
+              デプロイの成否は CDK の終了状態だけで決めない。実際のサイトと API の応答で確かめる
+            </li>
+            <li>
+              Web のビルドが開発 API
+              に依存する循環は、次期構成でも残る。関数を壊したときの戻し方を先に決める（未決事項）
+            </li>
+          </ul>
+
+          <h3>2026-12-25 の本番配信から引き継ぐこと</h3>
+          <ul>
+            <li>
+              tagpr が作るリリース PR
+              のチェックが、毎回承認待ち（<code>action_required</code>）になる。人が再実行するまでマージできず、#898
+              も再実行で通した。ランナーを移す Phase B で原因と直し方を調べる
+            </li>
+            <li>
+              self-hosted runner が 1 台なので、dev と prd のデプロイが直列に並んだ。concurrency は
+              stage ごと（<code>deploy-dev</code>、<code>deploy-prd</code>）なので、GitHub
+              ホストに移せば並んで走る
+            </li>
+            <li>
+              記事 API が 404 を返すと、記事ページは 200 + <code>noindex</code> のソフト 404
+              になる（<code>/page/N</code> の範囲外も同じ）。DSQL への移行で記事が欠けても HTTP
+              の状態では気づけないので、記事数とサイトマップで確かめる
+            </li>
+            <li>
+              Search Console は 2026-12-28 以降に、再クロール後の確認がある（<a
+                href="../2026-12-20-search-console/index.html"
+                >記録</a
+              >の「次の確認」）。記事の URL を変える変更はしない
+            </li>
+            <li>
+              計測タグは、認証のページで読み込まない（<a href="#security">セキュリティ方針</a>）
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="open">未決事項</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>論点</th>
+                  <th>案</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>サーバー側の実行基盤</th>
+                  <td>
+                    下の<a href="#runtime">比較</a>。2026-12-25 時点では (1) Web Function
+                    のままに傾いている
+                  </td>
+                </tr>
+                <tr>
+                  <th>認証で守る機能</th>
+                  <td>
+                    当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS
+                    と Web で共有する機能（あとで読むなど）を足すかは別途決める
+                  </td>
+                </tr>
+                <tr>
+                  <th>Web から blog-api の保護 API を呼ぶ方式</th>
+                  <td>
+                    要るようになったら決める。案は (1) apps/auth が BFF として中継する、(2) blog-api
+                    がセッションを apps/auth に照会する。どちらもブラウザにトークンを渡さない
+                  </td>
+                </tr>
+                <tr>
+                  <th>iOS アプリの範囲</th>
+                  <td>公開 API での記事の閲覧 + ログイン + アカウント画面から始める</td>
+                </tr>
+                <tr>
+                  <th>Apple Developer Program の加入時期</th>
+                  <td>
+                    経路 1（無料 + カスタムスキーム）で Phase I を始め、Better Auth
+                    との接続を確かめる。Universal Link・ネイティブのパスキー・App Attest
+                    を試す段階で加入して経路 2 に移る
+                  </td>
+                </tr>
+                <tr>
+                  <th>開発の関数を壊したときの戻し方</th>
+                  <td>
+                    Web のビルドが開発 API を読むので、関数が壊れるとデプロイで直せない。案は 2
+                    つ。(1) 今回のように関数だけを AWS で先に直す手順を文書に残す。(2) dev
+                    のビルドでは記事の事前生成が API の失敗で止まらないようにする
+                  </td>
+                </tr>
+                <tr>
+                  <th>開発の関数に足す例外の範囲</th>
+                  <td>
+                    「ぶつかる点」の案で進める。例外の経路は記事の本文を返さず、下流で認証されるものに限る
+                  </td>
+                </tr>
+                <tr>
+                  <th>計装</th>
+                  <td>
+                    otel-collector が無くなる。まずは Lambda
+                    標準のログ・メトリクスに寄せ、トレースが要るなら CloudWatch の OTLP
+                    エンドポイントへ直接送る
+                  </td>
+                </tr>
+                <tr>
+                  <th>CSP</th>
+                  <td>
+                    Next.js の nonce
+                    はページの動的レンダリングが要り、キャッシュと両立しない。CloudFront
+                    のレスポンスヘッダーポリシーとハッシュで組めるか調べる。GTM・GA4・Clarity
+                    の読み込み（GTM はインラインのスクリプトを入れる）も許す必要がある
+                  </td>
+                </tr>
+                <tr>
+                  <th>保護ルートの置き場所</th>
+                  <td>
+                    iOS 用に blog-api に <code>/api/me/*</code> を足す想定。Authorization が
+                    blog-api に届かなければ、Bearer を別のヘッダーに移すか、繋ぎ方を変える
+                  </td>
+                </tr>
+                <tr>
+                  <th>リリース PR のチェックの承認待ち</th>
+                  <td>原因は未確認。Phase B で調べる</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="runtime">サーバー側の実行基盤（blog-api と apps/auth）</h3>
+          <p>
+            Web Function には無料枠がない。Next.js（apps/web）はコールドスタートが厳しいので Web
+            Function に残す。サーバー側をどこで動かすかを比べる。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>案</th>
+                  <th>POST（Webhook、ブラウザ）</th>
+                  <th>費用</th>
+                  <th>そのほか</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>(1) Web Function のまま <span class="tag open">傾き</span></th>
+                  <td>今と同じく通る</td>
+                  <td>無料枠がない</td>
+                  <td>今の配信構成をそのまま使える</td>
+                </tr>
+                <tr>
+                  <th>(2) 通常の Lambda + Function URL + OAC</th>
+                  <td>
+                    通らない。POST・PUT は本文の SHA-256 をクライアントが
+                    <code>x-amz-content-sha256</code> で送る必要があり、Lambda
+                    は署名なしの本文を受け付けない（<a
+                      href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-lambda.html"
+                      >AWS のドキュメント</a
+                    >）
+                  </td>
+                  <td>無料枠がある</td>
+                  <td>Lambda@Edge でハッシュを付ける回避策は、費用と us-east-1 への配置が増える</td>
+                </tr>
+                <tr>
+                  <th>(3) 通常の Lambda + Function URL（認証なし）</th>
+                  <td>通る</td>
+                  <td>無料枠がある</td>
+                  <td>
+                    OAC を使わず、CloudFront が付ける秘密のヘッダーをアプリで確かめる。URL
+                    は公開になり、直接叩かれても Lambda
+                    は起動するので、同時実行数の上限で費用を抑える
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2 id="verify">要検証</h2>
+
+          <h3>実行基盤と配信</h3>
+          <ul class="checks">
+            <li>
+              iOS が送る viewer の <code>Authorization: Bearer</code> が blog-api まで残るか（<a
+                href="../2026-10-15-lambda-web-functions-survey/index.html"
+                >移行検討</a
+              >の「未検証事項」と同じ論点）。Function URL の OAC には viewer の Authorization
+              を上書きしない設定（<code>no-override</code>）があり、キャッシュポリシーに
+              Authorization を入れる必要がある
+            </li>
+            <li>
+              費用。今のリクエスト数で、Web Function と通常の Lambda
+              の月額を見積もる（サーバー側の実行基盤を決める材料）
+            </li>
+            <li>
+              通常の Lambda にする場合のコールドスタート。Rust の API（musl の静的バイナリ + Lambda
+              Web Adapter）と Better Auth（Node.js）の初回の応答時間
+            </li>
+          </ul>
+
+          <h3>Better Auth</h3>
+          <p class="muted">
+            2026-12-25 に Better Auth のドキュメントとソース（v1.7.32）で分かったことを添えた。
+          </p>
+          <ul class="checks">
+            <li>
+              セッションの絶対期限。<code>expiresIn</code>（既定 7 日）は、使ったときに
+              <code>updateAge</code> を過ぎていれば今から延び直す。<code
+                >disableSessionRefresh</code
+              >
+              で延長を止めれば <code>expiresIn</code> が絶対期限になる見込み（<a
+                href="https://www.better-auth.com/docs/concepts/session-management"
+                >セッション管理</a
+              >）。延長なしで使い勝手が足りるかも見る
+            </li>
+            <li>ログインのたびに新しいセッションを作るか（セッション固定）</li>
+            <li>
+              Cookie の名前は <code>${prefix}.${name}</code>（既定の prefix は
+              <code>better-auth</code>）で、<code>advanced.cookies</code> で Cookie
+              ごとに名前と属性を変えられる（<a
+                href="https://www.better-auth.com/docs/concepts/cookies"
+                >Cookie</a
+              >）。<code>__Host-</code> はドキュメントに無いので、すべての Cookie を
+              <code>__Host-</code>（Secure、Path=/、Domain なし）にそろえられるかを確かめる
+            </li>
+            <li>
+              oauth-provider の refresh token。ドキュメントでは、更新のたびに新しい token
+              に替わり、ローテーション済みの token が再提示されると、その利用者のそのクライアントの
+              refresh token がすべて失効する（<a
+                href="https://www.better-auth.com/docs/plugins/oauth-provider/tokens"
+                >Tokens</a
+              >）。期限（<code>refreshTokenExpiresIn</code>、既定 30
+              日）は更新のたびに延び、絶対期限の設定は見当たらない。refresh token の
+              <code>authTime</code>
+              の列から絶対期限を決める案を試す。再送の猶予（<code>refreshTokenReuseInterval</code>）は既定の
+              0 のままにする
+            </li>
+            <li>
+              iOS を公開クライアント（<code>tokenEndpointAuthMethod: none</code
+              >）として登録できるか。blog-api を
+              resource（<code>oauthResource</code>）として登録するか
+            </li>
+          </ul>
+
+          <h3>DSQL</h3>
+          <ul class="checks">
+            <li>
+              Better Auth の <code>string[]</code> と
+              <code>json</code> の列（scopes、redirectUris、metadata など）を DSQL のどの型に置くか
+            </li>
+            <li>Better Auth の id（既定は文字列）を uuid にそろえるか</li>
+            <li>
+              記事の <code>content</code> と <code>content_html</code> が、DSQL
+              の行と列の大きさの上限に収まるか（最大の記事で確かめる）
+            </li>
+            <li>
+              TiDB の <code>DATETIME(6)</code>（タイムゾーンなし）から
+              <code>timestamptz</code> へ写すときの扱い
+            </li>
+          </ul>
+
+          <h3>iOS と開発サイト</h3>
+          <ul class="checks">
+            <li>
+              経路 1 で、ASWebAuthenticationSession のログイン画面からパスキー（rpID
+              <code>shuntaka.dev</code>）でログインできるか
+            </li>
+            <li>
+              経路 2 で、<code>.https(host:path:)</code> のコールバックに要る Associated Domains
+              のサービスが <code>applinks</code> と <code>webcredentials</code> のどちらか。Apple
+              のドキュメントは「アプリに関連付けたドメイン」としか書いていない
+            </li>
+            <li>
+              経路 2 で、<code>/ios/callback</code> への 302
+              をセッションが読み込まずに受け取るか。読み込むなら code がクエリで CloudFront
+              のログに残るので、そのパスはログでクエリを落とす
+            </li>
+            <li>
+              開発サイトで、同一オリジンの fetch（<code>/api/auth/*</code>）にブラウザが覚えた Basic
+              を付けるか（Chrome と Safari）
+            </li>
+            <li>開発サイトで、ASWebAuthenticationSession のログイン画面に Basic の入力が出るか</li>
+            <li>
+              開発の関数で iOS の Bearer を残して転送したとき、OAC の署名と両立してオリジンに届くか
+            </li>
+          </ul>
+
+          <h3>ランナー</h3>
+          <ul class="checks">
+            <li>
+              <code>ubuntu-24.04-arm</code> でのビルド時間と、キャッシュ（cargo、Docker
+              のレイヤー、node_modules）の持ち方（<a
+                href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
+                >ベンチ</a
+              >で測る）
+            </li>
+            <li>
+              Mac mini に残っている前提を外せるか。<code>brew install zig</code> と cargo-zigbuild
+              の再利用をやめ、arm64 Linux 上で
+              <code>aarch64-unknown-linux-musl</code> を直接ビルドする（musl-tools か zig
+              を毎回入れる）。Docker のビルドもそのまま動くか
+            </li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 id="phases">実装フェーズ</h2>
+          <p>
+            上から順に進める。B は独立していて最初にやる。C と D で負債を消してから、E 以降の移行と
+            Better Auth に進む。開発の関数を変える Phase では、TestFunction で確かめてから公開する。
+          </p>
+          <ol class="phases">
+            <li data-phase="A">
+              <span class="phase-title">構成図と方針の確定（この文書）</span>
+              確定したら <a href="#reflect">01 への反映</a>を行う
+            </li>
+            <li data-phase="B" class="is-next">
+              <span class="phase-title">self-hosted runner をやめる</span>
+              先に Mac mini と <code>ubuntu-24.04-arm</code> のビルド時間をベンチで比べ（<a
+                href="../../97_survey/2026-12-25-github-hosted-arm-runner/index.html"
+                >ベンチ</a
+              >）、デプロイを移してから runner の登録を外す。リリース PR
+              のチェックの承認待ちもここで調べる
+            </li>
+            <li data-phase="C">
+              <span class="phase-title">検索と MCP を閉じる</span>
+              検索の画面と API、埋め込み、mcp-server、MCP のスタック、開発の
+              <code>mcp</code> の資格情報と関数の許可を消す
+            </li>
+            <li data-phase="D">
+              <span class="phase-title"
+                >moments・labs・web-todo・admin 画面を Cognito ごと消す</span
+              >
+              開発の関数とテストから moments の許可を外す
+            </li>
+            <li data-phase="E">
+              <span class="phase-title">DSQL への移行</span>
+              DSQL のスキーマ（<code>app</code>）とデータ移行、blog-api の Postgres 化と VPC
+              の取り外し。移行の前後で記事数・サイトマップ・canonical を比べる
+            </li>
+            <li data-phase="F">
+              <span class="phase-title">tidb-proxy とログ分析のスタックを消す</span>
+              自宅クラスタは最終ダンプを S3 に置いてから止める
+            </li>
+            <li data-phase="G">
+              <span class="phase-title">サーバー側の実行基盤を決める</span>
+              通常の Lambda にするなら、blog-api の API を Web Function から替える
+            </li>
+            <li data-phase="H">
+              <span class="phase-title">apps/auth と Web のセッション Cookie</span>
+              Better Auth（<code>auth</code> スキーマ、パスキー / GitHub）を Phase G
+              で決めた実行基盤で作り、アカウント画面を作る。ログイン・アカウント画面は
+              <code>noindex</code> で、計測タグを読み込まない
+            </li>
+            <li data-phase="I">
+              <span class="phase-title">iOS アプリ</span>
+              ASWebAuthenticationSession + PKCE、Keychain。開発の関数に token
+              エンドポイントとリソース API の Bearer の例外を足す。経路 1 で始め、Apple Developer
+              Program に入ったら Associated Domains を付けて経路 2 に移る。経路 2 では開発の関数に
+              apple-app-site-association の例外を足す
+            </li>
+            <li data-phase="J">
+              <span class="phase-title">後片付け</span>
+              <a href="#reflect">01 への反映</a>の残りと <code>CLAUDE.md</code> を仕上げる。prd
+              の残ったバケットとユーザープールを退避してから消す
+            </li>
+          </ol>
+        </section>
+
+        <section>
+          <h2 id="reflect">01 への反映</h2>
+          <p>
+            01_開発ドキュメントは「今の断面」で、日々の判断はこの文書（98）にためている。構成が確定したら（Phase
+            A）、下の表の内容を 01 に写す。撤去や移行がまだ終わっていない部分は、その Phase で 01
+            の今の記述を差し替える。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>01 の文書</th>
+                  <th>反映する内容</th>
+                  <th>時期</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th><code>01_development.md</code>（構成図）</th>
+                  <td>
+                    <code>assets/architecture.drawio.png</code>
+                    をこの文書の構成図で置き換える。開発環境の差分の図（<code>assets/architecture-dev.drawio.png</code>）から
+                    MCP と moments の経路を外し、iOS の例外を足す
+                  </td>
+                  <td>A</td>
+                </tr>
+                <tr>
+                  <th><code>03_database.md</code>、<code>05_db/er.html</code></th>
+                  <td>
+                    ER 図をこの文書の <a href="er.html">er.html</a> で置き換え、TiDB の説明を
+                    DSQL（スキーマと権限、IAM 認証、<code>CREATE INDEX ASYNC</code>、<code
+                      >40001</code
+                    >
+                    の再試行）に替える。DDL の置き場所も替える
+                  </td>
+                  <td>A（図）、E（本文）</td>
+                </tr>
+                <tr>
+                  <th>認証（新しい文書）</th>
+                  <td>
+                    認証の全体像、Web のセッション Cookie、iOS の OAuth
+                    とコールバックの経路、セキュリティ方針、開発サイトの例外を、決まった形で起こす
+                  </td>
+                  <td>A、H、I</td>
+                </tr>
+                <tr>
+                  <th><code>01_development.md</code>（環境構築・デプロイ）</th>
+                  <td>
+                    Tailnet 直結、tidb-proxy、ログ分析、admin / mcp のデプロイ手順を消し、DSQL
+                    への接続（IAM トークン）と GitHub ホストのランナーでのデプロイにする
+                  </td>
+                  <td>B〜F</td>
+                </tr>
+                <tr>
+                  <th><code>02_cluster.md</code></th>
+                  <td>自宅クラスタの構築手順。止めたら廃止と書いて残すか、消すかを決める</td>
+                  <td>F</td>
+                </tr>
+                <tr>
+                  <th><code>04_operations.md</code></th>
+                  <td>
+                    TiDB のクエリ、ノードの再起動、Athena の手順を消し、DSQL と Lambda
+                    のログの見方にする
+                  </td>
+                  <td>E、F</td>
+                </tr>
+                <tr>
+                  <th><code>CLAUDE.md</code></th>
+                  <td>Architecture、Database、Cluster Operations の節を次期構成に合わせる</td>
+                  <td>J</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section>
+          <h2 id="log">作業ログ</h2>
+          <details open>
+            <summary>2026-12-25</summary>
+            <ul>
+              <li>
+                個人のアプリで Apple Developer Program が要るかを確かめた。設計どおりの Universal
+                Link の HTTPS コールバック、ネイティブのパスキー、App Attest
+                は、どれも無料のアカウントでは使えない機能（Associated Domains、App
+                Attest）に依存していた
+              </li>
+              <li>
+                確かめた資料は
+                <a
+                  href="https://developer.apple.com/help/account/reference/supported-capabilities-ios"
+                  >Supported capabilities (iOS)</a
+                >、<a
+                  href="https://developer.apple.com/documentation/authenticationservices/aswebauthenticationsession/callback/https(host:path:)"
+                  ><code>ASWebAuthenticationSession.Callback.https(host:path:)</code></a
+                >、<a href="https://developer.apple.com/support/compare-memberships/"
+                  >Compare memberships</a
+                >、<a href="https://developer.apple.com/programs/">Apple Developer Program</a>（年
+                99 ドル）。対応表はテキストでは取れなかったので、ブラウザで表を読んだ
+              </li>
+              <li>
+                コールバックを 2 つの経路（無料 + カスタムスキーム、有料 + Universal
+                Link）に分けて書き、移り方と加入時期の案を足した
+              </li>
+              <li>
+                開発サイトの Basic
+                認証と検索対策（#918、#919）を次期構成の前提に加えた。開発の関数が
+                <code>Authorization</code> を Basic に使うので、Better Auth の
+                Bearer、iOS、MCP、apple-app-site-association
+                とぶつかる点を洗い出し、例外の案を書いた。同日の 503 の教訓（関数は TestFunction
+                で確かめる、ビルドが開発 API に依存する循環）も引き継いだ
+              </li>
+              <li>
+                self-hosted runner をやめることにした。#898 のマージで dev（#1045）と prd
+                のデプロイが Mac mini 1
+                台に直列で並び、本番の配信が待たされた。リポジトリは公開なので GitHub ホストの arm64
+                Linux ランナーを無料で使える。構成図の Mac mini を GitHub
+                Actions（<code>ubuntu-24.04-arm</code>）に替えた
+              </li>
+              <li>
+                移行を軽くすることにした。意味検索と MCP を閉じてコードからも消し、初めて使う Better
+                Auth に範囲を絞る。self-hosted runner の廃止を最初の Phase
+                にし、移す前にビルド時間のベンチを取る
+              </li>
+              <li>
+                MCP を閉じるので、Cognito も管理画面と一緒に消せるようになった。tidb-proxy
+                とログ分析のスタックは、最終ダンプを S3 に置いてから自宅クラスタを止める順のまま
+              </li>
+              <li>
+                <a href="https://zenn.dev/yumemi_inc/articles/do-you-really-need-dpop"
+                  >DPoP の記事</a
+                >（2026-12-22 公開）を読み直し、Web をセッション Cookie だけにした。Bearer は iOS
+                だけに残り、開発サイトの Basic 認証とぶつかるのも iOS の経路だけになった
+              </li>
+              <li>
+                Web Function に無料枠がないので、blog-api と apps/auth を通常の Lambda（Lambda Web
+                Adapter）にする案を考えた。CloudFront の OAC で守る Function URL は、POST・PUT
+                の本文の SHA-256 をクライアントに求める（AWS のドキュメントで確認）。GitHub の
+                Webhook とブラウザの POST が通らないので、サーバー側の実行基盤は未決にした。apps/web
+                は Web Function のまま
+              </li>
+              <li>
+                SEO 対応の本番配信（#898、<code>2026.1224.0</code>）と Search Console・GA
+                の確認（#922）から、リリース PR の承認待ち、ソフト 404、計測タグの扱いを引き継いだ
+              </li>
+              <li>構成図から MCP と検索（Ruri、S3 Vectors）を外した</li>
+              <li>
+                この計画を Markdown から HTML に書き直した（Sphinx の
+                <code>{html-page}</code> で埋め込む）。次期構成の ER 図を HTML（<a href="er.html"
+                  >er.html</a
+                >）で書いた。auth の表は Better Auth v1.7.32 のソースで列と参照を確かめた。tbls
+                による ER 図はやめ、設定・<code>doc-gen</code>・生成物を消した。生成物には web-todo
+                の 7 表が入っておらず、DDL とずれていた
+              </li>
+              <li>
+                Better Auth のドキュメントを読み、要検証を更新した。refresh token
+                のローテーションと再利用の検知はドキュメントにある。絶対期限は、セッションも refresh
+                token も設定が見当たらない
+              </li>
+            </ul>
+          </details>
+          <details>
+            <summary>2026-12-22</summary>
+            <ul>
+              <li>方針を決め、次期構成を整理した</li>
+              <li>
+                検索は Ruri v3 を使う。DSQL は pgvector を含む拡張に対応していないので、ベクトルは
+                S3 Vectors に置く（2026-12-25 に検索を閉じたので取りやめ）
+              </li>
+              <li>
+                モバイルは Swift（iOS のみ）。Better Auth のクライアント SDK は使えないので、標準の
+                OAuth 2.1 + PKCE で繋ぐ
+              </li>
+            </ul>
+          </details>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

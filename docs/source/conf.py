@@ -1,3 +1,9 @@
+import sys
+from pathlib import Path
+
+# HTML で直接書いた文書を載せるローカル拡張（_ext/html_pages.py）
+sys.path.insert(0, str(Path(__file__).parent / "_ext"))
+
 project = "shuntaka"
 copyright = "2024, classmethod"
 
@@ -6,6 +12,7 @@ extensions = [
     "myst_parser",
     "sphinx_copybutton",
     "sphinx_last_updated_by_git",
+    "html_pages",
 ]
 
 exclude_patterns = []

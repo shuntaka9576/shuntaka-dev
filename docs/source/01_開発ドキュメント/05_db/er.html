@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TiDB（blog_dev / blog_prd）の ER 図</title>
+    <link rel="stylesheet" href="../../_static/htmldoc/er.css" />
+    <script src="../../_static/htmldoc/er.js" defer></script>
+  </head>
+  <body>
+    <!--
+      今の TiDB の ER 図。正本は tools/dsql-cli/dsl-tidb/schema/ の DDL（ALTER を当てたあとの形）で、表を変えたらこの図も直す。
+      書き方は _static/htmldoc/er.js の先頭を参照。tbls の生成はやめた（2026-12-25）。
+      次期構成（Aurora DSQL）の案は 98_tasks/2026-12-22-next-architecture/er.html。
+    -->
+    <div class="er" data-title="TiDB（blog_dev / blog_prd）の ER 図">
+      <div class="er-canvas">
+        <div class="er-area" data-group="blog" style="--tone: #2f855a">
+          ブログ<small>blog-api</small>
+        </div>
+        <div class="er-area" data-group="search" style="--tone: #6a3fb5">
+          意味検索<small>blog-api。PLaMo の埋め込み</small>
+        </div>
+        <div class="er-area" data-group="moments" style="--tone: #c2185b">
+          moments<small>blog-api</small>
+        </div>
+        <div class="er-area" data-group="admin" style="--tone: #5f6b7a">
+          管理画面<small>admin-api</small>
+        </div>
+        <div class="er-area" data-group="labs" style="--tone: #c05621">
+          labs<small>blog-api の同期、admin-api</small>
+        </div>
+        <div class="er-area" data-group="todo" style="--tone: #0e7490">
+          web-todo<small>admin-api</small>
+        </div>
+
+        <!-- ブログ -->
+        <article
+          class="er-table"
+          data-table="users"
+          data-group="blog"
+          style="left: 40px; top: 600px"
+        >
+          <h2>users<small>著者</small></h2>
+          <ul>
+            <li class="pk"><b>user_id</b><i>char(36)</i></li>
+            <li class="uk"><b>name</b><i>varchar(255)</i></li>
+            <li class="uk"><b>email</b><i>varchar(255)</i></li>
+            <li class="uk null"><b>github_installation_id</b><i>bigint</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>ブログの著者。ほとんどの表が user_id で参照する</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="articles"
+          data-group="blog"
+          style="left: 400px; top: 80px"
+        >
+          <h2>articles<small>記事</small></h2>
+          <ul>
+            <li class="pk"><b>article_id</b><i>char(36)</i></li>
+            <li><b>title</b><i>varchar(500)</i></li>
+            <li class="uk"><b>slug</b><i>varchar(255)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>content</b><i>longtext</i></li>
+            <li class="null"><b>content_html</b><i>longtext</i></li>
+            <li class="null"><b>thumbnail</b><i>text</i></li>
+            <li><b>description</b><i>text</i></li>
+            <li><b>status</b><i>varchar(20)</i></li>
+            <li class="null"><b>type</b><i>varchar(50)</i></li>
+            <li class="null"><b>published_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>
+            一覧は (user_id, status, type, published_at, article_id)
+            のインデックスで引く。content_html は Webhook の取り込み時に作る。status は
+            draft・review・scheduled・published・archived で、値はアプリで確かめる
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="articles_tags"
+          data-group="blog"
+          style="left: 760px; top: 220px"
+        >
+          <h2>articles_tags<small>記事とタグ</small></h2>
+          <ul>
+            <li class="pk" data-ref="articles.article_id"><b>article_id</b><i>char(36)</i></li>
+            <li class="pk" data-ref="tags.tag_id"><b>tag_id</b><i>char(36)</i></li>
+          </ul>
+          <p>末端のタグだけに張る</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="tags"
+          data-group="blog"
+          style="left: 1060px; top: 380px"
+        >
+          <h2>tags<small>タグ（3 階層まで）</small></h2>
+          <ul>
+            <li class="pk"><b>tag_id</b><i>char(36)</i></li>
+            <li class="uk"><b>name</b><i>varchar(255)</i></li>
+            <li class="null" data-ref="tags.tag_id"><b>parent_tag_id</b><i>char(36)</i></li>
+          </ul>
+          <p>WITH RECURSIVE でフルパス（aws/lambda/snapstart）にする。深さの上限はアプリで守る</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="tag_article_counts"
+          data-group="blog"
+          style="left: 760px; top: 600px"
+        >
+          <h2>tag_article_counts<small>タグ別の記事数</small></h2>
+          <ul>
+            <li class="pk" data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li class="pk"><b>type</b><i>varchar(20)</i></li>
+            <li class="pk" data-ref="tags.tag_id"><b>tag_id</b><i>char(36)</i></li>
+            <li><b>article_count</b><i>bigint</i></li>
+          </ul>
+          <p>タグの絞り込みの件数。記事の取り込みで数え直す</p>
+        </article>
+
+        <!-- 意味検索 -->
+        <article
+          class="er-table"
+          data-table="article_embedding_chunks"
+          data-group="search"
+          style="left: 1480px; top: 80px"
+        >
+          <h2>article_embedding_chunks<small>記事の埋め込み</small></h2>
+          <ul>
+            <li class="pk"><b>chunk_id</b><i>char(36)</i></li>
+            <li class="uk" data-ref="articles.article_id"><b>article_id</b><i>char(36)</i></li>
+            <li class="uk"><b>chunk_index</b><i>int unsigned</i></li>
+            <li class="null"><b>heading</b><i>varchar(1000)</i></li>
+            <li><b>content</b><i>longtext</i></li>
+            <li><b>token_count</b><i>int unsigned</i></li>
+            <li><b>chunking_version</b><i>varchar(64)</i></li>
+            <li><b>source_hash</b><i>char(64)</i></li>
+            <li><b>embedding</b><i>vector(2048)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>(article_id, chunk_index) で一意。TiFlash のレプリカを 1 つ持つ</p>
+        </article>
+
+        <!-- moments -->
+        <article
+          class="er-table"
+          data-table="moments"
+          data-group="moments"
+          style="left: 40px; top: 960px"
+        >
+          <h2>moments<small>写真のひとこと</small></h2>
+          <ul>
+            <li class="pk"><b>moment_id</b><i>char(26)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>text</b><i>varchar(180)</i></li>
+            <li><b>image_key</b><i>varchar(255)</i></li>
+            <li><b>fastener</b><i>enum('clip','tape')</i></li>
+            <li class="null"><b>fastener_color</b><i>enum(…)</i></li>
+            <li><b>status</b><i>enum('published','draft')</i></li>
+            <li><b>captured_at</b><i>datetime(6)</i></li>
+            <li class="null"><b>published_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>moment_id は ULID。captured_at（撮影時刻）で並べる</p>
+        </article>
+
+        <!-- 管理画面 -->
+        <article
+          class="er-table"
+          data-table="admin_sessions"
+          data-group="admin"
+          style="left: 40px; top: 1420px"
+        >
+          <h2>admin_sessions<small>管理画面のセッション</small></h2>
+          <ul>
+            <li class="pk"><b>sid</b><i>varchar(64)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>access_token</b><i>text</i></li>
+            <li><b>id_token</b><i>text</i></li>
+            <li><b>refresh_token</b><i>text</i></li>
+            <li><b>expires_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>Cognito のトークンを持つ。user_id はログイン時に users.name から引く</p>
+        </article>
+
+        <!-- labs -->
+        <article
+          class="er-table"
+          data-table="labs"
+          data-group="labs"
+          style="left: 480px; top: 960px"
+        >
+          <h2>labs<small>ハンズオン教材</small></h2>
+          <ul>
+            <li class="pk"><b>lab_id</b><i>char(36)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li class="uk"><b>slug</b><i>varchar(255)</i></li>
+            <li><b>title</b><i>varchar(500)</i></li>
+            <li class="null"><b>summary</b><i>text</i></li>
+            <li><b>published</b><i>tinyint(1)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>lab-contents リポジトリの config.yaml から同期する</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="lab_chapters"
+          data-group="labs"
+          style="left: 480px; top: 1260px"
+        >
+          <h2>lab_chapters<small>章</small></h2>
+          <ul>
+            <li class="pk"><b>chapter_id</b><i>char(36)</i></li>
+            <li class="uk" data-ref="labs.lab_id"><b>lab_id</b><i>char(36)</i></li>
+            <li class="uk"><b>slug</b><i>varchar(255)</i></li>
+            <li><b>title</b><i>varchar(500)</i></li>
+            <li><b>position</b><i>int</i></li>
+            <li><b>content</b><i>longtext</i></li>
+            <li class="null"><b>content_html</b><i>longtext</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>(lab_id, slug) で一意。position は config.yaml の章の順</p>
+        </article>
+
+        <!-- web-todo -->
+        <article
+          class="er-table"
+          data-table="todo_template_items"
+          data-group="todo"
+          style="left: 920px; top: 960px"
+        >
+          <h2>todo_template_items<small>毎日の雛形</small></h2>
+          <ul>
+            <li class="pk"><b>template_item_id</b><i>char(26)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>period</b><i>enum('morning','bedtime')</i></li>
+            <li class="null" data-ref="todo_template_items.template_item_id">
+              <b>parent_template_item_id</b><i>char(26)</i>
+            </li>
+            <li><b>title</b><i>varchar(1000)</i></li>
+            <li><b>position</b><i>int</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_daily_items"
+          data-group="todo"
+          style="left: 1340px; top: 960px"
+        >
+          <h2>todo_daily_items<small>その日のチェックリスト</small></h2>
+          <ul>
+            <li class="pk"><b>daily_item_id</b><i>char(26)</i></li>
+            <li class="uk" data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li class="uk"><b>todo_date</b><i>date</i></li>
+            <li class="uk" data-ref="todo_template_items.template_item_id">
+              <b>source_template_id</b><i>char(26)</i>
+            </li>
+            <li class="null" data-ref="todo_daily_items.daily_item_id">
+              <b>parent_daily_item_id</b><i>char(26)</i>
+            </li>
+            <li><b>period</b><i>enum('morning','bedtime')</i></li>
+            <li><b>title</b><i>varchar(1000)</i></li>
+            <li><b>position</b><i>int</i></li>
+            <li class="null"><b>completed_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>
+            daily_item_id は user・日付・雛形から決まる。(user_id, todo_date, source_template_id)
+            で一意
+          </p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_settings"
+          data-group="todo"
+          style="left: 1760px; top: 960px"
+        >
+          <h2>todo_settings<small>設定</small></h2>
+          <ul>
+            <li class="pk" data-ref="users.user_id" data-card="1:1">
+              <b>user_id</b><i>char(36)</i>
+            </li>
+            <li><b>timezone</b><i>varchar(64)</i></li>
+            <li><b>generation_time</b><i>char(5)</i></li>
+            <li><b>source_markdown</b><i>longtext</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>1 人に 1 行。generation_time（HH:mm）に、その日の項目を作る</p>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_morning_achievements"
+          data-group="todo"
+          style="left: 2140px; top: 960px"
+        >
+          <h2>todo_morning_achievements<small>朝の振り返り</small></h2>
+          <ul>
+            <li class="pk"><b>achievement_id</b><i>char(26)</i></li>
+            <li class="uk" data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li class="uk"><b>achievement_date</b><i>date</i></li>
+            <li><b>parenting_load</b><i>varchar(10)</i></li>
+            <li><b>free_minutes</b><i>smallint</i></li>
+            <li><b>allocation</b><i>varchar(20)</i></li>
+            <li class="null"><b>note</b><i>varchar(2000)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_meals"
+          data-group="todo"
+          style="left: 920px; top: 1300px"
+        >
+          <h2>todo_meals<small>献立</small></h2>
+          <ul>
+            <li class="pk"><b>meal_id</b><i>char(26)</i></li>
+            <li class="uk" data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li class="uk"><b>meal_date</b><i>date</i></li>
+            <li class="uk"><b>meal_type</b><i>enum('breakfast','lunch','dinner')</i></li>
+            <li><b>content</b><i>varchar(1000)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_shopping_items"
+          data-group="todo"
+          style="left: 1340px; top: 1380px"
+        >
+          <h2>todo_shopping_items<small>買い物リスト</small></h2>
+          <ul>
+            <li class="pk"><b>shopping_item_id</b><i>char(26)</i></li>
+            <li class="uk" data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>name</b><i>varchar(500)</i></li>
+            <li class="uk"><b>normalized_name</b><i>varchar(500)</i></li>
+            <li class="null"><b>quantity</b><i>varchar(255)</i></li>
+            <li class="null"><b>completed_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+        </article>
+
+        <article
+          class="er-table"
+          data-table="todo_quick_items"
+          data-group="todo"
+          style="left: 1760px; top: 1300px"
+        >
+          <h2>todo_quick_items<small>すぐやること・ネタ</small></h2>
+          <ul>
+            <li class="pk"><b>quick_item_id</b><i>char(26)</i></li>
+            <li data-ref="users.user_id"><b>user_id</b><i>char(36)</i></li>
+            <li><b>category</b><i>varchar(20)</i></li>
+            <li><b>title</b><i>varchar(1000)</i></li>
+            <li class="null"><b>completed_at</b><i>datetime(6)</i></li>
+            <li><b>created_at</b><i>datetime(6)</i></li>
+            <li><b>updated_at</b><i>datetime(6)</i></li>
+          </ul>
+          <p>category は task か blog_idea</p>
+        </article>
+
+        <aside class="er-memo" style="left: 40px; top: 80px">
+          <p><b>この図の前提</b></p>
+          <ul>
+            <li>
+              正本は <code>tools/dsql-cli/dsl-tidb/schema/</code> の DDL（ALTER
+              を当てたあとの形）。表を変えたらこの図も直す
+            </li>
+            <li>線は論理的な参照。外部キー制約は張らず、アプリで整合を取る</li>
+            <li>blog_dev と blog_prd は同じスキーマ</li>
+            <li>UQ は一意キー（複数列の一意キーは、その列すべてに付く）</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </body>
+</html>
