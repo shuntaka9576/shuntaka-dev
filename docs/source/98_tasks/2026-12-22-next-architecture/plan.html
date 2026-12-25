@@ -1740,11 +1740,11 @@ sequenceDiagram
               >）。GitHub 側の登録は 2026-12-25 に外した。Mac mini が手元に戻ったときにやる
             </li>
             <li>
-              リリース PR のチェックを承認なしで走らせるか。tagpr が <code>GITHUB_TOKEN</code> で
-              push するため、チェックの起動主が <code>github-actions[bot]</code>
-              になり、承認待ち（<code>action_required</code>）で止まる。App
-              <code>shuntaka-dev-utils</code> に Pull requests の書き込みを足し、tagpr をその App
-              のトークンで動かせば解消する。今は PR の画面で承認するか、再実行で走らせる
+              リリース PR のチェックが承認なしで走るか。tagpr が <code>GITHUB_TOKEN</code> で push
+              していたため、チェックの起動主が <code>github-actions[bot]</code>
+              になり、承認待ち（<code>action_required</code>）で止まっていた。tagpr を App
+              <code>shuntaka-dev-utils</code> のトークンで動かすようにした（App には Pull requests
+              の書き込みがすでに付いていた）。次にリリース PR が更新されたときに確かめる
             </li>
             <li>
               <code>Cargo.lock</code>
@@ -1775,8 +1775,8 @@ sequenceDiagram
               >の結果に沿って、Event Function のイメージを zigbuild のバイナリのコピーにし、cargo と
               Next.js のキャッシュを持たせ、<code>ubuntu-24.04-arm</code>
               にデプロイを移した（#923。2026.1225.0 で dev と prd を確認済み）。runner の GitHub
-              側の登録を外し、01 の文書を直した。リリース PR
-              のチェックの承認待ちは原因がわかった（<a href="#verify">要検証</a>）。残りは Mac mini
+              側の登録を外し、01 の文書を直した。リリース PR のチェックの承認待ちは、tagpr を App
+              のトークンで動かして解消する（<a href="#verify">要検証</a>）。残りは Mac mini
               でサービスを止めることだけ
             </li>
             <li data-phase="C">
@@ -2001,7 +2001,8 @@ sequenceDiagram
                 リリース 2026.1225.0 で、dev と prd を GitHub ホストで同時に配信した。Mac mini の
                 runner の登録を GitHub から外した。リリース PR の CI が <code>vp lint</code>
                 の順番で落ちる件を #924 で直し、チェックが承認待ちになる原因（tagpr の
-                <code>GITHUB_TOKEN</code>）を調べた
+                <code>GITHUB_TOKEN</code>）を調べた。tagpr を App
+                <code>shuntaka-dev-utils</code> のトークンで動かすようにした
               </li>
             </ul>
           </details>

@@ -17,12 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # CalVer タグの push と GitHub Release 作成のため
-      pull-requests: write # リリース PR の作成・更新のため
-      issues: read # リリース PR のラベル参照のため
+      contents: read # checkout のため。タグ、Release、リリース PR は App トークンで操作する
     outputs:
       tag: ${{ steps.tagpr.outputs.tag }}
     steps:
+      # GITHUB_TOKEN で push したリリース PR では、チェック（CI など）が承認待ち
+      # (action_required) で止まる。App トークンで push し、チェックをそのまま走らせる
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@v3.2.0
+        with:
+          app-id: ${{ vars.SHUNTAKA_DEV_UTILS_APP_ID }}
+          private-key: ${{ secrets.SHUNTAKA_DEV_UTILS_PRIVATE_KEY }}
+          repositories: |
+            shuntaka-dev
+          permission-contents: write # CalVer タグの push、GitHub Release 作成、リリース PR ブランチの push
+          permission-pull-requests: write # リリース PR の作成・更新とラベル参照
+
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
@@ -31,10 +42,10 @@ jobs:
         id: tagpr
         uses: Songmu/tagpr@v1.20.1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
 
-  # GITHUB_TOKEN が打ったタグでは on: push: tags の別ワークフローが起動しないため、
-  # 本番デプロイはタグ作成と同一ワークフローの後続ジョブとして実行する。
+  # 本番デプロイはタグ作成と同一ワークフローの後続ジョブとして実行する（GITHUB_TOKEN で
+  # タグを打っていたころ、on: push: tags の別ワークフローが起動しなかった名残り）。
   # 公開サイト (apps/web) も main stack の CloudFront + Web Function に含まれる
   deploy-prd:
     name: Deploy prd (CDK)

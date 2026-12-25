@@ -138,19 +138,14 @@ claude mcp add --transport http blog-local http://localhost:43008/auth/mcp
 
 リリースは [tagpr](https://github.com/Songmu/tagpr) のリリース PR マージで行う。main へのマージごとに tagpr（`.github/workflows/tagpr.yaml`）がリリース PR を自動作成・追従し、マージすると CalVer タグ（例: `2026.0711.0`、形式は `.tagpr` で定義）と GitHub Release が作られ、同一ワークフローの後続ジョブが prd CDK（公開サイトを含む）をデプロイする。main push では dev CDK（shuntaka.me）へ自動デプロイする。どちらも GitHub ホストの `ubuntu-24.04-arm` で走り、cargo と Next.js のキャッシュを `actions/cache` で持つ。
 
-tagpr が `GITHUB_TOKEN` で PR を作成できるよう、GitHub 設定の「Allow GitHub Actions to create and approve pull requests」を有効にしておく（`.github/infra.yaml` の `actions.can_approve_pull_requests: true` に対応。`gh infra apply` は ruleset の required status checks を消すため、この設定だけを gh api で変更する）。
+tagpr は GitHub App（下の「GitHub App (Utils)」）のトークンで、リリース PR の作成・更新、タグ、Release を扱う。`GITHUB_TOKEN` で push すると、リリース PR のチェック（CI、zizmor、verify-lockfile）が承認待ち（`action_required`）で止まり、必須のチェックが通らずマージできないため（2026-12-25 に切り替えた）。
+
+GitHub 設定の「Allow GitHub Actions to create and approve pull requests」は、tagpr が `GITHUB_TOKEN` で PR を作っていたころに有効にしたもので、今の tagpr には要らない（`.github/infra.yaml` の `actions.can_approve_pull_requests: true` に対応。`gh infra apply` は ruleset の required status checks を消すため、この設定だけを gh api で変更する）。
 
 ```bash
 gh api --method PUT repos/shuntaka9576/shuntaka-dev/actions/permissions/workflow \
   -f default_workflow_permissions=read \
   -F can_approve_pull_request_reviews=true
-```
-
-tagpr が `GITHUB_TOKEN` で push するため、リリース PR のチェック（CI、zizmor、verify-lockfile）は承認待ち（`action_required`）で止まる。PR の画面で承認するか、止まった実行を再実行する。
-
-```bash
-gh run list --branch "$(gh pr view <PR番号> --json headRefName --jq .headRefName)" --status action_required --json databaseId --jq '.[].databaseId' \
-  | xargs -n1 gh run rerun
 ```
 
 導入時はベースラインの CalVer タグを手動で打つ。バージョンタグが1つも無いと tagpr は全履歴からリリース PR 本文を生成し、GitHub の 65536 文字上限を超えて 422 で失敗する。
@@ -457,13 +452,14 @@ bash dsl-tidb/load.sh --database blog_dev --host tidb.${TAILNET} --password '<ro
 
 ### GitHub App (Utils)
 
-Renovate のワークフロー（`renovate-apm-update.yaml` / `renovate-cargo-update.yaml`）が lockfile 同期コミットを push した際、後続のチェック（CI / zizmor）が再トリガーされるよう、`GITHUB_TOKEN` ではなく App トークンで push するための GitHub App。
+Renovate のワークフロー（`renovate-apm-update.yaml` / `renovate-cargo-update.yaml`）が lockfile 同期コミットを push したときと、tagpr（`tagpr.yaml`）がリリース PR を作成・更新したときに、後続のチェック（CI / zizmor）がそのまま走るよう、`GITHUB_TOKEN` ではなく App トークンで push するための GitHub App。
 
 1. GitHub Settings → Developer settings → GitHub Apps → New GitHub App
 2. 設定値:
    - GitHub App name: `shuntaka-dev-utils`（任意）
    - Webhook: Active のチェックを外す
    - Repository permissions → Contents: Read and write
+   - Repository permissions → Pull requests: Read and write（tagpr のリリース PR のため）
 3. 作成後、App ID を控える
 4. Private key を生成してダウンロード
 5. `shuntaka9576/shuntaka-dev` にインストール
