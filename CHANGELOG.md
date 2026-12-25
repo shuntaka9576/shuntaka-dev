@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.1225.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.0...2026.1225.1) - 2026-12-25
+
+- ci: run vp lint after svelte-kit sync generates the labs-web tsconfig by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/924
+- docs: plan the next architecture in HTML and replace tbls with HTML ER diagrams by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/914
+- ci: run tagpr with the shuntaka-dev-utils app token so release PR checks run without approval by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/926
+- chore: apply the open Renovate dependency updates in one batch by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/928
+- chore: update secretlint to v15 by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/931
+
 ## [2026.1225.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1224.0...2026.1225.0) - 2026-12-25
 
 - docs: remove the rule that only humans merge release PRs by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/920
