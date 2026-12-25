@@ -1760,6 +1760,46 @@ sequenceDiagram
         </section>
 
         <section>
+          <h2 id="later">後回しの作業（備忘）</h2>
+          <p>
+            急がないので後に回した作業。この文書を読んだ AI
+            は、作業の切れ目で利用者に残っていることを伝え、やるかを聞く。どれも利用者の画面や手元の端末での作業で、AI
+            からはできない。
+          </p>
+          <ul class="checks">
+            <li>
+              GitHub App（記事の Webhook の App）を <code>lab-contents</code> と
+              <code>lab-contents-dev</code> のリポジトリから外す。labs を消したので、push が届いても
+              blog-api は <code>articles</code> のディレクトリを探して失敗するだけで害はない（Phase
+              D、2026-12-25）
+            </li>
+            <li>
+              GitHub の Environments から、使われなくなった変数 <code>SITE_FQDN</code>
+              を消す（admin-web のビルドでだけ使っていた）
+            </li>
+            <li>
+              Mac mini の self-hosted runner のサービスを止めて外す（<code>./svc.sh stop</code
+              >、<code>./svc.sh uninstall</code>）。GitHub 側の登録は外し済み（Phase B）
+            </li>
+            <li>
+              手元の Claude Code から、消したブログの MCP サーバーの登録を外す（<code
+                >claude mcp remove blog-local</code
+              >）
+            </li>
+            <li>
+              S3 の <code>p-st-lab-assets</code> は消さない。lab 画像に加え、TiDB の移行前のダンプを
+              <code>backup/tidb/20261225/</code> に置いている（images のバケットも残すと決めた）
+            </li>
+            <li>
+              Search Console で正規 URL の切り替わりを確かめる（2026-12-28 以降。手順は<a
+                href="../2026-12-20-search-console/index.html"
+                >Search Console の作業</a
+              >）
+            </li>
+          </ul>
+        </section>
+
+        <section>
           <h2 id="phases">実装フェーズ</h2>
           <p>
             上から順に進める。B は独立していて最初にやる。C と D で負債を消してから、E 以降の移行と
@@ -1805,14 +1845,20 @@ sequenceDiagram
               GitHub App の lab-contents へのインストールと、使われなくなった環境変数
               <code>SITE_FQDN</code> を外すこと
             </li>
-            <li data-phase="E">
+            <li data-phase="E" class="is-next">
               <span class="phase-title">DSQL への移行</span>
               DSQL のスキーマ（<code>app</code>）とデータ移行、blog-api の Postgres 化と VPC
-              の取り外し。移行の前後で記事数・サイトマップ・canonical を比べる
+              の取り外し。移行の前後で記事数・サイトマップ・canonical を比べる。2026-12-25
+              に移行前のダンプ（<code>blog_prd</code> と <code>blog_dev</code>）を取り、<code
+                >s3://p-st-lab-assets/backup/tidb/20261225/</code
+              >
+              に置いた（<a href="../2026-07-05-tidb-prd-dump/index.html">ダンプ手順</a
+              >の実行記録）。このため <code>p-st-lab-assets</code> は消さない
             </li>
             <li data-phase="F">
               <span class="phase-title">tidb-proxy とログ分析のスタックを消す</span>
-              自宅クラスタは最終ダンプを S3 に置いてから止める
+              自宅クラスタは最終ダンプを S3 に置いてから止める（2026-12-25
+              のダンプのあとに記事が更新されていれば、止める前に取り直す）
             </li>
             <li data-phase="G">
               <span class="phase-title">サーバー側の実行基盤を決める</span>

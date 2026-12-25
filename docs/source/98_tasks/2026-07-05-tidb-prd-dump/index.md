@@ -49,3 +49,17 @@ mysqldump -h tidb.$TAILNET -P 4000 -u root \
 ## 実行記録
 
 - 2026-07-05: `blog_prd` を取得。articles 131 / users 1 / tags 0 / articles_tags 0、2.5MB
+- 2026-12-25: 次期構成の Phase E（Aurora DSQL への移行）の前に、`blog_prd` と `blog_dev` を取得した。TiDB にある利用者のデータベースはこの 2 つだけ
+  - `blog_prd-20261225-150622.sql`（36 MB）: articles 141（公開 96）/ users 1 / tags 73 / articles_tags 250 / moments 25 / labs 5
+  - `blog_dev-20261225-150635.sql`（30 MB）: articles 135（公開 93）/ users 1 / tags 65 / articles_tags 214 / moments 1 / labs 3
+  - どちらも 17 テーブル（撤去済みの moments・labs・todo・admin_sessions・article_embedding_chunks の表も含む）で、末尾は `-- Dump completed`
+  - 置き場所は `s3://p-st-lab-assets/backup/tidb/20261225/`（Phase D で残した本番の lab 画像のバケット。公開はすべて遮断、SSE-S3）。ハッシュは同じ場所の `SHA256SUMS-20261225.txt`。S3 から取り直したファイルが `shasum -a 256 -c` で一致することを確かめた
+  - 手元の `backup/` にも同じファイルがある
+
+S3 から戻すとき:
+
+```bash
+aws s3 cp s3://p-st-lab-assets/backup/tidb/20261225/ ./restore/ --recursive
+(cd restore && shasum -a 256 -c SHA256SUMS-20261225.txt)
+mysql -h tidb.$TAILNET -P 4000 -u root -D blog_prd < restore/blog_prd-20261225-150622.sql
+```
