@@ -34,7 +34,10 @@
       {#each data.chapters as chapter (chapter.slug)}
         <li>
           <a
-            href={resolve('/[labSlug]/[chapterSlug]', { labSlug: data.lab.slug, chapterSlug: chapter.slug })}
+            href={resolve('/[labSlug]/[chapterSlug]', {
+              labSlug: data.lab.slug,
+              chapterSlug: chapter.slug,
+            })}
             class="group flex items-center gap-4 py-3"
           >
             <span

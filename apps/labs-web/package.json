@@ -21,16 +21,16 @@
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.1.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.1.16",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "hono": "^4.13.17",
+    "hono": "^4.13.28",
     "markdown-wasm": "workspace:*",
     "svelte": "^5.57.3",
     "svelte-check": "^4.3.3",
     "tailwindcss": "^4.1.16",
     "typescript": "~6.0.3",
-    "vite": "^8.3.6",
+    "vite": "^8.4.6",
     "yaml": "^2.9.1"
   }
 }
