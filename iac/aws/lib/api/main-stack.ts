@@ -201,7 +201,5 @@ export class MainStack extends cdk.Stack {
     // 旧 DSQL クラスタ / endpoint は dsqlCluster 定義として上に残しているが、blog-api は
     // Tailnet 経由で TiDB に接続するため Lambda 側から DSQL ARN は参照しない。
     // DSQL クラスタそのものの撤去はタスク4 (iac/aws の DSQL 撤去) で実施。
-    void dsqlClusterEndpoint;
-    void dsqlClusterArn;
   }
 }

@@ -135,6 +135,12 @@
       "allowedVersions": "<7"
     },
     {
+      "description": "apps/labs-web の typescript は svelte-kit sync が TS7 の Compiler API（ts.sys）非対応のため v6 系に固定。svelte-check 用の @typescript/native（TS7 の別名）は対象外。labs-web は次期構成の Phase D で消すので、そのときにこの規則も消す",
+      "matchFileNames": ["apps/labs-web/**"],
+      "matchDepNames": ["typescript"],
+      "allowedVersions": "<7"
+    },
+    {
       "description": "plamo-embedding の python は torch 2.5.1 に cp314 wheel が無いため 3.13 系まで（3.14 化は torch>=2.9 への更新とセットで行う）",
       "matchFileNames": ["cluster/manifests/plamo-embedding/**"],
       "matchPackageNames": ["python"],
