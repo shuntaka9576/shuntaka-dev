@@ -82,12 +82,6 @@ interface AppParameter {
       clusterEndpoint: string;
       clusterArn: string;
     };
-    proxy: {
-      vpcId: string;
-      privateSubnetId1: string;
-      privateSubnetId2: string;
-      sgId: string;
-    };
   };
   lambda: {
     blogApi: {
@@ -371,12 +365,6 @@ export const getConfig = (stageName: string): AppParameter => {
       dsql: {
         clusterEndpoint: `/${config.stageName.long}/${config.projectName.long}/dsql/cluster-endpoint`,
         clusterArn: `/${config.stageName.long}/${config.projectName.long}/dsql/cluster-arn`,
-      },
-      proxy: {
-        vpcId: '/tidb-proxy/vpc/id',
-        privateSubnetId1: '/tidb-proxy/vpc/private-subnet-id-1',
-        privateSubnetId2: '/tidb-proxy/vpc/private-subnet-id-2',
-        sgId: '/tidb-proxy/proxy/sg-id',
       },
     },
     // GitHub Actions の vars.* は未設定だと空文字で渡ってくるため、空文字は未設定として扱う

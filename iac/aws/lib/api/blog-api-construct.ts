@@ -1,10 +1,8 @@
 import * as cdk from 'aws-cdk-lib';
-import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
-import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import { WebFunction } from '../web-function.js';
@@ -15,6 +13,7 @@ import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-functio
 //   署名を検証したら Event Function へ Event invoke して即座に 200 を返す
 // - Event Function: Event invoke のペイロードを LWA が POST /events へ転送し、webhook の実処理
 //   (全記事スキャン) を行う。Web Functions は HTTP しか受けられないため残す
+// DB は Aurora DSQL。公開エンドポイントへ IAM 認証 (dsql:DbConnect) で繋ぐので、どちらの関数も VPC に入れない
 export class BlogAPIConstruct extends Construct {
   public readonly webFunction: WebFunction;
 
@@ -23,18 +22,17 @@ export class BlogAPIConstruct extends Construct {
     id: string,
     props: {
       physicalPrefix: string;
-      stageName: string;
-      databaseName: string;
       webFunctionCodeBucket: s3.Bucket;
       /** Web Function の endpoint が使える実行環境の上限 */
       webFunctionMaxEnvironments: number;
-      ssmParameters: {
-        proxy: {
-          vpcId: string;
-          privateSubnetId1: string;
-          privateSubnetId2: string;
-          sgId: string;
-        };
+      dsql: {
+        clusterEndpoint: string;
+        clusterArn: string;
+        /**
+         * 接続に使う DB ロール。IAM ロールとの対応付け (AWS IAM GRANT) は DB 側で
+         * tools/dsql-cli の grant が行う。CDK はクラスタへの dsql:DbConnect だけを許可する
+         */
+        dbRole: string;
       };
       blogApiEnv: {
         githubAppId: string;
@@ -52,73 +50,6 @@ export class BlogAPIConstruct extends Construct {
     },
   ) {
     super(scope, id);
-
-    const proxyVpcId = ssm.StringParameter.valueForStringParameter(
-      this,
-      props.ssmParameters.proxy.vpcId,
-    );
-    const proxyPrivateSubnetId = ssm.StringParameter.valueForStringParameter(
-      this,
-      props.ssmParameters.proxy.privateSubnetId1,
-    );
-    const proxyPrivateSubnetId2 = ssm.StringParameter.valueForStringParameter(
-      this,
-      props.ssmParameters.proxy.privateSubnetId2,
-    );
-    const proxySgId = ssm.StringParameter.valueForStringParameter(
-      this,
-      props.ssmParameters.proxy.sgId,
-    );
-
-    const proxyVpc = ec2.Vpc.fromVpcAttributes(this, 'ImportedProxyVpc', {
-      vpcId: proxyVpcId,
-      availabilityZones: ['ap-northeast-1a'],
-      isolatedSubnetIds: [proxyPrivateSubnetId],
-    });
-    const proxyPrivateSubnet = ec2.Subnet.fromSubnetId(
-      this,
-      'ImportedProxyPrivateSubnet',
-      proxyPrivateSubnetId,
-    );
-    const proxySecurityGroup = ec2.SecurityGroup.fromSecurityGroupId(
-      this,
-      'ImportedProxySg',
-      proxySgId,
-    );
-
-    // Event Function の ENI と Web Function の network connector の ENI で共有する
-    const lambdaSg = new ec2.SecurityGroup(this, 'LambdaSg', {
-      vpc: proxyVpc,
-      securityGroupName: `lambda-sg-${props.stageName}`,
-      description: `blog-api lambda SG for ${props.stageName}`,
-      allowAllOutbound: false,
-    });
-    lambdaSg.addEgressRule(proxySecurityGroup, ec2.Port.tcp(13306), 'mysql via tidb-proxy');
-    lambdaSg.addEgressRule(proxySecurityGroup, ec2.Port.tcp(3128), 'https via tidb-proxy');
-    lambdaSg.addEgressRule(
-      proxySecurityGroup,
-      ec2.Port.tcp(4318),
-      'otlp http to adot collector sidecar',
-    );
-
-    proxySecurityGroup.addIngressRule(
-      lambdaSg,
-      ec2.Port.tcp(13306),
-      `mysql from lambda-sg-${props.stageName}`,
-    );
-    proxySecurityGroup.addIngressRule(
-      lambdaSg,
-      ec2.Port.tcp(3128),
-      `https from lambda-sg-${props.stageName}`,
-    );
-    proxySecurityGroup.addIngressRule(
-      lambdaSg,
-      ec2.Port.tcp(4318),
-      `otlp from lambda-sg-${props.stageName}`,
-    );
-
-    const proxyDnsName = 'tidb-proxy.internal';
-    const proxyHttpUrl = `http://${proxyDnsName}:3128`;
 
     // CFN は Lambda env var に ssm-secure dynamic reference をサポートしないため、
     // AwsCustomResource (deploy-time に Lambda が GetParameter する) 経由で取り出す。
@@ -161,14 +92,10 @@ export class BlogAPIConstruct extends Construct {
 
     // 2 つの関数で共通のアプリ設定
     const apiEnvironment: Record<string, string> = {
-      DATABASE_URL: `mysql://root@${proxyDnsName}:13306/${props.databaseName}?ssl-mode=PREFERRED`,
-      HTTPS_PROXY: proxyHttpUrl,
-      HTTP_PROXY: proxyHttpUrl,
-      // OTLP 送信は squid を経由させず collector sidecar へ直接届ける
-      NO_PROXY: `169.254.169.254,localhost,127.0.0.1,${proxyDnsName}`,
-      // tidb-proxy task 上の ADOT Collector sidecar (OTLP/HTTP)。
-      // 未設定ならアプリ側で telemetry は無効化される。
-      OTEL_EXPORTER_OTLP_ENDPOINT: `http://${proxyDnsName}:4318`,
+      DSQL_CLUSTER_ENDPOINT: props.dsql.clusterEndpoint,
+      DSQL_DB_USER: props.dsql.dbRole,
+      // OTEL_EXPORTER_OTLP_ENDPOINT は渡さない (送り先だった tidb-proxy の ADOT Collector に
+      // VPC の外から届かない)。未設定ならアプリ側で telemetry は無効になる
       OTEL_SERVICE_NAME: props.observability.otelServiceName,
       GH_APP_ID: props.blogApiEnv.githubAppId,
       GH_APP_SECRET_PEM: ghAppSecretPem,
@@ -191,9 +118,6 @@ export class BlogAPIConstruct extends Construct {
         retention: logs.RetentionDays.TWO_WEEKS,
         removalPolicy: cdk.RemovalPolicy.DESTROY,
       }),
-      vpc: proxyVpc,
-      vpcSubnets: { subnets: [proxyPrivateSubnet] },
-      securityGroups: [lambdaSg],
       environment: {
         ...apiEnvironment,
         // Web Function からの Event invoke のペイロードを LWA がアプリの POST /events へ転送する
@@ -205,60 +129,6 @@ export class BlogAPIConstruct extends Construct {
       },
     });
 
-    eventFunction.role?.addManagedPolicy(
-      iam.ManagedPolicy.fromAwsManagedPolicyName('service-role/AWSLambdaVPCAccessExecutionRole'),
-    );
-
-    // ---- Web Function の VPC 出口 (egress network connector) ----
-    // Web Function は VPC の外 (Lambda 管理のインフラ) で動くため、tidb-proxy の
-    // プライベート IP へは connector の ENI を経由する。connector はインターネットへの
-    // 出口を持たないので、外向き HTTPS は Event Function と同じく squid (HTTPS_PROXY) を通す
-    const connectorOperatorRole = new iam.Role(this, 'NetworkConnectorOperatorRole', {
-      assumedBy: new iam.ServicePrincipal('lambda.amazonaws.com'),
-      inlinePolicies: {
-        ManageEni: new iam.PolicyDocument({
-          statements: [
-            new iam.PolicyStatement({
-              actions: ['ec2:CreateNetworkInterface'],
-              resources: [
-                `arn:${cdk.Aws.PARTITION}:ec2:*:*:network-interface/*`,
-                `arn:${cdk.Aws.PARTITION}:ec2:*:*:subnet/*`,
-                `arn:${cdk.Aws.PARTITION}:ec2:*:*:security-group/*`,
-              ],
-            }),
-            new iam.PolicyStatement({
-              actions: ['ec2:CreateTags'],
-              resources: [`arn:${cdk.Aws.PARTITION}:ec2:*:*:network-interface/*`],
-              conditions: {
-                StringEquals: {
-                  'ec2:ManagedResourceOperator': 'network-connectors.lambda.amazonaws.com',
-                },
-              },
-            }),
-          ],
-        }),
-      },
-    });
-
-    const networkConnector = new lambda.CfnNetworkConnector(this, 'NetworkConnector', {
-      name: `${props.physicalPrefix}-blog-api`,
-      operatorRole: connectorOperatorRole.roleArn,
-      configuration: {
-        vpcEgressConfiguration: {
-          // 別 AZ のサブネットが 2 つ以上必要。tidb-proxy は 1a にあるため、1c の ENI を通る分は AZ 間通信になる
-          subnetIds: [proxyPrivateSubnetId, proxyPrivateSubnetId2],
-          securityGroupIds: [lambdaSg.securityGroupId],
-          networkProtocol: 'IPv4',
-          associatedComputeResourceTypes: ['WebFunction'],
-        },
-      },
-    });
-    // CDK 同梱の CloudFormation 検証用 schema が古く、許容値に WebFunction が無い (MicroVm のみ)
-    cdk.Validations.of(networkConnector).acknowledge({
-      id: 'CloudFormation-Validate::W3030',
-      reason: 'AssociatedComputeResourceTypes の WebFunction は検証用 schema に未収録',
-    });
-
     // ---- Web Function (HTTP 全般) ----
     this.webFunction = new WebFunction(this, 'WebFunction', {
       functionName: `${props.physicalPrefix}-blog-api-web`,
@@ -266,13 +136,20 @@ export class BlogAPIConstruct extends Construct {
       code: blogApiWebFunctionCode(),
       timeoutSeconds: 30,
       maxEnvironments: props.webFunctionMaxEnvironments,
-      egressNetworkConnectorArn: networkConnector.attrLatestVersionArn,
       environment: {
         ...apiEnvironment,
-        // webhook の実処理を逃がす先。経路は squid (HTTPS_PROXY) の CONNECT トンネル経由で Lambda API に到達する
+        // webhook の実処理を逃がす先
         EVENT_FUNCTION_NAME: eventFunction.functionName,
       },
     });
     eventFunction.grantInvoke(this.webFunction.role);
+
+    // 両方の関数が DSQL の認証トークンを作れるようにする。admin 用の dsql:DbConnectAdmin は渡さない
+    const dbConnect = new iam.PolicyStatement({
+      actions: ['dsql:DbConnect'],
+      resources: [props.dsql.clusterArn],
+    });
+    eventFunction.addToRolePolicy(dbConnect);
+    this.webFunction.role.addToPolicy(dbConnect);
   }
 }

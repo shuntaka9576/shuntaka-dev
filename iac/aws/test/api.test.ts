@@ -1,5 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import type * as lambda from 'aws-cdk-lib/aws-lambda';
 import { AwsSolutionsChecks } from 'cdk-nag';
 import type { Construct } from 'constructs';
@@ -73,12 +73,6 @@ describe('MainStack', () => {
           clusterEndpoint: '/test/dsql/cluster-endpoint',
           clusterArn: '/test/dsql/cluster-arn',
         },
-        proxy: {
-          vpcId: '/test/tidb-proxy/vpc/id',
-          privateSubnetId1: '/test/tidb-proxy/vpc/private-subnet-id-1',
-          privateSubnetId2: '/test/tidb-proxy/vpc/private-subnet-id-2',
-          sgId: '/test/tidb-proxy/proxy/sg-id',
-        },
       },
       lambda: {
         blogApi: {
@@ -122,6 +116,56 @@ describe('MainStack', () => {
     ]);
 
     expect(template.toJSON()).toMatchSnapshot();
+  });
+
+  it('blog-api は VPC に入らず、DSQL へ blog_api ロールで IAM 認証して繋ぐ', () => {
+    const template = makeStack();
+    const json = JSON.stringify(template.toJSON());
+    for (const type of [
+      'AWS::EC2::SecurityGroup',
+      'AWS::EC2::SecurityGroupIngress',
+      'AWS::Lambda::NetworkConnector',
+    ])
+      template.resourceCountIs(type, 0);
+    expect(json).not.toMatch(
+      /tidb-proxy\.internal|HTTPS_PROXY|OTEL_EXPORTER_OTLP_ENDPOINT|DATABASE_URL|AWSLambdaVPCAccessExecutionRole/,
+    );
+    for (const fn of Object.values(template.findResources('AWS::Lambda::Function')))
+      expect(fn.Properties.VpcConfig).toBeUndefined();
+    for (const revision of Object.values(
+      template.findResources('AWS::Lambda::WebFunctionRevision'),
+    ))
+      expect(revision.Properties.ServiceConfig.EgressNetworkConnectorArn).toBeUndefined();
+
+    const blogApiEnv = { DSQL_CLUSTER_ENDPOINT: Match.anyValue(), DSQL_DB_USER: 'blog_api' };
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: { Variables: Match.objectLike(blogApiEnv) },
+    });
+    template.hasResourceProperties('AWS::Lambda::WebFunctionRevision', {
+      ServiceConfig: { EnvironmentVariables: Match.objectLike(blogApiEnv) },
+    });
+
+    // Event Function と Web Function の実行ロールの 2 つに、クラスタへの dsql:DbConnect だけを許す
+    const dbConnectPolicies = Object.values(template.findResources('AWS::IAM::Policy')).filter(
+      (policy) => JSON.stringify(policy).includes('dsql:'),
+    );
+    expect(dbConnectPolicies).toHaveLength(2);
+    for (const policy of dbConnectPolicies) {
+      const statements = policy.Properties.PolicyDocument.Statement.filter(
+        (statement: { Action: string | string[] }) =>
+          JSON.stringify(statement.Action).includes('dsql:'),
+      );
+      expect(statements).toHaveLength(1);
+      expect(statements[0].Action).toBe('dsql:DbConnect');
+      expect(JSON.stringify(statements[0].Resource)).toContain(':cluster/');
+    }
+    expect(json).not.toContain('dsql:DbConnectAdmin');
+
+    template.hasResource('AWS::DSQL::Cluster', {
+      Properties: { DeletionProtectionEnabled: true },
+      DeletionPolicy: 'Retain',
+      UpdateReplacePolicy: 'Retain',
+    });
   });
 
   it('dev はキャッシュ検索前に全 behavior を保護し、API のみ書き換える', () => {

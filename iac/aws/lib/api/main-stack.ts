@@ -42,12 +42,6 @@ export class MainStack extends cdk.Stack {
           clusterEndpoint: string;
           clusterArn: string;
         };
-        proxy: {
-          vpcId: string;
-          privateSubnetId1: string;
-          privateSubnetId2: string;
-          sgId: string;
-        };
       };
       lambda: {
         blogApi: {
@@ -83,10 +77,12 @@ export class MainStack extends cdk.Stack {
       }),
     );
 
-    // Aurora DSQL Cluster（シングルリージョン・最小構成）
+    // Aurora DSQL Cluster（シングルリージョン・最小構成）。blog-api の DB 本体。
+    // スキーマ (app) とデータは tools/dsql-cli が入れる。スタックやクラスタの作り直しで消えないよう、
+    // 削除保護を掛け、CloudFormation から外れても残す
     const physicalPrefix = `${props.stageName.short}-${props.projectName.short}`;
     const dsqlCluster = new dsql.CfnCluster(this, 'DsqlCluster', {
-      deletionProtectionEnabled: false,
+      deletionProtectionEnabled: true,
       tags: [
         {
           key: 'Name',
@@ -94,6 +90,7 @@ export class MainStack extends cdk.Stack {
         },
       ],
     });
+    dsqlCluster.applyRemovalPolicy(cdk.RemovalPolicy.RETAIN);
 
     const dsqlClusterEndpoint = cdk.Fn.join('', [
       dsqlCluster.attrIdentifier,
@@ -138,13 +135,12 @@ export class MainStack extends cdk.Stack {
     // blog-api: Web Function (HTTP) + Event Function (webhook の実処理)
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
-      stageName: props.stageName.long,
-      // stage 名そのまま (`dev` / `prd`) を TiDB の database 名サフィックスにする。
-      databaseName: `blog_${props.stageName.long}`,
       webFunctionCodeBucket,
       webFunctionMaxEnvironments: props.webFunction.maxEnvironments,
-      ssmParameters: {
-        proxy: props.ssmParameters.proxy,
+      dsql: {
+        clusterEndpoint: dsqlClusterEndpoint,
+        clusterArn: dsqlClusterArn,
+        dbRole: 'blog_api',
       },
       blogApiEnv: props.lambda.blogApi,
       observability: {
@@ -181,10 +177,9 @@ export class MainStack extends cdk.Stack {
       healthcheckProbeIntervalMinutes: props.observability.healthcheckProbeIntervalMinutes,
       lambdaServiceName: otelServiceName,
       // tidb-proxy は dev / prd 共用のため service.name も stage 非依存
+      // TODO(Phase F): blog-api は VPC の外に出て OTel を送らなくなったため、
+      // OTel (PromQL) のグラフは空になる。Lambda の標準メトリクスで組み直す
       proxyServiceName: 'tidb-proxy',
     });
-    // 旧 DSQL クラスタ / endpoint は dsqlCluster 定義として上に残しているが、blog-api は
-    // Tailnet 経由で TiDB に接続するため Lambda 側から DSQL ARN は参照しない。
-    // DSQL クラスタそのものの撤去はタスク4 (iac/aws の DSQL 撤去) で実施。
   }
 }
