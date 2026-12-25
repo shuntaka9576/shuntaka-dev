@@ -13,7 +13,7 @@
 ![開発環境の CloudFront 認証と Web・API・GitHub Webhook の経路](assets/architecture-dev.drawio.png)
 
 - 閲覧者は `viewer` でログインする。未認証のクローラーも同じ 401 を受け取る。CloudFront は Basic の `Authorization` をオリジンへ転送しない。
-- Web サーバーの `web` は、公開記事 API と moments の GET にだけ使える。
+- Web サーバーの `web` は、公開記事 API の GET にだけ使える。
 - GitHub の例外は `Authorization` ヘッダーとクエリがない `POST /api/webhooks/github` に限る。CloudFront が署名ヘッダーの形式を確認し、blog-api がリクエスト本文の HMAC を検証する。
 
 認証情報の生成と登録は [開発サイトの初回構築](dev-site-auth) を参照。

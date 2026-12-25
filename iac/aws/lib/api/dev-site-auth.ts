@@ -44,7 +44,7 @@ async function authorized(request, auth) {
   if (hashes.viewer === hashes.web) return false;
   if (matches(digest, hashes.viewer)) return true;
   if (!api || request.method !== 'GET') return false;
-  return matches(digest, hashes.web) && (articlePath(request.uri) || request.uri === '/api/users/shuntaka/moments');
+  return matches(digest, hashes.web) && articlePath(request.uri);
 }
 
 async function handler(event) {

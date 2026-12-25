@@ -34,7 +34,7 @@ impl AppConfig {
             cloudinary_api_secret: std::env::var("CLOUDINARY_API_SECRET").unwrap_or_default(),
             ogp_public_id: std::env::var("OGP_PUBLIC_ID")
                 .unwrap_or_else(|_| "blog/og/ogp".to_string()),
-            // moments 画像の配信ベース URL（例: https://images.shuntaka.dev）
+            // 画像の配信ベース URL（例: https://images.shuntaka.dev）
             images_base_url: std::env::var("IMAGES_BASE_URL").unwrap_or_default(),
             // lab-contents リポジトリの full_name（例: shuntaka9576/lab-contents-dev）。
             // 空文字なら lab 同期は発動せず、push は常に articles として処理される。

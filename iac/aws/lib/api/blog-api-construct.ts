@@ -26,7 +26,7 @@ export class BlogAPIConstruct extends Construct {
     props: {
       physicalPrefix: string;
       stageName: string;
-      /** moments 画像の配信ベース URL（例: https://images.shuntaka.dev） */
+      /** 画像の配信ベース URL（例: https://images.shuntaka.dev） */
       imagesBaseUrl: string;
       /** lab 章コンテンツの GitHub リポジトリ (例: shuntaka9576/lab-contents-dev) */
       labRepoFullName: string;

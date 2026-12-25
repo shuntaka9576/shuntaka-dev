@@ -3,7 +3,6 @@ use api::request_start::{mark_ready, mark_started, record_request_start};
 use api::route::build_swagger_router;
 use api::route::health::build_health_check_routers;
 use api::route::users_articles::build_users_articles_routers;
-use api::route::users_moments::build_users_moments_routers;
 use api::route::webhooks::build_webhooks_routers;
 use infrastructure::{
     lambda::{EventInvoker, LambdaEventInvoker},
@@ -100,7 +99,6 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
     let app = Router::new()
         .merge(build_health_check_routers())
         .merge(build_users_articles_routers())
-        .merge(build_users_moments_routers())
         .merge(build_webhooks_routers())
         .merge(build_swagger_router())
         // route_layer なので MatchedPath (app.route) が取れる。
