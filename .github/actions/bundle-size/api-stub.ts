@@ -44,6 +44,13 @@ const server = Bun.serve({
       });
     }
 
+    // GET /users/:userName/moments → MomentsPage
+    // このスタブは base ブランチのビルドにも使う。moments を消す PR では base 側が
+    // まだ /moments を prerender するので空で返す。main から moments が消えたら外してよい
+    if (/^\/users\/[^/]+\/moments$/.test(pathname)) {
+      return Response.json({ moments: [], nextCursor: null });
+    }
+
     // GET /users/:userName/articles/:slug → Article
     if (/^\/users\/[^/]+\/articles\/bundle-size-stub$/.test(pathname)) {
       return Response.json(article);
