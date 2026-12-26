@@ -69,6 +69,7 @@ const mainStack = new MainStack(app, `${config.stageName.short}-${config.project
   fqdn: config.fqdn,
   webFunction: config.webFunction,
   observability: config.observability,
+  dsql: config.dsql,
   web: config.web,
   ssmParameters: config.ssm,
   lambda: config.lambda,

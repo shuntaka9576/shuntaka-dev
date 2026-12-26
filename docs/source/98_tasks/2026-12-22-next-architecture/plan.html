@@ -653,7 +653,8 @@
                   <th>Tailscale</th>
                   <td>
                     tidb-proxy の <code>tag:proxy</code> デバイスと ACL、OAuth
-                    クライアント（<code>/shared/shuntaka/tailscale/*</code>）
+                    クライアント（<code>/shared/shuntaka/tailscale/*</code>。SSM は消した）、ノード
+                    3 台と Tailscale Operator の <code>tag:k8s</code> デバイス
                   </td>
                   <td>Tailscale の管理画面、SSM</td>
                   <td>F</td>
@@ -1789,6 +1790,25 @@ sequenceDiagram
                 >Search Console の作業</a
               >）
             </li>
+            <li>
+              自宅クラスタの電源を落とす。node1〜3 の Tailscale の鍵が 2026-12-23
+              に切れていて、外から SSH できない（node1 が 192.168.4.0/22
+              のサブネットルーター）。Tailscale の管理画面で node1 の key expiry
+              を外せば手元から入れるので、AI が node2、node3、node1 の順に止める。家で止めてもよい
+            </li>
+            <li>
+              Tailscale の後片付け（クラスタを止めてから）。node1〜3 と、Operator が作った
+              <code>tag:k8s</code> のデバイス 6 つ（tailscale-operator、tidb、tidb-dashboard、
+              plamo-embedding、hubble、node-grafana）を消し、tidb-proxy と Operator の OAuth
+              クライアント、<code>tag:proxy</code>・<code>tag:k8s</code>・<code
+                >tag:k8s-operator</code
+              >
+              の ACL を消す。動いているうちに消すと Operator が登録し直すことがある
+            </li>
+            <li>
+              DSQL
+              の復元を一度試す（初回のバックアップのあと）。復旧ポイントから新しいクラスタに戻し、表の中身を本体のクラスタへ写す手順を確かめて運用の文書に書き、試したクラスタは消す
+            </li>
           </ul>
         </section>
 
@@ -1865,8 +1885,12 @@ sequenceDiagram
               のダンプのあとに TiDB
               への書き込みは無いので、自宅クラスタは取り直さずに止める。blog-api の OTel は
               Collector を挟まず CloudWatch の OTLP エンドポイントへ直接送り（traces は Transaction
-              Search）、ダッシュボードに Lambda の標準メトリクスと <code>app.request</code>
-              のログのグラフを足した。残りは DSQL のバックアップ（AWS Backup など）を決めること
+              Search）、ダッシュボードに Lambda の標準メトリクスと
+              <code>app.request</code> のログのグラフを足し、2026.1226.0 で dev と prd
+              に出した。DSQL は prd を AWS Backup で毎日取り、35
+              日残す。残りは自宅クラスタを止めることと Tailscale の後片付け（<a href="#later"
+                >後回しの作業</a
+              >）
             </li>
             <li data-phase="G">
               <span class="phase-title">サーバー側の実行基盤を決める</span>
@@ -2047,6 +2071,21 @@ sequenceDiagram
                 は置かない。X-Ray の OTLP エンドポイントは送り先が CloudWatch Logs（Transaction
                 Search）でないと 400 を返すので、アカウントの設定を
                 <code>st-transaction-search</code> スタックにした
+              </li>
+              <li>
+                OTel の直送と tidb-proxy の削除を 2026.1226.0 で prd に出した。Transaction Search
+                を有効にし、dev と prd で span（<code>aws/spans</code>）と PromQL
+                のメトリクスが届くことを確かめた。prd の 30 分の 5xx は 0 件
+              </li>
+              <li>
+                DSQL のバックアップは、prd を AWS Backup で毎日 3:00（JST）に取り、35 日残す。prd の
+                DSQL は約 1.8 MB で、35 個まるごと持っても月 1 円ほど（東京の保管は月
+                $0.12/GB）。dev は prd の写しなので取らない
+              </li>
+              <li>
+                自宅クラスタは SSH で止められなかった。node1〜3 の Tailscale
+                の鍵が切れていて、外から LAN に届かない。止め方と Tailscale
+                の後片付けは後回しの作業に書いた
               </li>
             </ul>
           </details>

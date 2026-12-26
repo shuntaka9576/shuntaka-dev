@@ -58,6 +58,11 @@ interface AppParameter {
     // 5〜7 分ほどで消えるため、それより短いと blog-api の実行環境が常に 1 台残る
     healthcheckProbeIntervalMinutes?: number;
   };
+  dsql: {
+    // AWS Backup で毎日取るバックアップを残す日数。未設定ならバックアップを取らない。
+    // dev は prd の写しで作り直せるので取らない
+    backupRetentionDays?: number;
+  };
   web: {
     // next build 時のサーバー側 fetch の向き先。既定は CloudFront 経由の https://<fqdn>/api。
     // apex を CloudFront へ切り替える初回デプロイだけは /api がまだ無いため、
@@ -172,6 +177,7 @@ const stageConfig: {
     },
     // dev はアクセスがほぼ無いため、監視で実行環境を起こさない
     observability: {},
+    dsql: {},
   },
   prd: {
     ...commonParameters,
@@ -185,6 +191,9 @@ const stageConfig: {
     },
     observability: {
       healthcheckProbeIntervalMinutes: 30,
+    },
+    dsql: {
+      backupRetentionDays: 35,
     },
   },
 };

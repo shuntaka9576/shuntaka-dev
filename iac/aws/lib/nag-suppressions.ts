@@ -75,6 +75,11 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
       reason: customResourceLambdaReason,
     },
     {
+      id: 'AwsSolutions-IAM4[Policy::arn:<AWS::Partition>:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup]',
+      reason:
+        'AWS Backup が DSQL のバックアップを取るための AWS 管理ポリシー (BackupPlan.addSelection の既定)。対象はバックアップの選択で 1 つのクラスタに絞っている。',
+    },
+    {
       id: 'AwsSolutions-IAM5[Resource::*]',
       reason:
         'blog-api が OTel を CloudWatch の OTLP エンドポイントへ送るための xray:PutTraceSegments と cloudwatch:PutMetricData。どちらもリソースレベルの制限を持たないため Resource は * になる (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-OTLPEndpoint.html)。',
