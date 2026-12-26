@@ -46,7 +46,11 @@ vi.mock('../lib/web-function-package.js', async () => {
 });
 
 describe('MainStack', () => {
-  function makeStack(stage = 'development', fqdn = 'example.com') {
+  function makeStack(
+    stage = 'development',
+    fqdn = 'example.com',
+    dsql: { backupRetentionDays?: number } = { backupRetentionDays: 35 },
+  ) {
     const app = new cdk.App();
     const stack = new MainStack(app, 'TestMainStack', {
       projectName: { long: 'test-project', short: 'tp' },
@@ -58,6 +62,7 @@ describe('MainStack', () => {
       observability: {
         healthcheckProbeIntervalMinutes: 30,
       },
+      dsql,
       web: {
         buildApiUrl: `https://${fqdn}/api`,
         googleTagManagerId: 'GTM-TEST',
@@ -171,6 +176,30 @@ describe('MainStack', () => {
       DeletionPolicy: 'Retain',
       UpdateReplacePolicy: 'Retain',
     });
+  });
+
+  it('DSQL のバックアップは backupRetentionDays を決めたときだけ毎日取る', () => {
+    const template = makeStack();
+    template.hasResourceProperties('AWS::Backup::BackupPlan', {
+      BackupPlan: {
+        BackupPlanRule: [
+          Match.objectLike({
+            ScheduleExpression: 'cron(0 18 * * ? *)',
+            Lifecycle: { DeleteAfterDays: 35 },
+          }),
+        ],
+      },
+    });
+    const selections = Object.values(template.findResources('AWS::Backup::BackupSelection'));
+    expect(selections).toHaveLength(1);
+    expect(JSON.stringify(selections[0].Properties.BackupSelection.Resources)).toContain(
+      ':cluster/',
+    );
+    template.hasResource('AWS::Backup::BackupVault', { DeletionPolicy: 'Retain' });
+
+    const withoutBackup = makeStack('development', 'example.com', {});
+    withoutBackup.resourceCountIs('AWS::Backup::BackupPlan', 0);
+    withoutBackup.resourceCountIs('AWS::Backup::BackupVault', 0);
   });
 
   it('dev はキャッシュ検索前に全 behavior を保護し、API のみ書き換える', () => {

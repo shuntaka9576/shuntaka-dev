@@ -1,6 +1,8 @@
 import * as cdk from 'aws-cdk-lib';
+import * as backup from 'aws-cdk-lib/aws-backup';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as dsql from 'aws-cdk-lib/aws-dsql';
+import * as events from 'aws-cdk-lib/aws-events';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -25,6 +27,9 @@ export class MainStack extends cdk.Stack {
       };
       observability: {
         healthcheckProbeIntervalMinutes?: number;
+      };
+      dsql: {
+        backupRetentionDays?: number;
       };
       web: {
         buildApiUrl: string;
@@ -106,6 +111,30 @@ export class MainStack extends cdk.Stack {
       ':cluster/',
       dsqlCluster.attrIdentifier,
     ]);
+
+    // DSQL のバックアップ。毎日 3:00 (JST) に AWS Backup で取る。戻すときは新しいクラスタに復元し、
+    // SSM のエンドポイントを差し替える (docs/source/01_開発ドキュメント/04_operations.md)。
+    // vault は復旧ポイントが残っていると消せないので、スタックを消しても残す
+    if (props.dsql.backupRetentionDays !== undefined) {
+      const backupVault = new backup.BackupVault(this, 'DsqlBackupVault', {
+        backupVaultName: `${physicalPrefix}-dsql`,
+        removalPolicy: cdk.RemovalPolicy.RETAIN,
+      });
+      const backupPlan = new backup.BackupPlan(this, 'DsqlBackupPlan', {
+        backupPlanName: `${physicalPrefix}-dsql`,
+        backupVault,
+        backupPlanRules: [
+          new backup.BackupPlanRule({
+            ruleName: 'Daily',
+            scheduleExpression: events.Schedule.cron({ hour: '18', minute: '0' }),
+            deleteAfter: cdk.Duration.days(props.dsql.backupRetentionDays),
+          }),
+        ],
+      });
+      backupPlan.addSelection('DsqlCluster', {
+        resources: [backup.BackupResource.fromArn(dsqlClusterArn)],
+      });
+    }
 
     // SSM Parameters for DSQL
     new ssm.StringParameter(this, 'DsqlClusterEndpointParam', {

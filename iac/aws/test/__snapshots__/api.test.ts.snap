@@ -1060,6 +1060,104 @@ exports[`MainStack > snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DsqlBackupPlan5FDC5718": {
+      "Properties": {
+        "BackupPlan": {
+          "BackupPlanName": "dev-tp-dsql",
+          "BackupPlanRule": [
+            {
+              "Lifecycle": {
+                "DeleteAfterDays": 35,
+              },
+              "RuleName": "Daily",
+              "ScheduleExpression": "cron(0 18 * * ? *)",
+              "TargetBackupVault": {
+                "Fn::GetAtt": [
+                  "DsqlBackupVault87A3EE2C",
+                  "BackupVaultName",
+                ],
+              },
+            },
+          ],
+        },
+      },
+      "Type": "AWS::Backup::BackupPlan",
+    },
+    "DsqlBackupPlanDsqlCluster316A1DFE": {
+      "Properties": {
+        "BackupPlanId": {
+          "Fn::GetAtt": [
+            "DsqlBackupPlan5FDC5718",
+            "BackupPlanId",
+          ],
+        },
+        "BackupSelection": {
+          "IamRoleArn": {
+            "Fn::GetAtt": [
+              "DsqlBackupPlanDsqlClusterRoleAAABE46F",
+              "Arn",
+            ],
+          },
+          "Resources": [
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:aws:dsql:ap-northeast-1:123456789012:cluster/",
+                  {
+                    "Fn::GetAtt": [
+                      "DsqlCluster",
+                      "Identifier",
+                    ],
+                  },
+                ],
+              ],
+            },
+          ],
+          "SelectionName": "DsqlCluster",
+        },
+      },
+      "Type": "AWS::Backup::BackupSelection",
+    },
+    "DsqlBackupPlanDsqlClusterRoleAAABE46F": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "backup.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition",
+                },
+                ":iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
+              ],
+            ],
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "DsqlBackupVault87A3EE2C": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "BackupVaultName": "dev-tp-dsql",
+      },
+      "Type": "AWS::Backup::BackupVault",
+      "UpdateReplacePolicy": "Retain",
+    },
     "DsqlCluster": {
       "DeletionPolicy": "Retain",
       "Properties": {

@@ -124,7 +124,15 @@ blog-api は Collector を挟まず、CloudWatch の OTLP エンドポイント�
 
 ## バックアップとリストア
 
-DSQL のバックアップはまだ組んでいない（[次期構成](../98_tasks/2026-12-22-next-architecture/index.md)の Phase F の残り）。記事の正本は記事リポジトリなので、表が壊れても push し直せば Webhook で全記事を入れ直せる。Webhook で戻らないのは `users` の行（著者と `github_installation_id`）だけで、[開発ドキュメント](01_development.md) の初回構築の手順で入れ直す。
+prd の DSQL は AWS Backup で毎日 3:00（JST）に取り、35 日残す（vault とプランは `p-st-dsql`。`iac/aws/lib/api/main-stack.ts`）。dev は prd の写しなので取らない。
+
+| 壊れたもの                      | 戻し方                                                                                                                                                                                 |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 記事とタグ                      | 記事リポジトリに push し直す。Webhook で全記事を入れ直す                                                                                                                               |
+| `users` の行                    | Webhook では戻らない（著者と `github_installation_id`）。[開発ドキュメント](01_development.md) の初回構築の手順で入れ直すか、下の復元から写す                                          |
+| 全部（push で戻らないときなど） | AWS Backup の復旧ポイント（vault `p-st-dsql`）から新しいクラスタに復元し、表の中身を本体のクラスタへ写す。blog-api の接続先は CDK のクラスタのままにし、復元したクラスタは写したら消す |
+
+復元はまだ試していない。初回のバックアップのあとに試して、写す手順をここに書く。
 
 移行前（2026-12-25）の TiDB のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` にあり、`dsql-cli` で空の表に入れられる。手順は [TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md) の 1、3〜6 と同じ（表を作り直したら `grant` も流し直す）。
 
