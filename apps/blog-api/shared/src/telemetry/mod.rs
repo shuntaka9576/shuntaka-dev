@@ -1,11 +1,15 @@
 //! OpenTelemetry SDK の初期化とライフサイクル管理。
 //!
-//! Lambda -> tidb-proxy (ECS) 上の ADOT Collector sidecar へ OTLP/HTTP で
-//! traces / metrics を送る。Collector 側で traces は X-Ray へ、metrics は
-//! CloudWatch OTel Metrics (OTLP ネイティブ) へ export する。
+//! Lambda から CloudWatch の OTLP エンドポイントへ、Collector を挟まずに OTLP/HTTP で送る。
+//! traces は X-Ray (`https://xray.<region>.amazonaws.com/v1/traces`、Transaction Search)、
+//! metrics は CloudWatch の OTel Metrics (`https://monitoring.<region>.amazonaws.com/v1/metrics`、
+//! PromQL で読む)。どちらも SigV4 の署名が要るので、exporter には [`sigv4::SigV4HttpClient`] を渡す。
 //!
-//! - `OTEL_EXPORTER_OTLP_ENDPOINT` 未設定時は完全に無効化 (ローカル開発を壊さない)
-//! - trace ID は awsxray exporter が受理できるよう X-Ray 互換 ID generator を使う
+//! - 送り先は `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`
+//!   (無ければ `OTEL_EXPORTER_OTLP_ENDPOINT` に `/v1/traces` / `/v1/metrics` を付ける)。
+//!   どちらも無ければ完全に無効化する (ローカル開発を壊さない)
+//! - 署名の認証情報は起動後に tokio 側で取得して [`Telemetry::credentials`] に入れる
+//! - trace ID は X-Ray 互換の ID generator で作る
 //! - metrics は PromQL の `rate()` / `histogram_quantile()` 前提の cumulative
 //!   temporality (SDK デフォルト) で送る
 //! - Lambda は同一ラベルのサンドボックスが並行に存在し得るため、
@@ -15,32 +19,61 @@
 //!   バックグラウンド export だけに頼らず、リクエスト処理後に `flush()` を呼んで
 //!   ベストエフォートで送り切る
 
-use std::sync::OnceLock;
+pub mod sigv4;
+
+use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
 use opentelemetry::{KeyValue, global};
 use opentelemetry_aws::trace::XrayIdGenerator;
-use opentelemetry_otlp::{Protocol, WithExportConfig};
+use opentelemetry_otlp::{Protocol, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::trace::{SdkTracer, SdkTracerProvider};
 
 static PROVIDERS: OnceLock<(SdkTracerProvider, SdkMeterProvider)> = OnceLock::new();
 
-/// tracing-opentelemetry layer に渡す tracer を保持する初期化結果。
+/// tracing-opentelemetry layer に渡す tracer と、署名に使う認証情報の置き場。
 pub struct Telemetry {
     pub tracer: SdkTracer,
+    /// 起動後に AWS の認証情報を入れる。入るまでの AWS 宛ての送信は失敗する
+    pub credentials: sigv4::CredentialsSlot,
 }
 
-/// OTel SDK を初期化する。`OTEL_EXPORTER_OTLP_ENDPOINT` 未設定なら `None`。
+fn env_endpoint(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
+/// signal ごとの送り先。signal 専用の変数が無ければ共通の変数にパスを付ける。
+fn signal_endpoint(signal_var: &str, path: &str) -> Option<String> {
+    env_endpoint(signal_var).or_else(|| {
+        env_endpoint("OTEL_EXPORTER_OTLP_ENDPOINT")
+            .map(|base| format!("{}{path}", base.trim_end_matches('/')))
+    })
+}
+
+/// OTel SDK を初期化する。送り先が無ければ `None`。
 ///
 /// OTLP/HTTP exporter (reqwest blocking client) の生成は async runtime 上で行うと
 /// panic する既知の問題があるため、tokio runtime 起動 **前** に呼ぶこと。
 pub fn init_telemetry() -> Option<Telemetry> {
-    let endpoint = std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT")
-        .ok()
-        .filter(|v| !v.trim().is_empty())?;
-    let base = endpoint.trim_end_matches('/').to_string();
+    let traces_endpoint = signal_endpoint("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "/v1/traces")?;
+    let metrics_endpoint = signal_endpoint("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "/v1/metrics")?;
+
+    let credentials: sigv4::CredentialsSlot = Arc::new(RwLock::new(None));
+    let http_client = match reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+    {
+        Ok(client) => sigv4::SigV4HttpClient::new(client, credentials.clone()),
+        Err(e) => {
+            eprintln!("telemetry: failed to build HTTP client: {e}");
+            return None;
+        }
+    };
 
     let service_name =
         std::env::var("OTEL_SERVICE_NAME").unwrap_or_else(|_| "blog-api".to_string());
@@ -55,7 +88,8 @@ pub fn init_telemetry() -> Option<Telemetry> {
     let span_exporter = match opentelemetry_otlp::SpanExporter::builder()
         .with_http()
         .with_protocol(Protocol::HttpBinary)
-        .with_endpoint(format!("{base}/v1/traces"))
+        .with_endpoint(traces_endpoint)
+        .with_http_client(http_client.clone())
         .build()
     {
         Ok(exporter) => exporter,
@@ -70,7 +104,8 @@ pub fn init_telemetry() -> Option<Telemetry> {
     let metric_exporter = match opentelemetry_otlp::MetricExporter::builder()
         .with_http()
         .with_protocol(Protocol::HttpBinary)
-        .with_endpoint(format!("{base}/v1/metrics"))
+        .with_endpoint(metrics_endpoint)
+        .with_http_client(http_client)
         .build()
     {
         Ok(exporter) => exporter,
@@ -101,7 +136,10 @@ pub fn init_telemetry() -> Option<Telemetry> {
     global::set_meter_provider(meter_provider.clone());
     let _ = PROVIDERS.set((tracer_provider, meter_provider));
 
-    Some(Telemetry { tracer })
+    Some(Telemetry {
+        tracer,
+        credentials,
+    })
 }
 
 /// 溜まっている traces / metrics をベストエフォートで export する。

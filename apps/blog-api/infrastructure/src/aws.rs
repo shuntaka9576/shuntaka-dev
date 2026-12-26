@@ -1,17 +1,15 @@
-use aws_smithy_http_client::{Connector, proxy::ProxyConfig, tls};
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use aws_credential_types::Credentials;
+use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
+use aws_smithy_http_client::{Connector, tls};
 use aws_smithy_runtime_api::client::http::{SharedHttpConnector, http_client_fn};
 
-/// プロキシ環境変数 (HTTPS_PROXY) を反映した SdkConfig をロードする。
-///
-/// blog-api の Lambda は NAT なしの VPC 内で動くため、AWS API への経路は
-/// squid (HTTPS_PROXY) の CONNECT トンネルを通す。SDK のデフォルト HTTP
-/// クライアントはプロキシ環境変数を見ない (ProxyConfig::disabled) ので、
-/// AWS SDK クライアントを組むときは必ずこの config を使うこと
-/// (素の aws_config::defaults().load() で作ると VPC 内から到達できない)。
+/// rustls (aws-lc) のコネクタを使う SdkConfig をロードする。AWS SDK クライアントはこの config で組む。
 pub async fn load_sdk_config() -> aws_config::SdkConfig {
     let http_client = http_client_fn(|settings, _components| {
         let connector = Connector::builder()
-            .proxy_config(ProxyConfig::from_env())
             .connector_settings(settings.clone())
             .tls_provider(tls::Provider::Rustls(
                 tls::rustls_provider::CryptoMode::AwsLc,
@@ -24,6 +22,41 @@ pub async fn load_sdk_config() -> aws_config::SdkConfig {
         .http_client(http_client)
         .load()
         .await
+}
+
+/// 認証情報を入れる置き場 (shared::telemetry::sigv4::CredentialsSlot と同じ型)。
+pub type CredentialsSlot = Arc<RwLock<Option<Credentials>>>;
+
+/// 入れ替えの間隔。Lambda の実行ロールの認証情報は期限まで十分あるが、凍結明けにも追いつけるよう短めにする
+const CREDENTIALS_REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
+
+/// SDK の既定の手順で認証情報を取り、`slot` に入れる。以後は一定の間隔で入れ替える。
+///
+/// OTel の exporter はバックグラウンドのスレッドで同期的に署名するので、非同期の取得はここで済ませておく。
+pub async fn keep_credentials_fresh(slot: CredentialsSlot) {
+    let config = load_sdk_config().await;
+    let Some(provider) = config.credentials_provider() else {
+        tracing::warn!("no AWS credentials provider; telemetry to AWS endpoints is disabled");
+        return;
+    };
+    refresh_credentials(&provider, &slot).await;
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(CREDENTIALS_REFRESH_INTERVAL).await;
+            refresh_credentials(&provider, &slot).await;
+        }
+    });
+}
+
+async fn refresh_credentials(provider: &SharedCredentialsProvider, slot: &CredentialsSlot) {
+    match provider.provide_credentials().await {
+        Ok(credentials) => {
+            if let Ok(mut guard) = slot.write() {
+                *guard = Some(credentials);
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "failed to refresh AWS credentials for telemetry"),
+    }
 }
 
 #[cfg(test)]
@@ -54,7 +87,6 @@ mod tests {
         });
 
         let connector = Connector::builder()
-            .proxy_config(ProxyConfig::from_env())
             .tls_provider(tls::Provider::Rustls(
                 tls::rustls_provider::CryptoMode::AwsLc,
             ))

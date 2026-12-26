@@ -9,4 +9,13 @@ opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry-aws.workspace = true
+opentelemetry-http.workspace = true
 uuid.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+aws-sigv4.workspace = true
+aws-credential-types.workspace = true
+aws-smithy-runtime-api.workspace = true
+http.workspace = true
+bytes.workspace = true
+reqwest = { workspace = true, features = ["blocking"] }

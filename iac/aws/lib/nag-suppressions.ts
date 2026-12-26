@@ -75,6 +75,11 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
       reason: customResourceLambdaReason,
     },
     {
+      id: 'AwsSolutions-IAM5[Resource::*]',
+      reason:
+        'blog-api が OTel を CloudWatch の OTLP エンドポイントへ送るための xray:PutTraceSegments と cloudwatch:PutMetricData。どちらもリソースレベルの制限を持たないため Resource は * になる (https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-OTLPEndpoint.html)。',
+    },
+    {
       id: 'AwsSolutions-IAM5[Resource::<BlogAPIWebApiLambda34B678B7.Arn>:*]',
       reason:
         'Web Function が webhook の実処理を Event Function へ Event invoke するための grantInvoke。:* はバージョン / エイリアス修飾子で、対象の関数は Event Function 1 つに限定されている。',

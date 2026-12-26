@@ -4,9 +4,18 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import { Construct } from 'constructs';
 
-// メトリクスは CloudWatch OTel Metrics (OTLP ネイティブ取り込み) に格納され、
-// PromQL で参照する。ADOT Collector (iac/aws/ecspresso/tidb-proxy/otel-config.yaml)
-// の otlphttp/cloudwatch exporter の送信先と対応する。
+// blog-api と公開サイトのダッシュボード。2 種類のデータで組む。
+//
+// 1. blog-api の OTel メトリクス。blog-api が CloudWatch の OTLP エンドポイントへ SigV4 で
+//    直接送り (apps/blog-api/shared/src/telemetry)、CloudWatch OTel Metrics に格納されて
+//    PromQL で参照する。
+// 2. Lambda の標準メトリクスとアプリのログ (app.request)。Web Function (Next.js、blog-api の
+//    公開 API と Webhook の受け口) のメトリクスは AWS/Lambda/Web にあり、リクエスト数、
+//    ステータスの区分、同時リクエスト数は出るが、レイテンシは出ないので、アプリがリクエストごとに
+//    1 行出す app.request の durationMs を Logs Insights で集計する。Event Function
+//    (Webhook の同期処理) は通常の Lambda なので AWS/Lambda。
+//
+// OTel メトリクスの PromQL 上の見え方は次のとおり。
 //
 // PromQL 上の見え方 (dev 環境の実データで確認済み):
 // - ドット入りメトリクス名は {"db.query.duration", ...} の引用構文で参照
@@ -17,7 +26,7 @@ import { Construct } from 'constructs';
 //
 // 注意: cumulative temporality のため、1 サンプルしか持たない系列 (一度だけ
 // invoke されて消えた Lambda インスタンス等) は rate() に反映されない。
-// リクエスト単位の悉皆データは X-Ray トレース側で確認する。
+// リクエスト単位の悉皆データは X-Ray のトレース (Transaction Search) か app.request のログで確認する。
 
 interface PromqlQuery {
   id: string;
@@ -101,12 +110,84 @@ const counterIncrease = (id: string, metricName: string, serviceName: string): P
   query: `sum(increase({"${metricName}", ${serviceMatcher(serviceName)}}[15m]))`,
 });
 
-// Lambda -> forwarder -> TiDB のボトルネック切り分け用ダッシュボード。
-//
-// 読み方 (詳細はボトルネック分析計画を参照):
-// - db.healthcheck.duration (SELECT 1) が遅い       -> 経路 (Tailscale/forwarder/接続) 側
-// - SELECT 1 が速く db.query.duration だけ遅い       -> SQL/TiDB/TiKV 側 or 結果転送
-// - db.query.duration 高 & TiDB statement duration 低 -> ネットワーク/proxy 側
+const PERIOD = cdk.Duration.minutes(15);
+
+// Web Function は既定のエンドポイント (prod) でリクエストを受ける
+const WEB_ENDPOINT = 'prod';
+
+const webMetric = (
+  functionName: string,
+  metricName: string,
+  statistic: string,
+  label: string,
+  withEndpoint: boolean,
+): cloudwatch.Metric =>
+  new cloudwatch.Metric({
+    namespace: 'AWS/Lambda/Web',
+    metricName,
+    dimensionsMap: {
+      FunctionName: functionName,
+      ...(withEndpoint ? { EndpointName: WEB_ENDPOINT } : {}),
+    },
+    statistic,
+    label,
+    period: PERIOD,
+  });
+
+const eventMetric = (
+  functionName: string,
+  metricName: string,
+  statistic: string,
+  label: string,
+): cloudwatch.Metric =>
+  new cloudwatch.Metric({
+    namespace: 'AWS/Lambda',
+    metricName,
+    dimensionsMap: { FunctionName: functionName },
+    statistic,
+    label,
+    period: PERIOD,
+  });
+
+// Web Function 1 つぶんの行: リクエストとエラー、レイテンシ (ログ)、同時リクエスト数
+const webFunctionRow = (title: string, functionName: string): cloudwatch.IWidget[] => [
+  new cloudwatch.GraphWidget({
+    title: `${title}: requests (15m)`,
+    left: [
+      webMetric(functionName, 'ExecutedRequests', 'Sum', 'requests', true),
+      webMetric(functionName, 'HTTPResponseStatusClass4XX', 'Sum', '4xx', true),
+      webMetric(functionName, 'HTTPResponseStatusClass5XX', 'Sum', '5xx', true),
+    ],
+    width: 8,
+  }),
+  new cloudwatch.LogQueryWidget({
+    title: `${title}: latency (app.request, ms)`,
+    logGroupNames: [`/aws/lambda-web/${functionName}`],
+    queryLines: [
+      'filter type = "app.request"',
+      'stats pct(durationMs, 50) as p50, pct(durationMs, 95) as p95, pct(durationMs, 99) as p99 by bin(15m)',
+    ],
+    view: cloudwatch.LogQueryVisualizationType.LINE,
+    width: 8,
+  }),
+  new cloudwatch.GraphWidget({
+    title: `${title}: concurrency`,
+    left: [
+      webMetric(
+        functionName,
+        'EnvironmentConcurrentRequests',
+        'Maximum',
+        'concurrent requests',
+        false,
+      ),
+    ],
+    width: 8,
+  }),
+];
+
+// OTel のグラフの読み方:
+// - db.healthcheck.duration (SELECT 1) が遅い -> 経路 (接続、IAM トークン、TLS) 側
+// - SELECT 1 が速く db.query.duration だけ遅い -> SQL / DSQL 側か結果転送
 //
 // SELECT 1 ベースラインは EventBridge API Destination が /health/db を定期的に
 // 叩いて供給する。間隔が短いと実行環境が常時 warm に保たれて cold start が
@@ -122,8 +203,8 @@ export class ObservabilityConstruct extends Construct {
       physicalPrefix: string;
       /** blog-api のベース URL (CloudFront の /api) */
       apiBaseUrl: string;
+      /** blog-api の OTel の service.name */
       lambdaServiceName: string;
-      proxyServiceName: string;
       /** /health/db を叩く間隔 (分)。未指定なら定期供給を作らない */
       healthcheckProbeIntervalMinutes?: number;
     },
@@ -188,36 +269,51 @@ export class ObservabilityConstruct extends Construct {
         queries: latencyQuantiles('db.connection.duration', props.lambdaServiceName),
       }),
       new PromqlChartWidget({
-        title: 'Forwarder upstream connect latency',
-        queries: latencyQuantiles('proxy.upstream.connect.duration', props.proxyServiceName),
-      }),
-      new PromqlChartWidget({
-        title: 'Forwarder connections',
-        queries: [
-          {
-            id: 'active',
-            label: 'proxy.connection.active',
-            query: `sum({"proxy.connection.active", ${serviceMatcher(props.proxyServiceName)}})`,
-          },
-          counterIncrease('accepts', 'proxy.connection.accept.count', props.proxyServiceName),
-        ],
-      }),
-    );
-
-    dashboard.addWidgets(
-      new PromqlChartWidget({
-        title: 'Forwarder errors',
-        queries: [
-          counterIncrease('errors', 'proxy.error.count', props.proxyServiceName),
-          counterIncrease('timeouts', 'proxy.timeout.count', props.proxyServiceName),
-        ],
-      }),
-      new PromqlChartWidget({
         title: 'Lambda cold starts / DB errors',
         queries: [
           counterIncrease('coldstarts', 'lambda.cold_start.count', props.lambdaServiceName),
           counterIncrease('dberrors', 'db.query.error.count', props.lambdaServiceName),
         ],
+      }),
+    );
+
+    // ---- Lambda の標準メトリクスと app.request のログ ----
+    const blogApiWeb = `${props.physicalPrefix}-blog-api-web`;
+    const blogApiEvent = `${props.physicalPrefix}-blog-api`;
+    const web = `${props.physicalPrefix}-web`;
+
+    dashboard.addWidgets(...webFunctionRow('blog-api', blogApiWeb));
+    dashboard.addWidgets(...webFunctionRow('web (Next.js)', web));
+
+    dashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: 'blog-api event function: invocations (15m)',
+        left: [
+          eventMetric(blogApiEvent, 'Invocations', 'Sum', 'invocations'),
+          eventMetric(blogApiEvent, 'Errors', 'Sum', 'errors'),
+          eventMetric(blogApiEvent, 'Throttles', 'Sum', 'throttles'),
+          eventMetric(blogApiEvent, 'AsyncEventsDropped', 'Sum', 'async events dropped'),
+        ],
+        width: 8,
+      }),
+      new cloudwatch.GraphWidget({
+        title: 'blog-api event function: duration (ms)',
+        left: [
+          eventMetric(blogApiEvent, 'Duration', 'p50', 'p50'),
+          eventMetric(blogApiEvent, 'Duration', 'p95', 'p95'),
+          eventMetric(blogApiEvent, 'Duration', 'Maximum', 'max'),
+        ],
+        width: 8,
+      }),
+      new cloudwatch.LogQueryWidget({
+        title: 'web (Next.js) cold starts (app.request, 1h)',
+        logGroupNames: [`/aws/lambda-web/${web}`],
+        queryLines: [
+          'filter type = "app.request"',
+          'stats sum(coldStart) as coldStarts by bin(1h)',
+        ],
+        view: cloudwatch.LogQueryVisualizationType.BAR,
+        width: 8,
       }),
     );
   }

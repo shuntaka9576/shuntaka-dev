@@ -27,7 +27,6 @@ impl LambdaEventInvoker {
     pub async fn from_env() -> Option<Self> {
         let function_name = std::env::var("EVENT_FUNCTION_NAME").ok()?;
 
-        // squid (HTTPS_PROXY) の CONNECT トンネルを通すため proxy 反映済み config を使う
         let config = crate::aws::load_sdk_config().await;
 
         Some(Self {

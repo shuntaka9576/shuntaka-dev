@@ -2143,6 +2143,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "aws-config",
+ "aws-credential-types",
  "aws-sdk-lambda",
  "aws-sdk-ssm",
  "aws-smithy-http-client",
@@ -3630,10 +3631,19 @@ name = "shared"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "aws-credential-types",
+ "aws-sigv4",
+ "aws-smithy-runtime-api",
+ "bytes",
+ "http",
  "opentelemetry",
  "opentelemetry-aws",
+ "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "reqwest",
+ "tracing",
  "uuid",
 ]
 

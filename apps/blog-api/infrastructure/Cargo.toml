@@ -16,6 +16,8 @@ aws-sdk-ssm.workspace = true
 aws-sdk-lambda.workspace = true
 aws-smithy-http-client.workspace = true
 aws-smithy-runtime-api.workspace = true
+aws-credential-types.workspace = true
+tokio.workspace = true
 hmac.workspace = true
 sha1.workspace = true
 sha2.workspace = true
@@ -23,6 +25,3 @@ urlencoding.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 hex.workspace = true
-
-[dev-dependencies]
-tokio.workspace = true

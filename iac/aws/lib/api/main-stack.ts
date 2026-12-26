@@ -176,10 +176,6 @@ export class MainStack extends cdk.Stack {
       apiBaseUrl: `${siteUrl}/api`,
       healthcheckProbeIntervalMinutes: props.observability.healthcheckProbeIntervalMinutes,
       lambdaServiceName: otelServiceName,
-      // tidb-proxy は dev / prd 共用のため service.name も stage 非依存
-      // TODO(Phase F): blog-api は VPC の外に出て OTel を送らなくなったため、
-      // OTel (PromQL) のグラフは空になる。Lambda の標準メトリクスで組み直す
-      proxyServiceName: 'tidb-proxy',
     });
   }
 }
