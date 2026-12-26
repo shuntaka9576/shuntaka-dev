@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1226.2](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1226.1...2026.1226.2) - 2026-12-26
+
+- docs: record the DSQL restore drill run on dev and its procedure by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/952
+
 ## [2026.1226.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1226.0...2026.1226.1) - 2026-12-26
 
 - feat: back up the prd DSQL cluster daily with AWS Backup by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/950
