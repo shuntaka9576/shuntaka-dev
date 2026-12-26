@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.1226.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.4...2026.1226.0) - 2026-12-26
+
+- feat: remove tidb-proxy and its log analytics from CDK and the deploy workflows by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/945
+- docs: record Phase E as shipped to dev and prd by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/944
+- docs: retire the home cluster and TiDB tools, and rewrite the docs for the current architecture by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/947
+- feat: send blog-api OTel straight to the CloudWatch OTLP endpoints by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/949
+
 ## [2026.1225.4](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1225.3...2026.1225.4) - 2026-12-25
 
 - docs: record Phase D as shipped and the AWS cleanup in the plan by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/939
