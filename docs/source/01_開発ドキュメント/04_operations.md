@@ -126,13 +126,68 @@ blog-api は Collector を挟まず、CloudWatch の OTLP エンドポイント�
 
 prd の DSQL は AWS Backup で毎日 3:00（JST）に取り、35 日残す（vault とプランは `p-st-dsql`。`iac/aws/lib/api/main-stack.ts`）。dev は prd の写しなので取らない。
 
-| 壊れたもの                      | 戻し方                                                                                                                                                                                 |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 記事とタグ                      | 記事リポジトリに push し直す。Webhook で全記事を入れ直す                                                                                                                               |
-| `users` の行                    | Webhook では戻らない（著者と `github_installation_id`）。[開発ドキュメント](01_development.md) の初回構築の手順で入れ直すか、下の復元から写す                                          |
-| 全部（push で戻らないときなど） | AWS Backup の復旧ポイント（vault `p-st-dsql`）から新しいクラスタに復元し、表の中身を本体のクラスタへ写す。blog-api の接続先は CDK のクラスタのままにし、復元したクラスタは写したら消す |
+| 壊れたもの                      | 戻し方                                                                                                                                        |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 記事とタグ                      | 記事リポジトリに push し直す。Webhook で全記事を入れ直す                                                                                      |
+| `users` の行                    | Webhook では戻らない（著者と `github_installation_id`）。[開発ドキュメント](01_development.md) の初回構築の手順で入れ直すか、下の復元から写す |
+| 全部（push で戻らないときなど） | 下の「復元の手順」。復旧ポイントから新しいクラスタに復元し、表の中身を本体のクラスタへ写す                                                    |
 
-復元はまだ試していない。初回のバックアップのあとに試して、写す手順をここに書く。
+### 復元の手順
+
+復旧ポイントから新しいクラスタを作り、表の中身を本体のクラスタへ写す。blog-api の接続先は CDK が作った本体のクラスタのまま変えない。2026-12-26 に dev で試した（バックアップ 5 分、復元 2 分。写したあとの表の件数と MD5 は写す前と一致した）。
+
+1. 復元に使う IAM ロールを用意する。`backup.amazonaws.com` が引き受けられ、`AWSBackupServiceRolePolicyForRestores` が付いたロール。バックアッププランのロールはバックアップの権限しか持たない。AWS Backup のコンソールから復元するなら、既定のロール（`AWSBackupDefaultServiceRole`）を選べばよい
+
+2. 復旧ポイントから新しいクラスタに復元する。削除保護は外しておく（写したら消すため）
+
+```bash
+aws backup list-recovery-points-by-backup-vault --backup-vault-name p-st-dsql \
+  --query 'RecoveryPoints[].[CreationDate,RecoveryPointArn]' --output text
+aws backup start-restore-job \
+  --recovery-point-arn <復旧ポイントの ARN> \
+  --iam-role-arn <1 のロールの ARN> \
+  --resource-type DSQL \
+  --metadata '{"regionalConfig":"[{\"region\":\"ap-northeast-1\",\"isDeletionProtectionEnabled\":false}]"}'
+# COMPLETED になったら CreatedResourceArn の末尾が新しいクラスタの ID
+aws backup describe-restore-job --restore-job-id <ジョブ ID> \
+  --query '[Status,CreatedResourceArn]' --output text
+```
+
+3. 復元したクラスタに admin で繋ぎ、中身を確かめる。DB ロール `blog_api` と IAM ロールとの対応付けも戻っている
+
+```bash
+RESTORED=<新しいクラスタの ID>.dsql.ap-northeast-1.on.aws
+export PGSSLMODE=require PGOPTIONS='-c search_path=app'
+PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$RESTORED" --region ap-northeast-1) \
+  psql -h "$RESTORED" -U admin -d postgres \
+  -c 'SELECT (SELECT count(*) FROM articles) AS articles, (SELECT count(*) FROM tags) AS tags, (SELECT count(*) FROM users) AS users'
+```
+
+4. 5 つの表を CSV に書き出す（zsh の `echo` は `\c` を解釈するので `printf` で書く）
+
+```bash
+TABLES="users tags articles articles_tags tag_article_counts"
+for t in ${=TABLES}; do printf '%s\n' "\\copy app.$t TO '$t.csv' WITH (FORMAT csv)"; done >| export.sql
+PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$RESTORED" --region ap-northeast-1) \
+  psql -h "$RESTORED" -U admin -d postgres -v ON_ERROR_STOP=1 -f export.sql
+```
+
+5. 本体のクラスタで、表ごとに消して入れ直す。1 つの表を 1 つのトランザクションで入れ替えるので、途中で失敗してもその表は元のまま残る。DSQL は 1 つのトランザクションで変えられるのが 3,000 行と 10 MiB まで（[クォータ](https://docs.aws.amazon.com/aurora-dsql/latest/userguide/CHAP_quotas.html)）。今は行がいちばん多い `articles_tags` で消す行と入れる行が合わせて 400 ほど、大きさがいちばん大きい `articles` の CSV で 3 MB ほどなので収まる。超えるようになったら行を分けて入れる
+
+```bash
+HOST=$(aws ssm get-parameter --name /prd/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text)
+for t in ${=TABLES}; do
+  printf '%s\n' 'BEGIN;' "DELETE FROM app.$t;" "\\copy app.$t FROM '$t.csv' WITH (FORMAT csv)" 'COMMIT;' >| "import-$t.sql"
+  PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --region ap-northeast-1) \
+    psql -h "$HOST" -U admin -d postgres -v ON_ERROR_STOP=1 -f "import-$t.sql"
+done
+```
+
+6. サイトと API（`/api/health/db`、記事の一覧と詳細）を確かめ、復元したクラスタを消す。手元の CSV も消す
+
+```bash
+aws dsql delete-cluster --identifier <新しいクラスタの ID>
+```
 
 移行前（2026-12-25）の TiDB のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` にあり、`dsql-cli` で空の表に入れられる。手順は [TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md) の 1、3〜6 と同じ（表を作り直したら `grant` も流し直す）。
 
