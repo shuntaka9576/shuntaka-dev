@@ -78,7 +78,7 @@
       "name": "markdown-wasm",
       "version": "0.1.0",
       "devDependencies": {
-        "wasm-pack": "^0.15.1",
+        "wasm-pack": "^0.15.2",
       },
     },
     "tools/content-html-backfill": {
@@ -1345,7 +1345,7 @@
 
     "vscode-uri": ["vscode-uri@3.2.0", "https://npm.flatt.tech/vscode-uri/-/vscode-uri-3.2.0.tgz", {}, "sha512-m2gXo3bn0G1kT9InzMf07fTbqMbGtyckj3bH5ktLO+1Ssv+yiATZ4dhwaQv9UZWxJh6E9IFGnQyjgWVDWVBDrg=="],
 
-    "wasm-pack": ["wasm-pack@0.15.1", "https://npm.flatt.tech/wasm-pack/-/wasm-pack-0.15.1.tgz", { "dependencies": { "tar": "^7.5.3" }, "bin": { "wasm-pack": "run.js" } }, "sha512-PF9zzc5tBVwN0E4Vff9o4hXWbg2VMt8YBhA0CiJ+T98cn2i1ElXSs9Hww6ZCWOVn+Kke3WMSPNXDdlMn7DXvnA=="],
+    "wasm-pack": ["wasm-pack@0.15.2", "", { "dependencies": { "tar": "^7.5.3" }, "hasInstallScript": true, "bin": { "wasm-pack": "run.js" } }, "sha512-Yh6K+QdOmFRPCYVA2PXmFSccjyXV1rLAMGJ8sPrQpc6FyDK2Y791UEHPjzWiK5iw3BtM+o5zPFqecnq8jvv1MQ=="],
 
     "which": ["which@2.0.2", "https://npm.flatt.tech/which/-/which-2.0.2.tgz", { "dependencies": { "isexe": "^2.0.0" }, "bin": { "node-which": "./bin/node-which" } }, "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA=="],
 
