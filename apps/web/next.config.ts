@@ -28,9 +28,11 @@ const nextConfig: NextConfig = {
       expire: 86400,
     },
   },
-  // dev サーバーへ localhost 以外のオリジン (Tailscale Funnel 等) からアクセスする場合に
-  // .env.local の ALLOWED_DEV_ORIGINS (カンマ区切り) で許可する。本番ビルドには影響しない
-  allowedDevOrigins: process.env.ALLOWED_DEV_ORIGINS?.split(','),
+  // dev サーバーは localhost 以外のオリジンからの開発用リソース (JS チャンク、HMR、フォント) を
+  // 止め、そのページは hydration されない。127.0.0.1 は常に許可し、ほかのオリジン
+  // (Tailscale Funnel 等) は .env.local の ALLOWED_DEV_ORIGINS (カンマ区切り) で足す。
+  // 本番ビルドには影響しない
+  allowedDevOrigins: ['127.0.0.1', ...(process.env.ALLOWED_DEV_ORIGINS?.split(',') ?? [])],
   images: {
     // 画像の最適化 (sharp) は関数内で CPU を使い、同じ実行環境のほかのリクエストを待たせるため行わない。
     // 記事サムネイルは Cloudinary の署名付き URL (変換パラメータを足すと署名が壊れる) で、
