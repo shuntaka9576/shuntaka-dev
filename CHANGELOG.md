@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1227.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1226.1...2026.1227.0) - 2026-12-27
+
+- docs: record the DSQL restore drill run on dev and its procedure by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/952
+- fix: render X posts with the official widgets.js embed by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/954
+
 ## [2026.1226.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1226.0...2026.1226.1) - 2026-12-26
 
 - feat: back up the prd DSQL cluster daily with AWS Backup by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/950
