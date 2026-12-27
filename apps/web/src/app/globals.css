@@ -1389,22 +1389,17 @@ a:hover {
   }
 }
 
-/* X (Twitter) Embed - react-tweet */
+/* X (Twitter) Embed - X 公式ウィジェット (widgets.js, XEmbed.tsx)。
+   中身は X の iframe なので、ここでは置き場所と、描画前・失敗時のリンクだけを整える */
 .tweet-container {
   margin: 1.5rem auto;
   max-width: 550px;
 }
 
-/* 動画埋め込み右上の「Watch on X」ピル。背景 rgba(15,20,25,0.75) がダーク背景上で
-   輪郭を失い視覚的にうるさい。X への導線はヘッダの X アイコン、作成日時、Read more on X
-   ボタン、本文 x.com リンクで足りているので非表示にする */
-.tweet-container [class*='__watchOnTwitter'] {
-  display: none;
-}
-
-[data-theme='dark'] .tweet-container {
-  --tweet-bg-color: var(--card-bg);
-  --tweet-border: 1px solid var(--github-embed-border);
+/* ページが color-scheme: dark のとき、配色を宣言しない X の iframe には不透明な白い下地が
+   敷かれ、カードの角丸の外に白い角が出る。iframe 側を light に揃えて下地を透明にする */
+.tweet-container iframe {
+  color-scheme: light;
 }
 
 .tweet-fallback {

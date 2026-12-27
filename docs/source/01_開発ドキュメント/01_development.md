@@ -666,7 +666,7 @@ lazy.nvim はモノレポのサブディレクトリを直接プラグイン扱�
 
 使い方は markdown バッファで `:ShuntakaPreview`（ブラウザが自動で開く）、終了は `:ShuntakaPreviewStop`。setup のオプションは `port`（既定 0 = エフェメラル）、`debounce_ms`（既定 150）、`open_browser`（既定 true）、`bun_cmd`（既定 bun）、`articles_dir`（既定 nil = プレビュー中ファイルと同じディレクトリ）。
 
-article-header（タイトル・日付）等のサイト chrome は再現しない。X ポスト埋め込みは react-tweet をサーバーに同梱していないためプレースホルダのまま表示される。
+article-header（タイトル・日付）等のサイト chrome は再現しない。X ポスト埋め込みは X のウィジェット（widgets.js）を読み込まないため、プレースホルダのまま表示される。
 
 サーバー単体のテスト（コミット済み pkg/ を使用。CI の `turbo test` でも実行される）
 
