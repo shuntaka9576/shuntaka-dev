@@ -1,18 +1,8 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-import type { ComponentProps } from 'react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigationProgress } from '@/components/NavigationProgressProvider';
-
-// react-tweet (+ swr) はツイートを含む記事でのみ必要なので遅延ロードする
-const SafeTweet = dynamic(() => import('@/components/SafeTweet').then((m) => m.SafeTweet));
-
-function AvatarImg({ src, ...props }: ComponentProps<'img'>) {
-  const hiResSrc = typeof src === 'string' ? src.replace('_normal.', '_bigger.') : src;
-  // biome-ignore lint/a11y/useAltText: alt is passed via ...props
-  return <img src={hiResSrc} {...props} />;
-}
+import { XEmbed } from '@/components/XEmbed';
 
 interface ArticleContentProps {
   html: string;
@@ -213,9 +203,7 @@ export function ArticleContent({ html }: ArticleContentProps) {
             dangerouslySetInnerHTML={{ __html: part.content }}
           />
         ) : (
-          <div key={i} className="tweet-container">
-            <SafeTweet id={part.id} components={{ AvatarImg }} />
-          </div>
+          <XEmbed key={i} id={part.id} />
         ),
       )}
     </div>
