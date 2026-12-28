@@ -12,6 +12,7 @@ description: shuntaka.dev の記事を執筆・編集・レビューするとき
 - 公開の指定がない新規記事は下書きにする。既存記事は依頼の対象外の設定や文体を維持する。`article` の `master` への push で webhook が同期する。執筆・プレビューの依頼だけで push しない。
 - 画像は `shuntaka-dev/images/<slug>/<ファイル名>` に置き、本文では `![代替テキスト](/images/<slug>/<ファイル名>)` と書く。この `/images/...` がそのまま `https://shuntaka.dev/images/...` の公開 URL になる。push すると webhook が記事より先に画像を公開し、git から消した画像は公開からも消える。
 - 置ける画像は png、jpg / jpeg、gif、webp、avif、svg で、1 枚 10 MiB まで。公開時に EXIF の位置情報は消えるが、画質は変えないので、大きな写真はコミットの前に縮小・圧縮する。
+- 画像は記事の `publish` に関係なく、push した時点で公開 URL から取れる。下書きの記事の画像も見られてよいものだけを push する。
 
 ## 原稿の例
 
