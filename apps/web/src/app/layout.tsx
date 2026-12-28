@@ -34,7 +34,8 @@ export const metadata: Metadata = {
   openGraph: {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    url: SITE_URL,
+    // Next.js が metadataBase と現在のパスから、一覧の各ページや About の URL を解決する。
+    url: './',
     siteName: SITE_TITLE,
     images: [
       {

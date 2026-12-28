@@ -1,4 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
+// cspell:ignore opengraph
+import { resolveOpenGraph } from 'next/dist/lib/metadata/resolvers/resolve-opengraph';
 import type { Article } from '@/lib/api';
 import { SITE_URL } from '@/lib/constants';
 import { metadata as aboutMetadata } from './about/page';
@@ -20,15 +22,29 @@ const article: Article = {
   updatedAt: '2026-12-20T00:00:00Z',
 };
 
+const getCachedArticleBySlug = mock(async (): Promise<Article | null> => article);
 await mock.module('@/lib/cachedApi', () => ({
-  getCachedArticleBySlug: async () => article,
+  getCachedArticleBySlug,
   getCachedArticles: async () => ({ articles: [] }),
 }));
 
-const { generateMetadata: generateArticleMetadata } =
+const { default: ArticlePage, generateMetadata: generateArticleMetadata } =
   await import('./[userName]/articles/[slug]/page');
 
 describe('canonical metadata', () => {
+  test('共通の og:url はトップに固定せず、各ページのパスに解決する', async () => {
+    for (const path of ['/', '/about', '/page/5', '/page/8']) {
+      const og = await resolveOpenGraph(
+        rootMetadata.openGraph,
+        rootMetadata.metadataBase instanceof URL ? rootMetadata.metadataBase : null,
+        Promise.resolve(path),
+        { trailingSlash: false, isStaticMetadataRouteFile: false },
+        null,
+      );
+      expect(og?.url?.toString()).toBe(path === '/' ? SITE_URL : `${SITE_URL}${path}`);
+    }
+  });
+
   test('root layout は既定の canonical を宣言せず、トップページが自身を宣言する', () => {
     expect(rootMetadata.alternates).toEqual({
       types: {
@@ -65,5 +81,22 @@ describe('canonical metadata', () => {
       },
     });
     expect(metadata.openGraph).toMatchObject({ url: canonical });
+  });
+
+  test('公開済みの misc 記事は自分自身を正規 URL とし、noindex を指定しない', async () => {
+    getCachedArticleBySlug.mockResolvedValueOnce({ ...article, tags: ['misc/雑記'] });
+    const metadata = await generateArticleMetadata({
+      params: Promise.resolve({ userName: 'shuntaka', slug: article.slug }),
+    });
+    expect(metadata.alternates?.canonical).toBe(`${SITE_URL}/shuntaka/articles/${article.slug}`);
+    expect(metadata.robots).toBeUndefined();
+    expect(metadata.twitter).toMatchObject({ card: 'summary' });
+  });
+
+  test('記事を取得できない場合は canonical を出さず、notFound に進む', async () => {
+    const props = { params: Promise.resolve({ userName: 'shuntaka', slug: 'not-published' }) };
+    getCachedArticleBySlug.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    expect((await generateArticleMetadata(props)).alternates?.canonical).toBeUndefined();
+    await expect(ArticlePage(props)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
   });
 });
