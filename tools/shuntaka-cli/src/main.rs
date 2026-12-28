@@ -2,10 +2,16 @@ use std::path::PathBuf;
 
 use clap::Parser;
 
+// Only tagpr builds carry a release tag. A local --release build is still a development build.
+const VERSION: &str = match option_env!("SHUNTAKA_RELEASE_TAG") {
+    Some(tag) if !tag.is_empty() => tag,
+    _ => "dev",
+};
+
 /// Preview articles with the same HTML and styles as shuntaka.dev.
 /// The browser updates every time the file is saved.
 #[derive(Debug, Parser)]
-#[command(name = "shuntaka", version)]
+#[command(name = "shuntaka", version = VERSION)]
 struct Args {
     /// The .md file to preview. Given a directory, opens its most recently updated article
     #[arg(default_value = ".")]
