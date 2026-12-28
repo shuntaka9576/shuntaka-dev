@@ -66,7 +66,11 @@ jobs:
 
       - name: Build
         working-directory: tools/shuntaka-cli
-        run: cargo build --release --locked
+        env:
+          SHUNTAKA_RELEASE_TAG: ${{ needs.tagpr.outputs.tag }}
+        run: |
+          cargo build --release --locked
+          test "$(target/release/shuntaka --version)" = "shuntaka $SHUNTAKA_RELEASE_TAG"
 
       - name: Upload to the release
         env:
