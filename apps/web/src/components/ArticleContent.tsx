@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigationProgress } from '@/components/NavigationProgressProvider';
+import { enhanceHtmlEmbeds } from '@/lib/html-embed';
 import { XEmbed } from '@/components/XEmbed';
 
 interface ArticleContentProps {
@@ -39,6 +40,10 @@ export function ArticleContent({ html }: ArticleContentProps) {
   const { doneProgress } = useNavigationProgress();
 
   const parts = useMemo(() => parseHtmlWithTweets(html), [html]);
+
+  useEffect(() => {
+    if (contentRef.current) return enhanceHtmlEmbeds(contentRef.current);
+  }, [html]);
 
   useEffect(() => {
     const container = contentRef.current;

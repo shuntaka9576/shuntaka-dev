@@ -91,6 +91,15 @@ for (const { name, wasm } of targets) {
       expect(html).toContain('<span data-math-style="display">\n\\frac{1}{2}\\pi r^2\n</span>');
     });
 
+    test('html-embed の中身を外部取得せず、隔離した図として埋め込む', () => {
+      const md = ['~~~html-embed', '<p>図</p>', 'https://example.com/diagram', '~~~'].join('\n');
+      expect(wasm.collectResourceUrls(md)).toEqual([]);
+      const html = wasm.convertMarkdownWithResources(md, {});
+      expect(html).toContain('<iframe class="html-embed"');
+      expect(html).toContain('sandbox="allow-scripts"');
+      expect(html).toContain('&lt;p&gt;図&lt;/p&gt;');
+    });
+
     test('カスタムコンテナ (:::message) が変換される', () => {
       const html = wasm.convertMarkdownWithResources('::: message info\nテスト\n:::', {});
       expect(html).toContain('class="message info"');

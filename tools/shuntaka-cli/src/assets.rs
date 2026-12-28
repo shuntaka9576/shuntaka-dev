@@ -21,6 +21,8 @@ const GLOBALS_CSS: &str = include_str!("../../../apps/web/src/app/globals.css");
 pub const MERMAID_RENDERER_JS: &str =
     include_str!(concat!(env!("OUT_DIR"), "/mermaid-renderer.js"));
 
+pub const HTML_EMBED_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/html-embed.js"));
+
 /// Text files under static/
 #[derive(Debug, Clone, Copy)]
 pub enum StaticText {
@@ -167,6 +169,7 @@ mod tests {
         assert!(html.contains("max-width: var(--layout-max)"));
         assert!(html.contains("/globals.css"));
         assert!(html.contains("/toc.js"));
+        assert!(html.contains("/html-embed.js"));
     }
 
     #[test]

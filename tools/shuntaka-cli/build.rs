@@ -1,5 +1,4 @@
-//! Strips the types from the apps/web Mermaid renderer (TypeScript) and writes browser JS to
-//! `$OUT_DIR/mermaid-renderer.js`, which the binary embeds with `include_str!`.
+//! Strip types from the shared web renderers and embed their JS in the CLI.
 //! Diagram styling, zoom and cleanup run the same code as production, so no JS copy is kept.
 use std::path::{Path, PathBuf};
 
@@ -12,15 +11,17 @@ use oxc::transformer::{TransformOptions, Transformer};
 
 fn main() {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let source_path = manifest_dir.join("../../apps/web/src/lib/mermaid-renderer.ts");
-    println!("cargo:rerun-if-changed={}", source_path.display());
+    for name in ["mermaid-renderer", "html-embed"] {
+        let source_path = manifest_dir.join(format!("../../apps/web/src/lib/{name}.ts"));
+        println!("cargo:rerun-if-changed={}", source_path.display());
 
-    let source = std::fs::read_to_string(&source_path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", source_path.display()));
-    let js = strip_types(&source, &source_path);
+        let source = std::fs::read_to_string(&source_path)
+            .unwrap_or_else(|e| panic!("cannot read {}: {e}", source_path.display()));
+        let js = strip_types(&source, &source_path);
 
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("mermaid-renderer.js");
-    std::fs::write(&out, js).unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+        let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(format!("{name}.js"));
+        std::fs::write(&out, js).unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
+    }
 }
 
 fn strip_types(source: &str, path: &Path) -> String {
