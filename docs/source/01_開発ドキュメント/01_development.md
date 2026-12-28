@@ -662,7 +662,7 @@ Storybook の `Components/ArticleContent` で表示を確認できる。ロー�
 
 ### shuntaka-cli (shuntaka コマンド)
 
-ブログと同じ変換ロジック（`apps/blog-api/markdown` crate をネイティブのまま呼ぶ）で記事をローカルプレビューする Rust 製の CLI。記事ディレクトリを監視し、ファイルを保存するたびにブラウザの表示を更新する。frontmatter は本番の webhook と同じく除去する。リンクカード・GitHub 埋め込みは URL 単位でキャッシュし、未取得の URL はいったん元の URL のまま表示して、裏で取得できたら描画し直す（描画が外部フェッチを待たない）。スタイルは `apps/web/src/app/globals.css` をそのまま配信し、本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
+ブログと同じ変換ロジック（`apps/blog-api/markdown` crate をネイティブのまま呼ぶ）で記事をローカルプレビューする Rust 製の CLI。記事ディレクトリを監視し、ファイルを保存するたびにブラウザの表示を更新する。frontmatter の `title` を本番と同じスタイルで本文の上に表示し、本文だけを Markdown として変換する。タイトルが空のときは見出し領域を表示しない。リンクカード・GitHub 埋め込みは URL 単位でキャッシュし、未取得の URL はいったん元の URL のまま表示して、裏で取得できたら描画し直す（描画が外部フェッチを待たない）。スタイルは `apps/web/src/app/globals.css` をそのまま配信し、本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
 
 プレビュー画面は左に記事一覧サイドバー、右上に pc / mobile のビューポート切り替えを持つ。記事一覧は記事ディレクトリの `*.md` を frontmatter の title 付きで列挙し、更新日・作成日・ファイル名でソートできる。日付は git のコミット日時（更新 = 最終コミット、作成 = 初回コミット）で、未コミットのファイルだけファイルの日時になる。一覧をクリックするとプレビューするファイルが切り替わる。mobile 表示は iframe の幅を 390px に切り替えるため、media query も本番同様に効く。Mermaid は本番と共通の描画処理で図にする（図を含む記事では Mermaid 12.3.0 を jsDelivr から読み込むためネットワーク接続が必要）。
 
@@ -680,7 +680,7 @@ src.github = "shuntaka9576/shuntaka-dev"
 fetch.url = "https://github.com/shuntaka9576/shuntaka-dev/releases/download/$ver/shuntaka-aarch64-apple-darwin.tar.gz"
 ```
 
-使い方。ディレクトリを渡すと、その中で更新日時が最新の記事を開く。終了は Ctrl-C
+使い方。一覧の初期表示はファイル名の降順。ディレクトリを渡すと一覧の先頭の記事を開き、ファイルを渡すと指定した記事を開く。終了は Ctrl-C
 
 ```bash
 shuntaka path/to/article.md
@@ -693,7 +693,7 @@ shuntaka path/to/articles/
 shuntaka --root ~/repos/github.com/shuntaka9576/shuntaka-dev path/to/article.md
 ```
 
-article-header（タイトル・日付）等のサイト chrome は再現しない。X ポスト埋め込みは X のウィジェット（widgets.js）を読み込まないため、プレースホルダのまま表示される。
+記事の公開日時・更新日時やサイト共通のヘッダーは表示しない。X ポスト埋め込みは X のウィジェット（widgets.js）を読み込まないため、プレースホルダのまま表示される。
 
 テスト（CI の `turbo test` / `turbo lint` でも実行される）
 

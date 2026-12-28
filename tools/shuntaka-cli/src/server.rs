@@ -55,7 +55,8 @@ async fn shell(State(app): AppState) -> Html<String> {
 }
 
 async fn view(State(app): AppState) -> Html<String> {
-    Html(app.assets.view_page(&app.latest_html()))
+    let (title, html) = app.latest_content();
+    Html(app.assets.view_page(title.as_deref(), &html))
 }
 
 const JS: &str = "text/javascript; charset=utf-8";

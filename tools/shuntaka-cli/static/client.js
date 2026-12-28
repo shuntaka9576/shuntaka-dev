@@ -4,17 +4,18 @@
 // Plain JS rather than TS so there is no build step (embedded in the binary).
 (function () {
   var iframe = document.getElementById('view');
-  var latestHtml = null;
+  var latest = null;
   var currentPath = null;
 
   function applyHtml() {
-    if (latestHtml === null) {
+    if (latest === null) {
       return;
     }
     var doc = iframe.contentDocument;
     var el = doc && doc.getElementById('content');
     if (el) {
-      el.innerHTML = latestHtml;
+      doc.querySelector('.article-title').textContent = latest.title || '';
+      el.innerHTML = latest.html;
       doc.dispatchEvent(new iframe.contentWindow.Event('preview-content-updated'));
       // Rebuild the table of contents (toc.js) from the new body
       var win = iframe.contentWindow;
@@ -32,7 +33,7 @@
   ws.onmessage = function (ev) {
     var msg = JSON.parse(ev.data);
     if (msg.type === 'html') {
-      latestHtml = msg.html;
+      latest = msg;
       applyHtml();
       if (msg.path && msg.path !== currentPath) {
         currentPath = msg.path;
@@ -76,16 +77,15 @@
 
   function sortedArticles() {
     var mode = sortEl.value;
+    // The server already returns descending filenames, matching the initial article.
     var list = articles.slice();
     if (mode === 'name') {
-      list.sort(function (a, b) {
-        return a.name < b.name ? -1 : 1;
-      });
+      list.reverse();
     } else if (mode === 'created') {
       list.sort(function (a, b) {
         return b.createdAt - a.createdAt;
       });
-    } else {
+    } else if (mode === 'updated') {
       list.sort(function (a, b) {
         return b.updatedAt - a.updatedAt;
       });

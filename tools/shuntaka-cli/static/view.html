@@ -12,19 +12,31 @@
         color: var(--color-text);
       }
       .preview-shell {
+        box-sizing: border-box;
         max-width: var(--layout-max);
         margin: 0 auto;
         padding: 2rem;
       }
-      @media (max-width: 576px) {
+      /* Tailwind's base styles are not included in the preview. */
+      .article-title {
+        line-height: 1.5;
+      }
+      .article-header:has(.article-title:empty) {
+        display: none;
+      }
+      @media (width < 640px) {
         .preview-shell {
-          padding: 1rem 0.75rem;
+          /* Keep the title below the fixed viewport switcher. */
+          padding-inline: 1rem;
         }
       }
     </style>
   </head>
   <body>
     <div class="preview-shell">
+      <div class="article-header">
+        <div class="article-title"><!--TITLE--></div>
+      </div>
       <div id="article-body" class="article-body">
         <article class="article-content">
           <div class="article-content-wrapper">

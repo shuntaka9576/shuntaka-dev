@@ -2,11 +2,9 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,13 +33,16 @@ pub fn strip_frontmatter(markdown: &str) -> &str {
     split_frontmatter(markdown).map_or(markdown, |(_, body)| body)
 }
 
-/// The name shown in the article list. File names are ULIDs and the like, so use the frontmatter title
+/// Decode the title for both the preview and the list, using the same YAML parser as blog-api.
 pub fn extract_title(markdown: &str) -> Option<String> {
-    static TITLE_RE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?m)^title:\s*["']?(.*?)["']?\s*$"#).unwrap());
+    #[derive(Deserialize)]
+    struct Frontmatter {
+        title: String,
+    }
+
     let (yaml, _) = split_frontmatter(markdown)?;
-    let title = TITLE_RE.captures(yaml)?.get(1)?.as_str();
-    (!title.is_empty()).then(|| title.to_string())
+    let title = serde_yaml::from_str::<Frontmatter>(yaml).ok()?.title;
+    (!title.trim().is_empty()).then_some(title)
 }
 
 /// Resolves `..` and `.` without touching the file system
@@ -163,14 +164,16 @@ pub fn list_articles(dir: &Path) -> Vec<ArticleEntry> {
             updated_at,
         });
     }
+    // Date-prefixed slugs and ULIDs sort newest first, even after edits to old posts.
+    entries.sort_unstable_by(|a, b| b.name.cmp(&a.name));
     entries
 }
 
-/// The article opened first when given a directory (the most recently updated one)
+/// Open the first article in the sidebar's default order.
 pub fn latest_article(dir: &Path) -> Option<PathBuf> {
     list_articles(dir)
         .into_iter()
-        .max_by_key(|a| a.updated_at)
+        .next()
         .map(|a| PathBuf::from(a.path))
 }
 
@@ -218,6 +221,22 @@ mod tests {
     }
 
     #[test]
+    fn extract_title_decodes_yaml_and_ignores_blank_or_unfinished_titles() {
+        assert_eq!(
+            extract_title("---\ntitle: 'It''s YAML: 🍵' # note\n---\n本文").as_deref(),
+            Some("It's YAML: 🍵")
+        );
+        for yaml in [
+            "title:   \npublish: true",
+            "title: '  '",
+            "title: \"draft",
+            "tags: []",
+        ] {
+            assert_eq!(extract_title(&format!("---\n{yaml}\n---\n本文")), None);
+        }
+    }
+
+    #[test]
     fn is_path_in_dir_rejects_outside_and_parent_paths() {
         let dir = Path::new("/a/b");
         assert!(is_path_in_dir(Path::new("/a/b/c.md"), dir));
@@ -250,6 +269,24 @@ mod tests {
     #[test]
     fn list_articles_is_empty_for_missing_dir() {
         assert!(list_articles(Path::new("/no/such/dir")).is_empty());
+    }
+
+    #[test]
+    fn directory_opens_first_by_descending_filename_regardless_of_mtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let newest = dir.path().join("20251102-vim-conf-2025.md");
+        let older = dir.path().join("20241124-vim-conf-2024.md");
+        fs::write(&newest, "new").unwrap();
+        fs::write(&older, "edited").unwrap();
+        fs::File::open(&newest)
+            .unwrap()
+            .set_modified(UNIX_EPOCH)
+            .unwrap();
+
+        let entries = list_articles(dir.path());
+        assert_eq!(entries[0].name, "20251102-vim-conf-2025.md");
+        assert!(entries[0].updated_at < entries[1].updated_at);
+        assert_eq!(latest_article(dir.path()), Some(newest));
     }
 
     #[test]
@@ -287,9 +324,5 @@ mod tests {
 
         let draft = entries.iter().find(|e| e.name == "draft.md").unwrap();
         assert!(draft.updated_at > 1_769_904_000_000);
-        assert_eq!(
-            latest_article(dir.path()),
-            Some(dir.path().join("draft.md"))
-        );
     }
 }
