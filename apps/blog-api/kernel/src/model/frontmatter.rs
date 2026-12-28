@@ -10,6 +10,8 @@ pub struct ArticleFrontmatter {
     pub description: Option<String>,
     pub thumbnail: Option<String>,
     #[serde(default)]
+    pub small_ogp: bool,
+    #[serde(default)]
     pub publish: bool,
     #[serde(default)]
     pub tags: Vec<String>,
@@ -79,8 +81,18 @@ This is the content.
         assert_eq!(frontmatter.title, "Test Article");
         assert_eq!(frontmatter.description, Some("A test article".to_string()));
         assert!(frontmatter.publish);
+        assert!(!frontmatter.small_ogp);
         assert_eq!(frontmatter.tags, vec!["rust", "api"]);
         assert!(content.starts_with("# Hello World"));
+    }
+
+    #[test]
+    fn small_ogp_requires_a_boolean() {
+        for value in [true, false] {
+            let md = format!("---\ntitle: Test\nsmall_ogp: {value}\n---\n");
+            assert_eq!(ArticleFrontmatter::parse(&md).unwrap().0.small_ogp, value);
+        }
+        assert!(ArticleFrontmatter::parse("---\ntitle: Test\nsmall_ogp: typo\n---").is_err());
     }
 
     #[test]

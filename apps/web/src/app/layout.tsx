@@ -9,8 +9,9 @@ import { NavigationProgressProvider } from '@/components/NavigationProgressProvi
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from '@/lib/constants';
 
+// 共通アイコンの上下が切れないよう、Cloudinary で 1200×630 に余白を付けた配信用 URL
 const OG_IMAGE_URL =
-  'https://res.cloudinary.com/dkerzyk09/image/upload/v1767101809/blog/og/shuntaka.png';
+  'https://res.cloudinary.com/dkerzyk09/image/upload/s--ypL7eoJA--/b_rgb:f7fafc,c_pad,h_630,w_1200/v1767101809/blog/og/shuntaka.png';
 
 const COLOR_SCHEME_BOOT_SCRIPT = `(function(){try{var s=localStorage.getItem('color-mode');var t=s==='dark'||s==='light'?s:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t;}catch(e){}})();`;
 
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
     type: 'website',
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     images: [OG_IMAGE_URL],

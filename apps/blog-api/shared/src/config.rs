@@ -31,7 +31,7 @@ impl AppConfig {
             cloudinary_api_key: std::env::var("CLOUDINARY_API_KEY").unwrap_or_default(),
             cloudinary_api_secret: std::env::var("CLOUDINARY_API_SECRET").unwrap_or_default(),
             ogp_public_id: std::env::var("OGP_PUBLIC_ID")
-                .unwrap_or_else(|_| "blog/og/ogp".to_string()),
+                .unwrap_or_else(|_| "blog/og/ogp-c3-20261229".to_string()),
         };
 
         Ok(Self {

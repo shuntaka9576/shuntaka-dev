@@ -30,6 +30,7 @@ struct ArticleRow {
     user_id: Uuid,
     content: String,
     content_html: Option<String>,
+    small_ogp: bool,
     thumbnail: Option<String>,
     description: String,
     status: String,
@@ -60,6 +61,7 @@ impl TryFrom<ArticleRow> for Article {
             UserId::new(row.user_id),
             Content::new(row.content),
             row.content_html.map(ContentHtml::new),
+            row.small_ogp,
             row.thumbnail.map(Thumbnail::new),
             Description::new(row.description),
             status,
@@ -211,6 +213,7 @@ impl ArticlesRepositoryImpl {
                 let article_changed = content_changed
                     || title_changed
                     || thumbnail_changed
+                    || article.small_ogp != input.small_ogp
                     || description_changed
                     || status_changed;
                 let tags_changed = article.tags != normalized_tags;
@@ -251,8 +254,9 @@ impl ArticlesRepositoryImpl {
                             description = $5,
                             status = $6,
                             published_at = $7,
-                            updated_at = $8
-                        WHERE article_id = $9
+                            updated_at = $8,
+                            small_ogp = $9
+                        WHERE article_id = $10
                         "#;
                     observe_query(
                         "article_update",
@@ -266,6 +270,7 @@ impl ArticlesRepositoryImpl {
                             .bind(new_status)
                             .bind(published_at)
                             .bind(now)
+                            .bind(input.small_ogp)
                             .bind(article_id)
                             .execute(&mut *tx),
                         |res| Some(res.rows_affected() as i64),
@@ -337,8 +342,9 @@ impl ArticlesRepositoryImpl {
                         status,
                         published_at,
                         created_at,
-                        updated_at
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                        updated_at,
+                        small_ogp
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
                     "#;
                 observe_query(
                     "article_insert",
@@ -356,6 +362,7 @@ impl ArticlesRepositoryImpl {
                         .bind(published_at)
                         .bind(now)
                         .bind(now)
+                        .bind(input.small_ogp)
                         .execute(&mut *tx),
                     |res| Some(res.rows_affected() as i64),
                 )
@@ -414,6 +421,7 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
                 a.user_id,
                 a.content,
                 a.content_html,
+                COALESCE(a.small_ogp, false) AS small_ogp,
                 a.thumbnail,
                 a.description,
                 a.status,

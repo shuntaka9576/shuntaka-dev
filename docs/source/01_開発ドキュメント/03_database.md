@@ -48,4 +48,6 @@ Aurora DSQL（PostgreSQL 16 互換）を stage ごとに 1 クラスタ置き、
 | `articles_tags`      | 記事と末端のタグの関連                          |
 | `tag_article_counts` | タグの絞り込みに出す記事数                      |
 
+`articles.small_ogp` は記事ごとの X のカード設定。既存の行の `NULL` は `false` と同じ大きいカードとして扱う。API 更新前に `dsql-cli migrate` で `08_articles_small_ogp.sql` を適用する。既存記事の再取り込みは不要。
+
 TiDB にあった意味検索（`article_embedding_chunks`）、moments、管理画面（`admin_sessions`）、labs、web-todo の表は、機能ごと消したので移していない。移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` に残している。TiDB のスキーマと ER 図は[バックナンバー](backnumber/2026-12-tidb/03_database.md)にある。

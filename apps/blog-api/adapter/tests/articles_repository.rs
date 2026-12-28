@@ -14,8 +14,10 @@ use std::collections::BTreeMap;
 
 use adapter::database::{ConnectionPool, connect_database_with};
 use adapter::repository::articles::ArticlesRepositoryImpl;
+use adapter::repository::users_articles::UsersArticlesRepositoryImpl;
 use kernel::model::article::{Slug, UserId};
 use kernel::repository::articles::{ArticlesRepository, UpsertArticleInput, UpsertResult};
+use kernel::repository::users_articles::UsersArticlesRepository;
 use shared::config::DatabaseConfig;
 use uuid::Uuid;
 
@@ -35,6 +37,7 @@ impl Fixture {
             content_html: Some(format!("<p>{content}</p>")),
             description: Some("description".to_string()),
             thumbnail: None,
+            small_ogp: false,
             should_publish: publish,
             tags: tags.iter().map(|t| t.to_string()).collect(),
         }
@@ -73,6 +76,10 @@ impl Fixture {
             .bind(format!("{}%", self.tag_prefix))
             .execute(&pool)
             .await?;
+        sqlx::query("DELETE FROM users WHERE user_id = $1")
+            .bind(self.user_id)
+            .execute(&pool)
+            .await?;
         Ok(())
     }
 }
@@ -105,6 +112,7 @@ async fn scenario(fx: &Fixture) -> anyhow::Result<()> {
         .await?
         .expect("created article is readable");
     assert_eq!(article.article_id, article_id);
+    assert!(!article.small_ogp);
     let (child_path, leaf_path) = (format!("{a}/{p}child"), format!("{a}/{p}child/{p}leaf"));
     assert_eq!(
         article.tags,
@@ -149,6 +157,41 @@ async fn scenario(fx: &Fixture) -> anyhow::Result<()> {
         "b is no longer on a published article"
     );
     assert_eq!(counts.get(&a), Some(&1));
+
+    // 列追加前の既存記事は NULL。再取り込みなしで大きいカードになる。
+    let public = UsersArticlesRepositoryImpl::new(fx.pool.clone());
+    sqlx::query("INSERT INTO users (user_id, name, email) VALUES ($1, $2, $3)")
+        .bind(fx.user_id)
+        .bind(p)
+        .bind(format!("{p}@example.com"))
+        .execute(&fx.pool.pool())
+        .await?;
+    sqlx::query("UPDATE articles SET small_ogp = NULL WHERE article_id = $1")
+        .bind(article_id.as_uuid())
+        .execute(&fx.pool.pool())
+        .await?;
+    let published = public
+        .find_published_by_user_name_and_slug(p, &slug)
+        .await?
+        .unwrap();
+    assert!(!published.small_ogp);
+
+    // 本文を変更せずカードだけを切り替え、指定を外すと既定に戻る
+    for small_ogp in [true, false] {
+        let mut input = fx.input(&slug, "v1", true, &[&child, &leaf]);
+        input.small_ogp = small_ogp;
+        input.content_html = None;
+        assert!(matches!(
+            repo.upsert_article(input).await?,
+            UpsertResult::Updated(_)
+        ));
+        let saved = public
+            .find_published_by_user_name_and_slug(p, &slug)
+            .await?
+            .unwrap();
+        assert_eq!(saved.small_ogp, small_ogp);
+        assert_eq!(saved.content_html.unwrap().as_str(), "<p>v1</p>");
+    }
 
     // 本文を変えて下書きに戻すと、集計から外れ、published_at は残る
     let updated = repo

@@ -9,6 +9,7 @@ export interface Article {
   description: string;
   thumbnail: string | null;
   ogpUrl: string;
+  smallOgp?: boolean;
   /** フルパス表記のタグ（例: "tech/rust", "tech/aws/lambda"） */
   tags: string[];
   publishedAt: string | null;

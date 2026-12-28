@@ -6,7 +6,7 @@ import { BaseLayout } from '@/components/BaseLayout';
 import { ArticleJsonLd } from '@/components/JsonLd';
 import { TableOfContents } from '@/components/TableOfContents';
 import { getCachedArticleBySlug, getCachedArticles } from '@/lib/cachedApi';
-import { SITE_URL, USER_NAME } from '@/lib/constants';
+import { SITE_OG_IMAGE, SITE_URL, USER_NAME } from '@/lib/constants';
 
 export async function generateStaticParams() {
   // Cache Components のビルド検証用に最新記事だけ生成し、残りは初回アクセス時に生成する
@@ -29,11 +29,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
     return { title: 'Article Not Found' };
   }
 
-  // 旧 type=note 相当。misc ルートのタグを持つ記事はサイト共通画像 + 小カードにする
-  const isMisc = article.tags.some((tag) => tag === 'misc' || tag.startsWith('misc/'));
-  const ogImage = isMisc
-    ? 'https://res.cloudinary.com/dkerzyk09/image/upload/v1767101809/blog/og/shuntaka.png'
-    : (article.thumbnail ?? article.ogpUrl);
+  const ogImage = article.thumbnail?.trim() || (article.smallOgp ? SITE_OG_IMAGE : article.ogpUrl);
 
   return {
     title: article.title,
@@ -53,7 +49,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       images: [{ url: ogImage }],
     },
     twitter: {
-      card: isMisc ? 'summary' : 'summary_large_image',
+      card: article.smallOgp ? 'summary' : 'summary_large_image',
       images: [ogImage],
     },
   };
@@ -85,6 +81,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   }
 
   const articleUrl = `${SITE_URL}/${userName}/articles/${slug}`;
+  const thumbnail = article.thumbnail?.trim();
   const contentHtml = article.contentHtml ?? '';
   // 目次対象の見出し（h1-h3）が無い記事はサイドバーを出さず本文を中央に寄せる
   const hasToc = /<h[1-3][\s>]/.test(contentHtml);
@@ -98,7 +95,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         updatedAt={article.updatedAt}
         authorName={userName}
         url={articleUrl}
-        imageUrl={article.thumbnail ?? article.ogpUrl}
+        imageUrl={thumbnail || article.ogpUrl}
       />
       <BaseLayout>
         <div className="article-header">
@@ -112,9 +109,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         </div>
         <div className={hasToc ? 'article-body' : 'article-body article-body-centered'}>
           <article className="article-content">
-            {article.thumbnail && (
+            {thumbnail && (
               <Image
-                src={article.thumbnail}
+                src={thumbnail}
                 alt={article.title}
                 width={800}
                 height={450}
