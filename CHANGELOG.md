@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.7](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.6...2026.1228.7) - 2026-12-28
+
+- docs: add the article image path to the architecture diagrams by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/975
+
 ## [2026.1228.6](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.5...2026.1228.6) - 2026-12-28
 
 - feat: sync article images from the article repository to S3 and serve them at /images/ by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/971
