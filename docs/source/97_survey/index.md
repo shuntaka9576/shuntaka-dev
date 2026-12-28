@@ -7,6 +7,7 @@
 | 調査日     | タイトル                                                                                                                           |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | 0000-00-00 | [タイトル](0000-00-00-topic/index.md)                                                                                              |
+| 2026-12-29 | [画像を消した直後に記事ページが古い HTML を返し、壊れた画像が出る](2026-12-29-article-page-stale-html/index.md)                    |
 | 2026-12-28 | [shuntaka-preview.nvim が重い原因と、Rust 製 CLI への置き換え](2026-12-28-shuntaka-preview-cli/index.md)                           |
 | 2026-12-25 | [self-hosted runner と GitHub ホストの arm64 ランナーのビルド時間](2026-12-25-github-hosted-arm-runner/index.md)                   |
 | 2026-12-25 | [MCP サーバーを Next.js の /mcp に統合する案](2026-12-25-next-mcp-integration/index.md)                                            |

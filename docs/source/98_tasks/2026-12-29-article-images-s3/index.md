@@ -51,5 +51,6 @@
   - `sky.png` を同じ名前で差し替え、`日本語の名前.webp` を消した push: `uploaded=[sky.png]`、`deleted=[日本語の名前.webp]`、`unchanged=1`。S3 の `sky.png` は新しい画像になり（古い版は非現行バージョンで残る）、webp は削除マーカーで読めなくなった。無効化 `/images/image-sync-test/*` は `Completed` になった
   - 画像を変えない push: `uploaded=[]`、`deleted=[]`、`unchanged=2`。無効化もマニフェストの書き換えも起きなかった
 - CloudFront の設定を API で確かめた。`/images/*` は新しいバケットの OAC 付きオリジンを向き、GET / HEAD だけ、HTTPS へのリダイレクト、レスポンスヘッダーポリシー、dev の認証関数が付いている。バケットポリシーは CloudFront のサービスプリンシパルにこの distribution の `SourceArn` でだけ `s3:GetObject` を許す。認証なしの `/images/...` は 401
-- dev の `/images/...` と記事ページの表示は Basic 認証の後ろにあるため、閲覧用の資格情報を使わない方針で HTTP では確かめていない
+- dev の `/images/...` は Basic 認証の後ろにあるため、閲覧用の資格情報を使わない方針で HTTP では確かめていない。記事画面はユーザーがブラウザで確かめ、PNG と JPEG は表示された
+- 画像を消した push の後、記事画面に消した WebP が壊れた画像で出て、再読み込みで直った。Next と CloudFront のページのキャッシュが古い HTML を先に返すためで、同期の不具合ではない（[調査メモ](../../97_survey/2026-12-29-article-page-stale-html/index.md)）
 - Event Function に `BatchSpanProcessor.ExportError`（トレースの送信失敗）が出るが、このブランチの前（12/28 08:21）から、webhook の後に実行環境が再び起きたときに 1 回ずつ出ている。画像の同期とは関係しない
