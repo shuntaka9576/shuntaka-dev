@@ -1,0 +1,93 @@
+name: verify-shuntaka-cross
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-zigbuild-aarch64-macos:
+    name: Linux zigbuild (aarch64-apple-darwin, no macOS SDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: $/.github/actions/setup-rust
+
+      - name: Add aarch64-apple-darwin target
+        run: rustup target add aarch64-apple-darwin
+
+      - name: Install Zig and cargo-zigbuild
+        run: |
+          mkdir -p /tmp/cross-tools/bin
+          curl -fsSL https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz \
+            | tar -xJ -C /tmp/cross-tools
+          curl -fsSL https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.25.1/cargo-zigbuild-x86_64-unknown-linux-musl.tar.xz \
+            | tar -xJ --strip-components=1 -C /tmp/cross-tools/bin
+          echo "/tmp/cross-tools/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
+          echo "/tmp/cross-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Show toolchain versions
+        run: |
+          uname -a
+          rustc --version
+          zig version
+          cargo-zigbuild --version
+
+      - name: Cross-build shuntaka CLI (aarch64-apple-darwin)
+        working-directory: tools/shuntaka-cli
+        env:
+          SHUNTAKA_RELEASE_TAG: 2026.1228.6
+        run: |
+          set +e
+          cargo zigbuild --locked --release --target aarch64-apple-darwin
+          status=$?
+          echo "=== aws-lc-sys build warnings ==="
+          grep -iE '(CoreServices|jitter|warning:)' target/aarch64-apple-darwin/release/build/aws-lc-sys-*/output 2>/dev/null | head -n 30 || true
+          echo "=== built static libs ==="
+          find target/aarch64-apple-darwin/release/build -name 'libaws_lc*.a' -o -name 'libonig.a' 2>/dev/null || true
+          if [ "$status" -eq 0 ]; then
+            file target/aarch64-apple-darwin/release/shuntaka
+          fi
+          exit "$status"
+
+  macos-native-aarch64:
+    name: macOS native build (aarch64-apple-darwin)
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: $/.github/actions/setup-rust
+
+      - name: Build and verify shuntaka CLI
+        working-directory: tools/shuntaka-cli
+        env:
+          SHUNTAKA_RELEASE_TAG: 2026.1228.6
+        run: |
+          uname -a
+          rustc --version
+          cargo build --locked --release
+          file target/release/shuntaka
+          otool -L target/release/shuntaka
+          otool -l target/release/shuntaka | grep -A 6 LC_BUILD_VERSION
+          codesign -dvv target/release/shuntaka
+          test "$(target/release/shuntaka --version)" = "shuntaka $SHUNTAKA_RELEASE_TAG"
+          target/release/shuntaka --version

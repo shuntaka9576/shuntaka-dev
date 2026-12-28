@@ -45,6 +45,8 @@ workflows:
         - 'songmu/tagpr@v1.20.1'
     '.github/workflows/verify-lockfile.yaml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/verify-shuntaka-cross.yaml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/zizmor.yaml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.0.1'
