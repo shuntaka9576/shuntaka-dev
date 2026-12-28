@@ -1,5 +1,11 @@
 # Changelog
 
+## [2026.1228.6](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.5...2026.1228.6) - 2026-12-28
+
+- feat: sync article images from the article repository to S3 and serve them at /images/ by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/971
+- feat: use the matcha cup with a gear as the preview favicon by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/972
+- fix: shuntaka CLIのバージョンにリリースタグを表示する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/973
+
 ## [2026.1228.5](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.4...2026.1228.5) - 2026-12-28
 
 - fix: VimConf 2024・2025の記事の旧URLを公開日付きのURLに転送する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/968
