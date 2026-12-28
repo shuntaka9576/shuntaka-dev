@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.0...2026.1228.1) - 2026-12-28
+
+- feat: replace shuntaka-preview.nvim with the Rust shuntaka CLI by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/959
+
 ## [2026.1228.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1227.0...2026.1228.0) - 2026-12-28
 
 - fix: use page-specific Open Graph URLs and record the Search Console audit by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/957
