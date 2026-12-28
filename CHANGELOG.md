@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1228.5](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.4...2026.1228.5) - 2026-12-28
+
+- fix: VimConf 2024・2025の記事の旧URLを公開日付きのURLに転送する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/968
+- feat: CLIのプレビューに記事タイトルを表示し、一覧をファイル名の降順で開く by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/970
+
 ## [2026.1228.4](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.3...2026.1228.4) - 2026-12-28
 
 - feat: 記事のOGPを刷新し、Xのカードサイズ指定と執筆スキルを追加する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/966
