@@ -32,7 +32,7 @@
 - [x] Phase A: blog-api の画像の同期（`apps/blog-api/api/src/image_sync.rs`、`infrastructure/src/images/`）
 - [x] Phase B: CDK（画像のバケット、`/images/*`、Event Function の環境変数と権限、distribution ID の SSM パラメータ）
 - [x] Phase C: shuntaka コマンドで `/images/*` を返す
-- [ ] Phase D: dev にデプロイし、articles-v2 で置く・差し替える・消すを確かめる
+- [ ] Phase D: dev にデプロイし、articles-v2 で置く・差し替える・消すを確かめる（デプロイと push までは済み。配信の確認は未実施）
 - [ ] Phase E: prd にリリースし、article リポジトリの README と執筆スキルに書き方を足す
 
 ## 作業ログ
@@ -41,3 +41,7 @@
 
 - 方針を決めて実装した。単体テストは同期の差分（追加・差し替え・削除・失敗のやり直し・サイズ超過）、メタデータの削除（JPEG / PNG / WebP）、CDK の `/images/*` とバケット、プレビューの `/images/*` の配信と差し替え
 - CDK のテンプレートから依存関係のグラフを作り、参照の循環が無いことを確かめた（Event Function はバケットにだけ依存し、distribution には依存しない）
+- 生成したテスト画像（GPS 入りの EXIF を足した JPEG、PNG、WebP）に `strip_metadata` をかけ、JPEG の GPS が消えること、3 枚とも画素が変わらないこと（ImageMagick の `compare -metric AE` が 0）を確かめた
+- shuntaka コマンドで articles-v2 のテスト記事をプレビューし、3 枚が `/images/...?v=...` で表示されること、`notes.txt` と記事ディレクトリへの `..` は 404 になることを確かめた
+- ブランチを `deploy.yaml` の手動実行で dev にデプロイした（成功）。バケット、`/dev/shuntaka/site/distribution-id`、Event Function の `IMAGES_DIR` / `IMAGES_BUCKET` / `SITE_DISTRIBUTION_ID_PARAMETER` ができたことを確かめた。同期前の `/images/...` は S3 の 403 で、CSP、`nosniff`、dev の `Cache-Control: private, no-store` が付いていた
+- articles-v2 の main にテスト記事 `image-sync-test` と画像を push した。webhook の同期結果、dev での配信、差し替え・削除は未確認（Phase D の残り）
