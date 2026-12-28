@@ -334,6 +334,7 @@ exports[`MainStack > snapshot 1`] = `
         },
         "Environment": {
           "Variables": {
+            "ARTICLES_DIR": "shuntaka-dev/articles",
             "AWS_LWA_PASS_THROUGH_PATH": "/events",
             "AWS_LWA_READINESS_CHECK_PROTOCOL": "tcp",
             "CLOUDINARY_API_KEY": "test-api-key",
@@ -766,6 +767,7 @@ exports[`MainStack > snapshot 1`] = `
         },
         "ServiceConfig": {
           "EnvironmentVariables": {
+            "ARTICLES_DIR": "shuntaka-dev/articles",
             "AWS_LAMBDA_NODEJS_ENTRYPOINT": "index.mjs",
             "CLOUDINARY_API_KEY": "test-api-key",
             "CLOUDINARY_API_SECRET": {

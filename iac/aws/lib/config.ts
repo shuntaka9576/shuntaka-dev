@@ -63,6 +63,11 @@ interface AppParameter {
     // dev は prd の写しで作り直せるので取らない
     backupRetentionDays?: number;
   };
+  articles: {
+    // 記事リポジトリの中で blog-api が記事を読むディレクトリ (blog-api の ARTICLES_DIR)。
+    // webhook はこのディレクトリ直下の .md だけを読み、サブディレクトリは見ない
+    dir: string;
+  };
   web: {
     // next build 時のサーバー側 fetch の向き先。既定は CloudFront 経由の https://<fqdn>/api。
     // apex を CloudFront へ切り替える初回デプロイだけは /api がまだ無いため、
@@ -178,6 +183,10 @@ const stageConfig: {
     // dev はアクセスがほぼ無いため、監視で実行環境を起こさない
     observability: {},
     dsql: {},
+    // dev の記事リポジトリ (articles-v2) は直下に articles/ がある
+    articles: {
+      dir: 'articles',
+    },
   },
   prd: {
     ...commonParameters,
@@ -194,6 +203,10 @@ const stageConfig: {
     },
     dsql: {
       backupRetentionDays: 35,
+    },
+    // article リポジトリは媒体ごとにディレクトリを分けている (shuntaka-dev/、zenn/、devio/)
+    articles: {
+      dir: 'shuntaka-dev/articles',
     },
   },
 };
