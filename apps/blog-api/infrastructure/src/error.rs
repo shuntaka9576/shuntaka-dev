@@ -50,3 +50,27 @@ pub enum WebhookError {
     #[error("Signature verification failed")]
     SignatureVerificationFailed,
 }
+
+#[derive(Error, Debug)]
+pub enum ImageMetadataError {
+    #[error("Failed to parse image: {0}")]
+    Parse(String),
+}
+
+#[derive(Error, Debug)]
+pub enum ObjectStoreError {
+    #[error("S3 request failed: {0}")]
+    Sdk(String),
+
+    #[error("Failed to delete {count} objects: {first}")]
+    PartialDelete { count: usize, first: String },
+}
+
+#[derive(Error, Debug)]
+pub enum CdnInvalidationError {
+    #[error("Failed to read the distribution id: {0}")]
+    DistributionId(#[from] SsmError),
+
+    #[error("CloudFront request failed: {0}")]
+    Sdk(String),
+}

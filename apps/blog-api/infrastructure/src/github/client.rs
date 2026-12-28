@@ -4,7 +4,9 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use reqwest::Client;
 
 use crate::error::GitHubError;
-use crate::github::types::{AccessTokenResponse, GitHubContentItem, GitHubFileContent, JwtClaims};
+use crate::github::types::{
+    AccessTokenResponse, GitHubContentItem, GitHubFileContent, GitTree, JwtClaims,
+};
 use crate::observability::observe_external_request;
 
 #[async_trait]
@@ -28,6 +30,24 @@ pub trait GitHubAppClient: Send + Sync {
     ) -> Result<GitHubFileContent, GitHubError>;
 
     fn decode_content(&self, content: &GitHubFileContent) -> Result<String, GitHubError>;
+
+    /// tree_ish (ブランチ名やコミットの SHA) が指すツリーを、サブディレクトリまで含めて返す
+    async fn get_tree(
+        &self,
+        owner: &str,
+        repo: &str,
+        tree_ish: &str,
+        token: &str,
+    ) -> Result<GitTree, GitHubError>;
+
+    /// blob の中身をそのまま返す。Contents API と違い 1 MB を超えるファイル (100 MB まで) も読める
+    async fn get_blob(
+        &self,
+        owner: &str,
+        repo: &str,
+        sha: &str,
+        token: &str,
+    ) -> Result<bytes::Bytes, GitHubError>;
 }
 
 pub struct GitHubAppClientImpl {
@@ -169,5 +189,77 @@ impl GitHubAppClient for GitHubAppClientImpl {
         let cleaned = content.content.replace(['\n', '\r'], "");
         let decoded = base64::engine::general_purpose::STANDARD.decode(cleaned)?;
         String::from_utf8(decoded).map_err(GitHubError::from)
+    }
+
+    async fn get_tree(
+        &self,
+        owner: &str,
+        repo: &str,
+        tree_ish: &str,
+        token: &str,
+    ) -> Result<GitTree, GitHubError> {
+        observe_external_request(
+            "github",
+            "get_tree",
+            "GET",
+            "repos/{owner}/{repo}/git/trees/{tree_sha}",
+            async {
+                let response = self
+                    .http_client
+                    .get(format!(
+                        "https://api.github.com/repos/{owner}/{repo}/git/trees/{tree_ish}?recursive=1"
+                    ))
+                    .header("Authorization", format!("token {token}"))
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "blog-api")
+                    .send()
+                    .await?;
+
+                if !response.status().is_success() {
+                    let status = response.status().as_u16();
+                    let message = response.text().await.unwrap_or_default();
+                    return Err(GitHubError::Api { status, message });
+                }
+
+                response.json().await.map_err(GitHubError::from)
+            },
+        )
+        .await
+    }
+
+    async fn get_blob(
+        &self,
+        owner: &str,
+        repo: &str,
+        sha: &str,
+        token: &str,
+    ) -> Result<bytes::Bytes, GitHubError> {
+        observe_external_request(
+            "github",
+            "get_blob",
+            "GET",
+            "repos/{owner}/{repo}/git/blobs/{file_sha}",
+            async {
+                let response = self
+                    .http_client
+                    .get(format!(
+                        "https://api.github.com/repos/{owner}/{repo}/git/blobs/{sha}"
+                    ))
+                    .header("Authorization", format!("token {token}"))
+                    .header("Accept", "application/vnd.github.raw+json")
+                    .header("User-Agent", "blog-api")
+                    .send()
+                    .await?;
+
+                if !response.status().is_success() {
+                    let status = response.status().as_u16();
+                    let message = response.text().await.unwrap_or_default();
+                    return Err(GitHubError::Api { status, message });
+                }
+
+                response.bytes().await.map_err(GitHubError::from)
+            },
+        )
+        .await
     }
 }

@@ -687,7 +687,9 @@ shuntaka path/to/article.md
 shuntaka path/to/articles/
 ```
 
-オプションは `--port`（既定 0 = 空いているポート）、`--no-open`（ブラウザを開かない）、`--articles-dir`（記事一覧の対象。既定はプレビューするファイルと同じディレクトリ）、`--root`（shuntaka-dev のチェックアウト。環境変数 `SHUNTAKA_DEV_ROOT` でも可）。`--root` を付けると globals.css と `tools/shuntaka-cli/static/` を毎回チェックアウトから読むため、CSS を編集しながら見た目を確かめられる（mermaid-renderer.js はビルド時に作るので再ビルドが要る）。
+記事の画像は、記事のディレクトリの隣の `images/`（`shuntaka-dev/articles` なら `shuntaka-dev/images`）を `/images/` で返す。本番の `https://<fqdn>/images/` と同じパスなので、記事に `![説明](/images/<slug>/foo.png)` と書けば、プレビューでも公開後もそのまま表示される（公開の仕組みは [運用手順](04_operations.md) の「記事の画像」）。本番が置かない拡張子は 404 にし、10 MiB を超える画像は公開されない旨をログに出す。画像を同じ名前で差し替えると表示も更新する（起動後に作った `images/` は監視しないので、作ったら起動し直す）。
+
+オプションは `--port`（既定 0 = 空いているポート）、`--no-open`（ブラウザを開かない）、`--articles-dir`（記事一覧の対象。既定はプレビューするファイルと同じディレクトリ）、`--images-dir`（`/images/` で返すディレクトリ。既定は記事一覧のディレクトリの隣の `images`）、`--root`（shuntaka-dev のチェックアウト。環境変数 `SHUNTAKA_DEV_ROOT` でも可）。`--root` を付けると globals.css と `tools/shuntaka-cli/static/` を毎回チェックアウトから読むため、CSS を編集しながら見た目を確かめられる（mermaid-renderer.js はビルド時に作るので再ビルドが要る）。
 
 ```bash
 shuntaka --root ~/repos/github.com/shuntaka9576/shuntaka-dev path/to/article.md

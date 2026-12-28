@@ -5,6 +5,7 @@
 //! article list, the pc / mobile toggle, the table of contents and Mermaid.
 pub mod articles;
 pub mod assets;
+pub mod images;
 mod render;
 mod server;
 mod watch;
@@ -27,6 +28,8 @@ pub struct Config {
     pub path: PathBuf,
     /// Directory listed in the article sidebar. None means the directory of the previewed file
     pub articles_dir: Option<PathBuf>,
+    /// Directory served at /images/. None means the `images` directory next to the articles directory
+    pub images_dir: Option<PathBuf>,
     /// 0 picks an ephemeral port
     pub port: u16,
     /// shuntaka-dev checkout. When set, globals.css and static/ are read from it on every request
@@ -58,6 +61,8 @@ struct Rendered {
 
 pub struct App {
     articles_dir: PathBuf,
+    /// Served at /images/ (it may not exist yet)
+    images_dir: PathBuf,
     assets: Assets,
     current: Mutex<Option<PathBuf>>,
     latest: Mutex<Option<Rendered>>,
@@ -158,7 +163,11 @@ async fn render_loop(app: Arc<App>) {
         let worker = Arc::clone(&app);
         let target = path.clone();
         let result = tokio::task::spawn_blocking(move || {
-            std::fs::read_to_string(&target).map(|text| render::render(&text, &worker.cache))
+            std::fs::read_to_string(&target).map(|text| {
+                let mut rendered = render::render(&text, &worker.cache);
+                rendered.html = images::version_urls(&rendered.html, &worker.images_dir);
+                rendered
+            })
         })
         .await
         .expect("the render task panicked");
@@ -193,6 +202,7 @@ async fn render_loop(app: Arc<App>) {
 pub struct Server {
     pub addr: SocketAddr,
     pub articles_dir: PathBuf,
+    pub images_dir: PathBuf,
     pub current: Option<PathBuf>,
     // Dropping the watcher stops watching, so keep it alive
     _watcher: notify::RecommendedWatcher,
@@ -237,9 +247,14 @@ pub async fn start(config: Config) -> anyhow::Result<Server> {
 /// `start` with a replaceable fetcher for external resources (for tests)
 pub async fn start_with_fetch(config: Config, fetch: Box<FetchFn>) -> anyhow::Result<Server> {
     let (articles_dir, current) = resolve_paths(&config)?;
+    let images_dir = match &config.images_dir {
+        Some(dir) => std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone()),
+        None => images::default_dir(&articles_dir),
+    };
     let (events, _) = broadcast::channel(64);
     let app = Arc::new(App {
         articles_dir: articles_dir.clone(),
+        images_dir: images_dir.clone(),
         assets: Assets::new(config.root),
         current: Mutex::new(current.clone()),
         latest: Mutex::new(None),
@@ -256,8 +271,15 @@ pub async fn start_with_fetch(config: Config, fetch: Box<FetchFn>) -> anyhow::Re
     {
         watch_dirs.push(parent.to_path_buf());
     }
-    let watcher =
-        watch::spawn(Arc::clone(&app), &watch_dirs).context("cannot start watching files")?;
+    // Re-render when an image changes so its ?v= changes and the browser reloads it.
+    // A directory created after startup is not watched (restart the preview)
+    let image_dirs: Vec<PathBuf> = images_dir
+        .is_dir()
+        .then(|| images_dir.clone())
+        .into_iter()
+        .collect();
+    let watcher = watch::spawn(Arc::clone(&app), &watch_dirs, &image_dirs)
+        .context("cannot start watching files")?;
 
     let listener = TcpListener::bind(("127.0.0.1", config.port))
         .await
@@ -276,6 +298,7 @@ pub async fn start_with_fetch(config: Config, fetch: Box<FetchFn>) -> anyhow::Re
     Ok(Server {
         addr,
         articles_dir,
+        images_dir,
         current,
         _watcher: watcher,
     })

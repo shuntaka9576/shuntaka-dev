@@ -67,6 +67,9 @@ interface AppParameter {
     // 記事リポジトリの中で blog-api が記事を読むディレクトリ (blog-api の ARTICLES_DIR)。
     // webhook はこのディレクトリ直下の .md だけを読み、サブディレクトリは見ない
     dir: string;
+    // 記事の画像を置くディレクトリ (blog-api の IMAGES_DIR)。サブディレクトリも含めて S3 に同期し、
+    // <imagesDir>/<path> を https://<fqdn>/images/<path> で配信する
+    imagesDir: string;
   };
   web: {
     // next build 時のサーバー側 fetch の向き先。既定は CloudFront 経由の https://<fqdn>/api。
@@ -91,6 +94,11 @@ interface AppParameter {
     dsql: {
       clusterEndpoint: string;
       clusterArn: string;
+    };
+    site: {
+      // 公開サイトの CloudFront の distribution ID。blog-api が記事の画像を差し替えたときに
+      // キャッシュを消すために読む
+      distributionId: string;
     };
   };
   lambda: {
@@ -183,9 +191,10 @@ const stageConfig: {
     // dev はアクセスがほぼ無いため、監視で実行環境を起こさない
     observability: {},
     dsql: {},
-    // dev の記事リポジトリ (articles-v2) は直下に articles/ がある
+    // dev の記事リポジトリ (articles-v2) は直下に articles/ と images/ がある
     articles: {
       dir: 'articles',
+      imagesDir: 'images',
     },
   },
   prd: {
@@ -207,6 +216,7 @@ const stageConfig: {
     // article リポジトリは媒体ごとにディレクトリを分けている (shuntaka-dev/、zenn/、devio/)
     articles: {
       dir: 'shuntaka-dev/articles',
+      imagesDir: 'shuntaka-dev/images',
     },
   },
 };
@@ -239,6 +249,9 @@ export const getConfig = (stageName: string): AppParameter => {
       dsql: {
         clusterEndpoint: `/${config.stageName.long}/${config.projectName.long}/dsql/cluster-endpoint`,
         clusterArn: `/${config.stageName.long}/${config.projectName.long}/dsql/cluster-arn`,
+      },
+      site: {
+        distributionId: `/${config.stageName.long}/${config.projectName.long}/site/distribution-id`,
       },
     },
     // GitHub Actions の vars.* は未設定だと空文字で渡ってくるため、空文字は未設定として扱う

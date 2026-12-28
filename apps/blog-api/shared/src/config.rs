@@ -27,6 +27,12 @@ impl AppConfig {
             github_app_secret_pem: std::env::var("GH_APP_SECRET_PEM").unwrap_or_default(),
             github_webhook_secret: std::env::var("GH_WEBHOOK_SECRET").unwrap_or_default(),
             articles_dir: std::env::var("ARTICLES_DIR").unwrap_or_else(|_| "articles".to_string()),
+            images: ImagesConfig::from_vars(
+                std::env::var("ARTICLES_DIR").ok(),
+                std::env::var("IMAGES_DIR").ok(),
+                std::env::var("IMAGES_BUCKET").ok(),
+                std::env::var("SITE_DISTRIBUTION_ID_PARAMETER").ok(),
+            ),
             cloudinary_cloud_name: std::env::var("CLOUDINARY_CLOUD_NAME").unwrap_or_default(),
             cloudinary_api_key: std::env::var("CLOUDINARY_API_KEY").unwrap_or_default(),
             cloudinary_api_secret: std::env::var("CLOUDINARY_API_SECRET").unwrap_or_default(),
@@ -104,10 +110,47 @@ pub struct WebhookConfig {
     pub github_app_secret_pem: String,
     pub github_webhook_secret: String,
     pub articles_dir: String,
+    /// 記事の画像の同期。IMAGES_BUCKET が無ければ None (画像は同期しない)
+    pub images: Option<ImagesConfig>,
     pub cloudinary_cloud_name: String,
     pub cloudinary_api_key: String,
     pub cloudinary_api_secret: String,
     pub ogp_public_id: String,
+}
+
+/// 記事の画像を S3 に同期する設定 (Event Function とローカル開発)
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImagesConfig {
+    /// 記事リポジトリの中で画像を置くディレクトリ。未設定なら ARTICLES_DIR の隣の images
+    pub dir: String,
+    pub bucket: String,
+    /// 公開サイトの CloudFront の distribution ID を入れた SSM パラメータの名前。
+    /// 未設定なら CloudFront のキャッシュを消さない (ローカル開発)
+    pub distribution_id_parameter: Option<String>,
+}
+
+impl ImagesConfig {
+    fn from_vars(
+        articles_dir: Option<String>,
+        images_dir: Option<String>,
+        bucket: Option<String>,
+        distribution_id_parameter: Option<String>,
+    ) -> Option<Self> {
+        let non_empty = |v: Option<String>| v.filter(|s| !s.is_empty());
+        let bucket = non_empty(bucket)?;
+        let dir = non_empty(images_dir).unwrap_or_else(|| {
+            let articles_dir = non_empty(articles_dir).unwrap_or_else(|| "articles".to_string());
+            match articles_dir.trim_end_matches('/').rsplit_once('/') {
+                Some((parent, _)) => format!("{parent}/images"),
+                None => "images".to_string(),
+            }
+        });
+        Some(Self {
+            dir,
+            bucket,
+            distribution_id_parameter: non_empty(distribution_id_parameter),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -178,5 +221,40 @@ mod tests {
     #[test]
     fn missing_endpoint_is_an_error_and_empty_values_are_ignored() {
         assert!(DatabaseConfig::from_vars(s(""), s(""), s("admin")).is_err());
+    }
+
+    #[test]
+    fn images_are_disabled_without_a_bucket() {
+        assert_eq!(
+            ImagesConfig::from_vars(s("articles"), None, None, None),
+            None
+        );
+        assert_eq!(
+            ImagesConfig::from_vars(s("articles"), None, s(""), None),
+            None
+        );
+    }
+
+    #[test]
+    fn images_dir_defaults_to_the_sibling_of_articles_dir() {
+        let dir = |articles: Option<String>| {
+            ImagesConfig::from_vars(articles, None, s("bucket"), None)
+                .unwrap()
+                .dir
+        };
+        assert_eq!(dir(s("shuntaka-dev/articles")), "shuntaka-dev/images");
+        assert_eq!(dir(s("articles")), "images");
+        assert_eq!(dir(None), "images");
+
+        let cfg =
+            ImagesConfig::from_vars(s("articles"), s("assets"), s("bucket"), s("/p")).unwrap();
+        assert_eq!(
+            cfg,
+            ImagesConfig {
+                dir: "assets".to_string(),
+                bucket: "bucket".to_string(),
+                distribution_id_parameter: Some("/p".to_string()),
+            }
+        );
     }
 }

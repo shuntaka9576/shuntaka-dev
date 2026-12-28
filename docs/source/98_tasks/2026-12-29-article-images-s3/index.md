@@ -1,0 +1,43 @@
+# 記事の画像を記事リポジトリから S3 に同期し、/images/ で配信する
+
+- 起票日: 2026-12-29
+- 関連: [運用手順の「記事の画像」](../../01_開発ドキュメント/04_operations.md)、[shuntaka コマンド](../../01_開発ドキュメント/01_development.md)
+- ステータス: 実装中
+
+## 起票理由
+
+記事の画像は Cloudinary に手で上げ、その URL を記事に書いていた。記事は記事リポジトリへの push で webhook が同期するのに、画像だけ別の場所へ別の手順で置くことになる。また、手元のプレビュー（shuntaka コマンド）では、上げる前の画像を表示できない。
+
+記事リポジトリの `images/<slug>/` に画像を置けば、プレビューでき、push でそのまま記事にも出るようにする。置き場は Cloudinary をやめて S3 にする。
+
+## 設計方針
+
+| 論点                 | 決定                                                                                                                                                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 配信の URL           | `https://<fqdn>/images/<path>`。今の公開サイトの CloudFront に S3 の `/images/*` を足す。`images.<fqdn>` に分けると、記事のパスを変換時にホスト名付きの URL へ書き換える必要があり（dev と prd で違う）、別ホストへの接続も増える。同じオリジンなら Markdown に書いたパスがそのまま公開 URL になる |
+| リポジトリの置き場所 | 記事のディレクトリの隣の `images/`（prd は article の `shuntaka-dev/images`、dev は articles-v2 の `images`）。中は `<slug>/<file>` を推奨するが強制しない                                                                                                                                         |
+| 記事での書き方       | `![説明](/images/<slug>/foo.png)`。Zenn の `/images/...` と同じ形。frontmatter の `thumbnail` も同じパスで書ける（Next.js の `metadataBase` が OGP では絶対 URL にする）                                                                                                                           |
+| 同期の経路           | 今の GitHub App の webhook（Event Function）で、記事より先に画像を揃える。GitHub Actions の `aws s3 sync` は、記事リポジトリごとに OIDC のロールが要り、checkout で日時が変わるので毎回全部を送り直し、webhook との順番も保証されないためやめた                                                    |
+| 差分の取り方         | push されたブランチの先頭のツリーを Git Trees API で 1 回読み、S3 のマニフェスト（パス → blob SHA）と比べる。変わった画像だけを Git Blobs API で取る。コミットではなくブランチを読むので、古い push の処理が後から走っても最新に揃う                                                               |
+| 削除                 | git から消えた画像は S3 からも消す。マニフェストはリポジトリごとに分け、別のリポジトリの push では消さない。バケットのバージョニングで 30 日は戻せる                                                                                                                                               |
+| 位置情報             | 記事リポジトリは private なので、S3 に置いた時点で画像が初めて公開される。置く前に EXIF と位置情報入りの XMP を消す（img-parts。再エンコードしない）                                                                                                                                               |
+| 変換・リサイズ       | しない。今の Cloudinary の画像も webp を変換なしで配っている。圧縮はコミットの前にする。10 MiB を超える画像は置かない                                                                                                                                                                              |
+| キャッシュ           | `Cache-Control: public, max-age=3600, s-maxage=31536000`。差し替えと削除をしたパスだけ `/images/<slug>/*` で invalidation する                                                                                                                                                                     |
+| SVG                  | 同じオリジンで直接開かれてもスクリプトが動かないよう、`/images/*` に `Content-Security-Policy: default-src 'none'; ... sandbox` と `X-Content-Type-Options: nosniff` を付ける                                                                                                                      |
+| distribution ID      | Event Function の環境変数に渡すと CloudFormation の参照が循環する（distribution → blog-api の Web Function → Event Function）。SSM の `/<stage>/shuntaka/site/distribution-id` に書き、実行時に読む。invalidation の権限も Event Function の既定のポリシーとは別のポリシーにする                   |
+| 範囲外               | 既存の記事の Cloudinary の画像は移さない。blog-api が作る OGP 画像（Cloudinary の署名付き URL）も今回は触らない                                                                                                                                                                                    |
+
+## 実装フェーズ
+
+- [x] Phase A: blog-api の画像の同期（`apps/blog-api/api/src/image_sync.rs`、`infrastructure/src/images/`）
+- [x] Phase B: CDK（画像のバケット、`/images/*`、Event Function の環境変数と権限、distribution ID の SSM パラメータ）
+- [x] Phase C: shuntaka コマンドで `/images/*` を返す
+- [ ] Phase D: dev にデプロイし、articles-v2 で置く・差し替える・消すを確かめる
+- [ ] Phase E: prd にリリースし、article リポジトリの README と執筆スキルに書き方を足す
+
+## 作業ログ
+
+### 2026-12-29
+
+- 方針を決めて実装した。単体テストは同期の差分（追加・差し替え・削除・失敗のやり直し・サイズ超過）、メタデータの削除（JPEG / PNG / WebP）、CDK の `/images/*` とバケット、プレビューの `/images/*` の配信と差し替え
+- CDK のテンプレートから依存関係のグラフを作り、参照の循環が無いことを確かめた（Event Function はバケットにだけ依存し、distribution には依存しない）

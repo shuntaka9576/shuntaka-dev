@@ -86,6 +86,171 @@ exports[`MainStack > snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "ArticleImagesBucketB062CC3A": {
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256",
+              },
+            },
+          ],
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1,
+              },
+              "ExpiredObjectDeleteMarker": true,
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30,
+              },
+              "Status": "Enabled",
+            },
+          ],
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true,
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled",
+        },
+      },
+      "Type": "AWS::S3::Bucket",
+      "UpdateReplacePolicy": "Retain",
+    },
+    "ArticleImagesBucketPolicy9899084D": {
+      "Properties": {
+        "Bucket": {
+          "Ref": "ArticleImagesBucketB062CC3A",
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "s3:*",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "ArticleImagesBucketB062CC3A",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ArticleImagesBucketB062CC3A",
+                          "Arn",
+                        ],
+                      },
+                      "/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": "s3:GetObject",
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:",
+                        {
+                          "Ref": "AWS::Partition",
+                        },
+                        ":cloudfront::",
+                        {
+                          "Ref": "AWS::AccountId",
+                        },
+                        ":distribution/",
+                        {
+                          "Ref": "SiteDistribution390DED28",
+                        },
+                      ],
+                    ],
+                  },
+                },
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com",
+              },
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "ArticleImagesBucketB062CC3A",
+                        "Arn",
+                      ],
+                    },
+                    "/*",
+                  ],
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::S3::BucketPolicy",
+    },
+    "ArticleImagesInvalidationPolicyABDB1FB4": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "cloudfront:CreateInvalidation",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":cloudfront::123456789012:distribution/",
+                    {
+                      "Ref": "SiteDistribution390DED28",
+                    },
+                  ],
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "ArticleImagesInvalidationPolicyABDB1FB4",
+        "Roles": [
+          {
+            "Ref": "BlogAPIWebApiLambdaServiceRole5C77D6FD",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
     "BlogAPIBlogApiLogGroup81AB5A34": {
       "DeletionPolicy": "Delete",
       "Properties": {
@@ -373,6 +538,10 @@ exports[`MainStack > snapshot 1`] = `
                 "Parameter.Value",
               ],
             },
+            "IMAGES_BUCKET": {
+              "Ref": "ArticleImagesBucketB062CC3A",
+            },
+            "IMAGES_DIR": "shuntaka-dev/images",
             "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": {
               "Fn::Join": [
                 "",
@@ -398,6 +567,7 @@ exports[`MainStack > snapshot 1`] = `
               ],
             },
             "OTEL_SERVICE_NAME": "blog-api-development",
+            "SITE_DISTRIBUTION_ID_PARAMETER": "/test/site/distribution-id",
           },
         },
         "FunctionName": "dev-tp-blog-api",
@@ -455,6 +625,70 @@ exports[`MainStack > snapshot 1`] = `
       "Properties": {
         "PolicyDocument": {
           "Statement": [
+            {
+              "Action": [
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:DeleteObject",
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ArticleImagesBucketB062CC3A",
+                          "Arn",
+                        ],
+                      },
+                      "/images/*",
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "ArticleImagesBucketB062CC3A",
+                          "Arn",
+                        ],
+                      },
+                      "/sync/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": "s3:ListBucket",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "ArticleImagesBucketB062CC3A",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "ssm:GetParameter",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":ssm:ap-northeast-1:123456789012:parameter/test/site/distribution-id",
+                  ],
+                ],
+              },
+            },
             {
               "Action": "dsql:DbConnect",
               "Effect": "Allow",
@@ -1483,6 +1717,16 @@ exports[`MainStack > snapshot 1`] = `
               "TargetOriginId": "TestMainStackSiteDistributionOrigin212500D8C",
               "ViewerProtocolPolicy": "https-only",
             },
+            {
+              "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+              "Compress": true,
+              "PathPattern": "/images/*",
+              "ResponseHeadersPolicyId": {
+                "Ref": "SiteImagesHeadersB6C2EAF6",
+              },
+              "TargetOriginId": "TestMainStackSiteDistributionOrigin31BD267F6",
+              "ViewerProtocolPolicy": "redirect-to-https",
+            },
           ],
           "Comment": "dev-tp-web",
           "DefaultCacheBehavior": {
@@ -1540,6 +1784,24 @@ exports[`MainStack > snapshot 1`] = `
                 ],
               },
             },
+            {
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "ArticleImagesBucketB062CC3A",
+                  "RegionalDomainName",
+                ],
+              },
+              "Id": "TestMainStackSiteDistributionOrigin31BD267F6",
+              "OriginAccessControlId": {
+                "Fn::GetAtt": [
+                  "SiteDistributionOrigin3S3OriginAccessControlF0F5F99A",
+                  "Id",
+                ],
+              },
+              "S3OriginConfig": {
+                "OriginAccessIdentity": "",
+              },
+            },
           ],
           "PriceClass": "PriceClass_200",
           "ViewerCertificate": {
@@ -1555,6 +1817,44 @@ exports[`MainStack > snapshot 1`] = `
         },
       },
       "Type": "AWS::CloudFront::Distribution",
+    },
+    "SiteDistributionIdParamA9B4EE58": {
+      "Properties": {
+        "Name": "/test/site/distribution-id",
+        "Type": "String",
+        "Value": {
+          "Ref": "SiteDistribution390DED28",
+        },
+      },
+      "Type": "AWS::SSM::Parameter",
+    },
+    "SiteDistributionOrigin3S3OriginAccessControlF0F5F99A": {
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": "TestMainStackSiteDistributioOrigin3S3OriginAccessControl58B8BD9C",
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4",
+        },
+      },
+      "Type": "AWS::CloudFront::OriginAccessControl",
+    },
+    "SiteImagesHeadersB6C2EAF6": {
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Name": "TestMainStackSiteImagesHeaders9603A7A2",
+          "SecurityHeadersConfig": {
+            "ContentSecurityPolicy": {
+              "ContentSecurityPolicy": "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+              "Override": true,
+            },
+            "ContentTypeOptions": {
+              "Override": true,
+            },
+          },
+        },
+      },
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
     },
     "SiteInvalidateOnDeploy709538D4": {
       "DeletionPolicy": "Delete",

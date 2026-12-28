@@ -49,6 +49,26 @@ pub struct GitHubFileContent {
     pub sha: String,
 }
 
+/// Git Trees API のレスポンス (GET /repos/{owner}/{repo}/git/trees/{tree_sha}?recursive=1)
+#[derive(Debug, Clone, Deserialize)]
+pub struct GitTree {
+    pub sha: String,
+    pub tree: Vec<GitTreeEntry>,
+    /// 項目数が上限 (100,000 件 / 7 MB) を超えると true になり、一覧の一部が欠ける
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GitTreeEntry {
+    pub path: String,
+    /// blob (ファイル)、tree (ディレクトリ)、commit (サブモジュール)
+    #[serde(rename = "type")]
+    pub entry_type: String,
+    pub sha: String,
+    /// blob のときだけ入る
+    pub size: Option<u64>,
+}
+
 /// Access token response from GitHub App
 #[derive(Debug, Clone, Deserialize)]
 pub struct AccessTokenResponse {

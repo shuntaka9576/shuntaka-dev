@@ -15,6 +15,7 @@ use tracing::{error, info, warn};
 use utoipa::ToSchema;
 
 use crate::error::AppError;
+use crate::image_sync::{GitHubImageSource, ImageSyncReport, manifest_key, sync_images};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct WebhookResponse {
@@ -27,6 +28,28 @@ pub struct WebhookResponse {
     pub succeeded: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failed: Option<usize>,
+    /// 記事の画像の同期の結果。同期しない環境や、同期に失敗したときは省く
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub images: Option<ImageSyncSummary>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct ImageSyncSummary {
+    pub uploaded: usize,
+    pub deleted: usize,
+    pub unchanged: usize,
+    pub failed: usize,
+}
+
+impl From<&ImageSyncReport> for ImageSyncSummary {
+    fn from(report: &ImageSyncReport) -> Self {
+        Self {
+            uploaded: report.uploaded.len(),
+            deleted: report.deleted.len(),
+            unchanged: report.unchanged,
+            failed: report.failed.len(),
+        }
+    }
 }
 
 /// Web Function から Event Function への Event invoke で受け渡す封筒。Event Function の
@@ -68,6 +91,7 @@ fn screen_push_event(
             processed: None,
             succeeded: None,
             failed: None,
+            images: None,
         }));
     }
 
@@ -84,6 +108,7 @@ fn screen_push_event(
                 processed: None,
                 succeeded: None,
                 failed: None,
+                images: None,
             }));
         }
     };
@@ -96,6 +121,7 @@ fn screen_push_event(
             processed: None,
             succeeded: None,
             failed: None,
+            images: None,
         }));
     }
 
@@ -186,6 +212,7 @@ pub async fn handle_github_webhook(
                 processed: None,
                 succeeded: None,
                 failed: None,
+                images: None,
             }))
         }
         None => process_push_event(&registry, push_event).await.map(Json),
@@ -259,6 +286,22 @@ async fn process_push_event(
         .name
         .as_ref()
         .unwrap_or(&push_event.repository.owner.login);
+
+    // 画像を先に揃える。記事が公開された時点で、記事が参照する画像が S3 にあるようにする
+    let images = match extract_branch_name(&push_event.git_ref) {
+        Some(branch) => {
+            sync_repository_images(
+                registry,
+                &github_client,
+                owner,
+                &push_event.repository.name,
+                &branch,
+                &access_token,
+            )
+            .await
+        }
+        None => None,
+    };
 
     // List files in articles directory
     let contents = github_client
@@ -446,5 +489,58 @@ async fn process_push_event(
         processed: Some(processed),
         succeeded: Some(succeeded),
         failed: Some(failed),
+        images,
     })
+}
+
+/// 記事リポジトリの画像を S3 に揃える。失敗しても記事の同期は続ける (次の push でやり直す)
+async fn sync_repository_images(
+    registry: &AppRegistry,
+    github_client: &GitHubAppClientImpl,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    access_token: &str,
+) -> Option<ImageSyncSummary> {
+    let Some(deps) = registry.image_sync() else {
+        info!("Image sync is disabled (IMAGES_BUCKET is not set)");
+        return None;
+    };
+    let source = GitHubImageSource {
+        client: github_client,
+        owner,
+        repo,
+        branch,
+        token: access_token,
+        images_dir: &deps.images_dir,
+    };
+    match sync_images(
+        &source,
+        deps.store.as_ref(),
+        deps.cdn.as_deref(),
+        &manifest_key(owner, repo),
+    )
+    .await
+    {
+        Ok(report) => {
+            for (path, reason) in &report.failed {
+                warn!("Image sync error: path={}, error={}", path, reason);
+            }
+            if !report.skipped.is_empty() {
+                info!("Skipped unsupported files in images: {:?}", report.skipped);
+            }
+            info!(
+                "Image sync complete: uploaded={:?}, deleted={:?}, unchanged={}, failed={}",
+                report.uploaded,
+                report.deleted,
+                report.unchanged,
+                report.failed.len()
+            );
+            Some(ImageSyncSummary::from(&report))
+        }
+        Err(e) => {
+            error!("Image sync failed: {:#}", e);
+            None
+        }
+    }
 }

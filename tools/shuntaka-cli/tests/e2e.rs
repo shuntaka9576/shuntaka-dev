@@ -72,6 +72,7 @@ async fn previews_saves_switches_articles_and_serves_assets() {
         shuntaka::Config {
             path: article.clone(),
             articles_dir: None,
+            images_dir: None,
             port: 0,
             root: None,
         },
@@ -179,4 +180,110 @@ async fn previews_saves_switches_articles_and_serves_assets() {
         m["type"] == "articles"
     })
     .await;
+}
+
+/// Status, Content-Type and body of a GET, without failing on 4xx
+async fn get_status(addr: SocketAddr, path: &str) -> (u16, String, Vec<u8>) {
+    let url = format!("http://{addr}{path}");
+    tokio::task::spawn_blocking(move || {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let mut res = agent.get(&url).call().expect("request failed");
+        let content_type = res
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        (
+            res.status().as_u16(),
+            content_type,
+            res.body_mut().read_to_vec().unwrap(),
+        )
+    })
+    .await
+    .unwrap()
+}
+
+fn image_version(msg: &Value) -> Option<String> {
+    let html = msg["html"].as_str()?;
+    let start = html.find("/images/post/a.png?v=")? + "/images/post/a.png?v=".len();
+    let end = html[start..].find('"')? + start;
+    Some(html[start..end].to_string())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn serves_images_at_the_published_path_and_reloads_replaced_ones() {
+    let root = tempfile::tempdir().unwrap();
+    let articles = root.path().join("articles");
+    let images = root.path().join("images/post");
+    std::fs::create_dir_all(&articles).unwrap();
+    std::fs::create_dir_all(&images).unwrap();
+    let article = articles.join("post.md");
+    std::fs::write(
+        &article,
+        "---\ntitle: \"Post\"\n---\n![図](/images/post/a.png)\n",
+    )
+    .unwrap();
+    std::fs::write(images.join("a.png"), b"first").unwrap();
+    std::fs::write(images.join("notes.txt"), b"memo").unwrap();
+
+    let server = shuntaka::start_with_fetch(
+        shuntaka::Config {
+            path: article.clone(),
+            articles_dir: None,
+            images_dir: None,
+            port: 0,
+            root: None,
+        },
+        Box::new(|_| Err("offline".to_string())),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        server.images_dir,
+        std::path::PathBuf::from(canonical(&root.path().join("images")))
+    );
+    let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{}/ws", server.addr))
+        .await
+        .unwrap();
+
+    let first = wait_for(&mut ws, "the image URL with a version", |m| {
+        image_version(m).is_some()
+    })
+    .await;
+    let first_version = image_version(&first).unwrap();
+
+    let (status, content_type, body) = get_status(server.addr, "/images/post/a.png").await;
+    assert_eq!((status, content_type.as_str()), (200, "image/png"));
+    assert_eq!(body, b"first");
+    // shuntaka.dev does not publish other file types, nor anything outside the directory
+    assert_eq!(
+        get_status(server.addr, "/images/post/notes.txt").await.0,
+        404
+    );
+    assert_eq!(
+        get_status(server.addr, "/images/post/missing.png").await.0,
+        404
+    );
+    assert_eq!(
+        get_status(server.addr, "/images/%2e%2e/articles/post.md")
+            .await
+            .0,
+        404
+    );
+
+    // Replacing the image under the same name changes its version in the HTML
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    std::fs::write(images.join("a.png"), b"second").unwrap();
+    wait_for(&mut ws, "a new image version", |m| {
+        image_version(m).is_some_and(|v| v != first_version)
+    })
+    .await;
+    assert_eq!(
+        get_status(server.addr, "/images/post/a.png").await.2,
+        b"second"
+    );
 }

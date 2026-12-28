@@ -65,6 +65,7 @@ describe('MainStack', () => {
       dsql,
       articles: {
         dir: 'shuntaka-dev/articles',
+        imagesDir: 'shuntaka-dev/images',
       },
       web: {
         buildApiUrl: `https://${fqdn}/api`,
@@ -80,6 +81,9 @@ describe('MainStack', () => {
         dsql: {
           clusterEndpoint: '/test/dsql/cluster-endpoint',
           clusterArn: '/test/dsql/cluster-arn',
+        },
+        site: {
+          distributionId: '/test/site/distribution-id',
         },
       },
       lambda: {
@@ -214,7 +218,7 @@ describe('MainStack', () => {
     expect(config.Aliases).toEqual(['shuntaka.me']);
     expect(config.Logging).toBeUndefined();
     expect(config.CacheBehaviors.map((b: { PathPattern: string }) => b.PathPattern).sort()).toEqual(
-      ['/_next/static/*', '/api/*'],
+      ['/_next/static/*', '/api/*', '/images/*'],
     );
     for (const behavior of [config.DefaultCacheBehavior, ...config.CacheBehaviors]) {
       const isApi = behavior.PathPattern === '/api/*';
@@ -256,6 +260,102 @@ describe('MainStack', () => {
       },
     });
     expect(JSON.stringify(template.toJSON())).toContain('/dev/shuntaka/site-auth/store-arn');
+  });
+
+  it('記事の画像は S3 から /images/* で配信し、Event Function だけが同期する', () => {
+    const template = makeStack('prd', 'shuntaka.dev');
+    const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+    const config = dist.Properties.DistributionConfig;
+    const images = config.CacheBehaviors.find(
+      (b: { PathPattern: string }) => b.PathPattern === '/images/*',
+    );
+    expect(images.CachePolicyId).toBe(
+      cdk.aws_cloudfront.CachePolicy.CACHING_OPTIMIZED.cachePolicyId,
+    );
+    expect(images.ViewerProtocolPolicy).toBe('redirect-to-https');
+    expect(images.FunctionAssociations).toBeUndefined();
+    const origin = config.Origins.find((o: { Id: string }) => o.Id === images.TargetOriginId);
+    expect(JSON.stringify(origin.DomainName)).toContain('ArticleImagesBucket');
+    expect(origin.OriginAccessControlId).toBeDefined();
+    expect(origin.OriginPath ?? '').toBe('');
+
+    // SVG を直接開いてもスクリプトを動かさない。prd は Cache-Control を上書きしない
+    template.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: {
+          ContentSecurityPolicy: {
+            ContentSecurityPolicy: Match.stringLikeRegexp("default-src 'none'.*sandbox"),
+          },
+          ContentTypeOptions: { Override: true },
+        },
+        CustomHeadersConfig: Match.absent(),
+      },
+    });
+
+    template.hasResource('AWS::S3::Bucket', {
+      DeletionPolicy: 'Retain',
+      Properties: Match.objectLike({
+        VersioningConfiguration: { Status: 'Enabled' },
+        LifecycleConfiguration: {
+          Rules: [
+            Match.objectLike({
+              NoncurrentVersionExpiration: { NoncurrentDays: 30 },
+              ExpiredObjectDeleteMarker: true,
+            }),
+          ],
+        },
+      }),
+    });
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Environment: {
+        Variables: Match.objectLike({
+          IMAGES_DIR: 'shuntaka-dev/images',
+          IMAGES_BUCKET: { Ref: Match.stringLikeRegexp('^ArticleImagesBucket') },
+          SITE_DISTRIBUTION_ID_PARAMETER: '/test/site/distribution-id',
+        }),
+      },
+    });
+    // HTTP を受ける Web Function には渡さない (webhook の実処理をしない)
+    for (const revision of Object.values(
+      template.findResources('AWS::Lambda::WebFunctionRevision'),
+    )) {
+      expect(JSON.stringify(revision)).not.toContain('IMAGES_BUCKET');
+    }
+
+    template.hasResourceProperties('AWS::SSM::Parameter', {
+      Name: '/test/site/distribution-id',
+      Value: { Ref: Match.stringLikeRegexp('^SiteDistribution') },
+    });
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: {
+        Statement: [
+          {
+            Action: 'cloudfront:CreateInvalidation',
+            Effect: 'Allow',
+            Resource: Match.anyValue(),
+          },
+        ],
+      },
+      Roles: [{ Ref: Match.stringLikeRegexp('^BlogAPIWebApiLambdaServiceRole') }],
+    });
+  });
+
+  it('dev の画像は認証の後ろに置き、下流にキャッシュさせない', () => {
+    const template = makeStack('dev', 'shuntaka.me');
+    const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+    const images = dist.Properties.DistributionConfig.CacheBehaviors.find(
+      (b: { PathPattern: string }) => b.PathPattern === '/images/*',
+    );
+    expect(images.FunctionAssociations).toHaveLength(1);
+    template.hasResourceProperties('AWS::CloudFront::ResponseHeadersPolicy', {
+      ResponseHeadersPolicyConfig: {
+        SecurityHeadersConfig: Match.objectLike({ ContentTypeOptions: { Override: true } }),
+        CustomHeadersConfig: {
+          Items: [{ Header: 'Cache-Control', Value: 'private, no-store', Override: true }],
+        },
+      },
+    });
   });
 
   it('prd は従来の API プレフィックス除去だけで認証を追加しない', () => {

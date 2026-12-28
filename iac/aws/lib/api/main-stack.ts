@@ -3,6 +3,7 @@ import * as backup from 'aws-cdk-lib/aws-backup';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as dsql from 'aws-cdk-lib/aws-dsql';
 import * as events from 'aws-cdk-lib/aws-events';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -33,6 +34,7 @@ export class MainStack extends cdk.Stack {
       };
       articles: {
         dir: string;
+        imagesDir: string;
       };
       web: {
         buildApiUrl: string;
@@ -49,6 +51,9 @@ export class MainStack extends cdk.Stack {
         dsql: {
           clusterEndpoint: string;
           clusterArn: string;
+        };
+        site: {
+          distributionId: string;
         };
       };
       lambda: {
@@ -164,6 +169,24 @@ export class MainStack extends cdk.Stack {
       autoDeleteObjects: true,
     });
 
+    // 記事の画像。記事リポジトリの画像を blog-api の webhook が置き、CloudFront の /images/* から配信する。
+    // 正本は git にあり、バケットが空でも次の push ですべて置き直される。誤って消したときに戻せるよう
+    // バージョニングを有効にし、古い版は 30 日で消す
+    const articleImagesBucket = new s3.Bucket(this, 'ArticleImagesBucket', {
+      versioned: true,
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      lifecycleRules: [
+        {
+          noncurrentVersionExpiration: cdk.Duration.days(30),
+          expiredObjectDeleteMarker: true,
+          abortIncompleteMultipartUploadAfter: cdk.Duration.days(1),
+        },
+      ],
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
     // blog-api: Web Function (HTTP) + Event Function (webhook の実処理)
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
@@ -176,13 +199,18 @@ export class MainStack extends cdk.Stack {
       },
       blogApiEnv: props.lambda.blogApi,
       articlesDir: props.articles.dir,
+      articleImages: {
+        bucket: articleImagesBucket,
+        dir: props.articles.imagesDir,
+        distributionIdParameterName: props.ssmParameters.site.distributionId,
+      },
       observability: {
         otelServiceName,
       },
     });
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
     const siteUrl = `https://${props.fqdn}`;
-    new SiteConstruct(this, 'Site', {
+    const site = new SiteConstruct(this, 'Site', {
       physicalPrefix,
       stage: props.stageName.long,
       fqdn: props.fqdn,
@@ -191,6 +219,8 @@ export class MainStack extends cdk.Stack {
       webFunctionCodeBucket,
       webFunctionMaxEnvironments: props.webFunction.maxEnvironments,
       blogApi: blogApi.webFunction,
+      articleImagesBucket,
+      distributionIdParameterName: props.ssmParameters.site.distributionId,
       buildEnv: {
         NEXT_PUBLIC_SITE_URL: siteUrl,
         API_URL: props.web.buildApiUrl,
@@ -201,6 +231,19 @@ export class MainStack extends cdk.Stack {
           NEXT_PUBLIC_CLARITY_PROJECT_ID: props.web.clarityProjectId,
         }),
       },
+    });
+
+    // 画像を差し替えた blog-api が、そのパスのキャッシュを消せるようにする。Event Function の
+    // 既定のポリシーに入れると、関数が distribution に依存して CloudFormation の参照が循環する
+    // (distribution → blog-api の Web Function → Event Function) ため、別のポリシーにする
+    new iam.Policy(this, 'ArticleImagesInvalidationPolicy', {
+      roles: [blogApi.eventFunctionRole],
+      statements: [
+        new iam.PolicyStatement({
+          actions: ['cloudfront:CreateInvalidation'],
+          resources: [site.distribution.distributionArn],
+        }),
+      ],
     });
 
     // Observability: CloudWatch dashboard + SELECT 1 定期プローブ
