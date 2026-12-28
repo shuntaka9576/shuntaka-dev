@@ -663,13 +663,14 @@ Storybook の `Components/ArticleContent` で表示を確認できる。ロー�
 
 ### shuntaka-cli (shuntaka コマンド)
 
-ブログと同じ変換ロジック（`apps/blog-api/markdown` crate をネイティブのまま呼ぶ）で記事をローカルプレビューする Rust 製の CLI。記事ディレクトリを監視し、ファイルを保存するたびにブラウザの表示を更新する。frontmatter の `title` を本番と同じスタイルで本文の上に表示し、本文だけを Markdown として変換する。タイトルが空のときは見出し領域を表示しない。リンクカード・GitHub 埋め込みは URL 単位でキャッシュし、未取得の URL はいったん元の URL のまま表示して、裏で取得できたら描画し直す（描画が外部フェッチを待たない）。スタイルは `apps/web/src/app/globals.css` をそのまま配信し、本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
+ブログと同じ変換ロジック（`apps/blog-api/markdown` crate をネイティブのまま呼ぶ）で記事をローカルプレビューする Rust 製の CLI。記事ディレクトリを監視し、ファイルを保存するたびにブラウザの表示を更新する。frontmatter の `title` を本番と同じスタイルで本文の上に表示し、本文だけを Markdown として変換する。タイトルが空のときは見出し領域を表示しない。リンクカード・GitHub 埋め込みは URL 単位でキャッシュし、未取得の URL はいったん元の URL のまま表示して、裏で取得できたら描画し直す（描画が外部フェッチを待たない）。スタイルは `apps/web/src/app/globals.css` を本番と同じ PostCSS 設定（`apps/web/postcss.config.mjs` の `@tailwindcss/postcss`）でコンパイルして配信するため、Tailwind の theme と preflight も本番と同じになる。レイアウトも本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
 
 プレビュー画面は左に記事一覧サイドバー、右上に pc / mobile のビューポート切り替えを持つ。記事一覧は記事ディレクトリの `*.md` を frontmatter の title 付きで列挙し、更新日・作成日・ファイル名でソートできる。日付は git のコミット日時（更新 = 最終コミット、作成 = 初回コミット）で、未コミットのファイルだけファイルの日時になる。一覧をクリックするとプレビューするファイルが切り替わる。mobile 表示は iframe の幅を 390px に切り替えるため、media query も本番同様に効く。Mermaid は本番と共通の描画処理で図にする（図を含む記事では Mermaid 12.3.0 を jsDelivr から読み込むためネットワーク接続が必要）。
 
-開発中はリポジトリから `~/.cargo/bin` に入れる
+開発中はリポジトリから `~/.cargo/bin` に入れる。ビルド時に `tools/shuntaka-cli/scripts/compile-globals-css.mjs` を bun で実行して globals.css をコンパイルするため、先にリポジトリのルートで `bun install` しておく
 
 ```bash
+bun install
 cargo install --path tools/shuntaka-cli
 ```
 
@@ -690,7 +691,7 @@ shuntaka path/to/articles/
 
 記事の画像は、記事のディレクトリの隣の `images/`（`shuntaka-dev/articles` なら `shuntaka-dev/images`）を `/images/` で返す。本番の `https://<fqdn>/images/` と同じパスなので、記事に `![説明](/images/<slug>/foo.png)` と書けば、プレビューでも公開後もそのまま表示される（公開の仕組みは [運用手順](04_operations.md) の「記事の画像」）。本番が置かない拡張子は 404 にし、10 MiB を超える画像は公開されない旨をログに出す。画像を同じ名前で差し替えると表示も更新する（起動後に作った `images/` は監視しないので、作ったら起動し直す）。
 
-オプションは `--port`（既定 0 = 空いているポート）、`--no-open`（ブラウザを開かない）、`--articles-dir`（記事一覧の対象。既定はプレビューするファイルと同じディレクトリ）、`--images-dir`（`/images/` で返すディレクトリ。既定は記事一覧のディレクトリの隣の `images`）、`--root`（shuntaka-dev のチェックアウト。環境変数 `SHUNTAKA_DEV_ROOT` でも可）。`--root` を付けると globals.css と `tools/shuntaka-cli/static/` を毎回チェックアウトから読むため、CSS を編集しながら見た目を確かめられる（mermaid-renderer.js はビルド時に作るので再ビルドが要る）。
+オプションは `--port`（既定 0 = 空いているポート）、`--no-open`（ブラウザを開かない）、`--articles-dir`（記事一覧の対象。既定はプレビューするファイルと同じディレクトリ）、`--images-dir`（`/images/` で返すディレクトリ。既定は記事一覧のディレクトリの隣の `images`）、`--root`（shuntaka-dev のチェックアウト。環境変数 `SHUNTAKA_DEV_ROOT` でも可）。`--root` を付けると globals.css と `tools/shuntaka-cli/static/` を毎回チェックアウトから読むため、CSS を編集しながら見た目を確かめられる。globals.css は、それ自体か `postcss.config.mjs`・`bun.lock` などコンパイルの入力が更新されたときだけ bun でコンパイルし直す（約 0.3 秒。チェックアウトで `bun install` 済みであること。失敗したらバイナリに埋め込んだ CSS を返す）。apps/web の TSX で使う Tailwind のクラスを変えたときは起動し直す。mermaid-renderer.js はビルド時に作るので再ビルドが要る。
 
 ```bash
 shuntaka --root ~/repos/github.com/shuntaka9576/shuntaka-dev path/to/article.md

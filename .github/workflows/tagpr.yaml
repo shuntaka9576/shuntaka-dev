@@ -61,6 +61,10 @@ jobs:
           ref: ${{ needs.tagpr.outputs.tag }}
           persist-credentials: false
 
+      # build.rs compiles globals.css with the Tailwind setup of apps/web, so node_modules is needed
+      - name: Setup node
+        uses: $/.github/actions/setup-node
+
       - name: Setup Rust
         uses: $/.github/actions/setup-rust
 

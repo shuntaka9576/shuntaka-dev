@@ -1,6 +1,10 @@
 //! Strip types from the shared web renderers and embed their JS in the CLI.
 //! Diagram styling, zoom and cleanup run the same code as production, so no JS copy is kept.
+//! globals.css is compiled with the PostCSS setup of apps/web for the same reason (src/css.rs).
 use std::path::{Path, PathBuf};
+
+#[path = "src/css.rs"]
+mod css;
 
 use oxc::allocator::Allocator;
 use oxc::codegen::Codegen;
@@ -22,6 +26,22 @@ fn main() {
         let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(format!("{name}.js"));
         std::fs::write(&out, js).unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
     }
+
+    embed_globals_css(&manifest_dir.join("../.."));
+}
+
+/// Compiles globals.css as production does. Tailwind also emits the utilities it finds in
+/// apps/web, so the whole of apps/web/src is watched along with the compile inputs
+fn embed_globals_css(repo_root: &Path) {
+    for input in css::INPUTS.iter().chain(&["apps/web/src"]) {
+        println!("cargo:rerun-if-changed={}", repo_root.join(input).display());
+    }
+
+    let compiled = css::compile_globals_css(repo_root)
+        .unwrap_or_else(|e| panic!("{e}\nRun `bun install` at the repository root first"));
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("globals.css");
+    std::fs::write(&out, compiled)
+        .unwrap_or_else(|e| panic!("cannot write {}: {e}", out.display()));
 }
 
 fn strip_types(source: &str, path: &Path) -> String {

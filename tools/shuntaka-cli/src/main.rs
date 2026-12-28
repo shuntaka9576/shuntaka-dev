@@ -33,7 +33,8 @@ struct Args {
     #[arg(long)]
     images_dir: Option<PathBuf>,
 
-    /// shuntaka-dev checkout. When set, globals.css and static/ are read from it on every request
+    /// shuntaka-dev checkout. When set, globals.css (compiled with bun when it changes) and static/
+    /// are read from it on every request
     #[arg(long, env = "SHUNTAKA_DEV_ROOT")]
     root: Option<PathBuf>,
 }

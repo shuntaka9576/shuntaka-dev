@@ -76,11 +76,12 @@ async fn mermaid_renderer() -> Response {
 }
 
 async fn globals_css(State(app): AppState) -> Response {
-    (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        app.assets.globals_css(),
-    )
-        .into_response()
+    // With --root this may run bun to compile the checkout's globals.css
+    let assets = app.assets.clone();
+    match tokio::task::spawn_blocking(move || assets.globals_css()).await {
+        Ok(css) => ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], css).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 async fn favicon(State(app): AppState) -> Response {
