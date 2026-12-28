@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 // cspell:ignore opengraph
 import { resolveOpenGraph } from 'next/dist/lib/metadata/resolvers/resolve-opengraph';
 import type { Article } from '@/lib/api';
-import { SITE_URL } from '@/lib/constants';
+import { SITE_OG_IMAGE, SITE_URL } from '@/lib/constants';
 import { metadata as aboutMetadata } from './about/page';
 import { metadata as homeMetadata } from './page';
 import { metadata as rootMetadata } from './layout';
@@ -90,7 +90,11 @@ describe('canonical metadata', () => {
     });
     expect(metadata.alternates?.canonical).toBe(`${SITE_URL}/shuntaka/articles/${article.slug}`);
     expect(metadata.robots).toBeUndefined();
-    expect(metadata.twitter).toMatchObject({ card: 'summary' });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      images: [article.ogpUrl],
+    });
+    expect(metadata.openGraph?.images).toEqual([{ url: article.ogpUrl }]);
   });
 
   test('記事を取得できない場合は canonical を出さず、notFound に進む', async () => {
@@ -99,4 +103,27 @@ describe('canonical metadata', () => {
     expect((await generateArticleMetadata(props)).alternates?.canonical).toBeUndefined();
     await expect(ArticlePage(props)).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');
   });
+});
+
+describe('X のカードサイズ', () => {
+  test('サイトの既定は大きいカード', () => {
+    expect(rootMetadata.twitter).toMatchObject({ card: 'summary_large_image' });
+  });
+
+  for (const smallOgp of [false, true]) {
+    for (const thumbnail of [null, '', '  ', 'https://example.com/custom.png']) {
+      test(`smallOgp=${smallOgp}, thumbnail=${thumbnail}`, async () => {
+        getCachedArticleBySlug.mockResolvedValueOnce({ ...article, thumbnail, smallOgp });
+        const metadata = await generateArticleMetadata({
+          params: Promise.resolve({ userName: 'shuntaka', slug: article.slug }),
+        });
+        const image = thumbnail?.trim() || (smallOgp ? SITE_OG_IMAGE : article.ogpUrl);
+        expect(metadata.twitter).toMatchObject({
+          card: smallOgp ? 'summary' : 'summary_large_image',
+          images: [image],
+        });
+        expect(metadata.openGraph?.images).toEqual([{ url: image }]);
+      });
+    }
+  }
 });

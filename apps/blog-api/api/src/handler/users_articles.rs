@@ -62,6 +62,7 @@ pub struct ArticleResponse {
     pub description: String,
     pub thumbnail: Option<String>,
     pub ogp_url: String,
+    pub small_ogp: bool,
     /// フルパス表記のタグ（例: "rust", "aws/lambda"）
     pub tags: Vec<String>,
     pub published_at: Option<String>,
@@ -327,6 +328,7 @@ pub async fn get_users_article(
         description: article.description.into_inner(),
         thumbnail: article.thumbnail.map(|t| t.into_inner()),
         ogp_url,
+        small_ogp: article.small_ogp,
         tags: article.tags,
         published_at: article.published_at.map(|d| d.to_rfc3339()),
         created_at: article.created_at.map(|d| d.to_rfc3339()),

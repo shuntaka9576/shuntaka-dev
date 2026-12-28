@@ -396,6 +396,7 @@ async fn process_push_event(
                     content_html,
                     description: frontmatter.description,
                     thumbnail: frontmatter.thumbnail,
+                    small_ogp: frontmatter.small_ogp,
                     should_publish: frontmatter.publish,
                     tags: frontmatter.tags,
                 };

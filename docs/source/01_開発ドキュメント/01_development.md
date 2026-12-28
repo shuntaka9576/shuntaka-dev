@@ -625,6 +625,26 @@ bun run backfill -- --endpoint $DSQL_CLUSTER_ENDPOINT
 bun run backfill -- --endpoint $DSQL_CLUSTER_ENDPOINT --all --dry-run --out-dir ./out
 ```
 
+### 記事の OGP と X のカード
+
+既定は大きいカード（`summary_large_image`）。`misc` を含め、タグでは切り替えない。小さいカード（`summary`）にする記事だけ Markdown の frontmatter に `small_ogp: true` を指定する。
+
+```yaml
+---
+title: 近況
+publish: true
+small_ogp: true
+---
+```
+
+`small_ogp` を省略するか `false` にすると、大きいカードに戻る。`thumbnail` があればどちらのサイズでもその画像を使う。未指定のときは大きいカードに記事名入りの画像、小さいカードにサイト共通の正方形の画像を使う。
+
+自動生成画像は [C3 の台紙](https://www.figma.com/design/ud26uNsyQzfHhpJzJIPDQ1/shuntaka.dev?node-id=1798-112)（1200×630、内側の角丸 26px）を使う。Cloudinary の公開 ID は `blog/og/ogp-c3-20261229` で、`OGP_PUBLIC_ID` で変更できる。API が文字幅と助詞・単語の境界を基に最大 3 行に改行し、中央の 992×324px に収める。全角約 60 文字を超える場合は画像内だけ末尾を省略する。
+
+タイトルの絵文字は、[Cloudinary の画像レイヤー](https://cloudinary.com/documentation/fetch_remote_images#fetching_remote_images_for_overlays_and_underlays)で Google の Noto Emoji を合成する。絵文字ごとの事前アップロードは不要。国旗や肌色付きの絵文字、👩‍💻 のような組み合わせも 1 個として改行を決める。配信 URL の長さを抑えるため、自動生成画像に載せる絵文字は先頭から 8 個までとする。記事名と `og:title` には元の文字列を使う。
+
+画像の生成には [Google が配信する絵文字](https://fonts.gstatic.com/s/e/notoemoji/latest/metadata.json) の PNG を使う。API からの外部通信は増えない。Cloudinary が画像を取得できないと OGP 全体の生成に失敗する場合がある。必要に応じて `thumbnail` で画像を指定できる。
+
 ### 記事本文の Mermaid
 
 公開ブログでは、言語を `mermaid` としたコードブロックを図として表示する。

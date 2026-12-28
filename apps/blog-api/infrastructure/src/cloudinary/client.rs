@@ -21,14 +21,7 @@ impl CloudinaryClientImpl {
 
 impl CloudinaryClient for CloudinaryClientImpl {
     fn create_signed_ogp_url(&self, public_id: &str, title: &str, ext: &str) -> String {
-        // URL encode the title for use in transformation
-        let encoded_title = urlencoding::encode(title);
-
-        // Build transformation string matching legacy:
-        // font_family: notesansjpmid.otf, font_size: 48, font_weight: bold
-        // color: #525457, width: 600, crop: fit
-        let transformation =
-            format!("c_fit,co_rgb:525457,l_text:notesansjpmid.otf_48_bold:{encoded_title},w_600");
+        let transformation = super::title::transformation(title);
 
         // Build the path to sign: transformation/v1/public_id.ext + api_secret
         // Cloudinary uses SHA1 (not HMAC) for signature
@@ -64,7 +57,16 @@ mod tests {
         let url = client.create_signed_ogp_url("blog/og/ogp", "Hello World", "webp");
 
         assert!(url.starts_with("https://res.cloudinary.com/test_cloud/image/upload/s--"));
-        assert!(url.contains("Hello%20World"));
+        assert!(url.contains(
+            "otf_80_bold_center:Hello%20World/c_limit,h_324,w_992/fl_layer_apply,g_center"
+        ));
         assert!(url.contains("/v1/blog/og/ogp.webp"));
+    }
+
+    #[test]
+    fn escapes_layer_delimiters_before_signing() {
+        let client = CloudinaryClientImpl::new("test_cloud".into(), "test_secret".into());
+        let url = client.create_signed_ogp_url("blog/og/ogp", "A/B, 10% ~ 20%", "webp");
+        assert!(url.contains("A%252FB%252C%2010%2525%20%257E%2020%2525"));
     }
 }
