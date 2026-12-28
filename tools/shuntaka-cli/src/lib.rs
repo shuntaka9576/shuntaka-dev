@@ -40,14 +40,19 @@ pub type FetchFn = dyn Fn(&str) -> Result<String, String> + Send + Sync;
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum ServerMessage<'a> {
-    /// The rendered body. path is the previewed file
-    Html { html: &'a str, path: &'a str },
+    /// The title and rendered body from the same revision of the previewed file
+    Html {
+        title: Option<&'a str>,
+        html: &'a str,
+        path: &'a str,
+    },
     /// A .md file in the articles directory was added, removed or changed (reload the list)
     Articles,
 }
 
 struct Rendered {
     path: PathBuf,
+    title: Option<String>,
     html: String,
 }
 
@@ -92,6 +97,7 @@ impl App {
         let path = rendered.path.to_string_lossy();
         Some(
             serde_json::to_string(&ServerMessage::Html {
+                title: rendered.title.as_deref(),
                 html: &rendered.html,
                 path: &path,
             })
@@ -99,12 +105,12 @@ impl App {
         )
     }
 
-    fn latest_html(&self) -> String {
+    fn latest_content(&self) -> (Option<String>, String) {
         self.latest
             .lock()
             .unwrap()
             .as_ref()
-            .map(|r| r.html.clone())
+            .map(|r| (r.title.clone(), r.html.clone()))
             .unwrap_or_default()
     }
 
@@ -174,6 +180,7 @@ async fn render_loop(app: Arc<App>) {
         // also receives the latest body
         *app.latest.lock().unwrap() = Some(Rendered {
             path,
+            title: rendered.title,
             html: rendered.html,
         });
         if let Some(payload) = app.latest_html_message() {

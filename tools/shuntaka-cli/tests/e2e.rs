@@ -95,7 +95,21 @@ async fn previews_saves_switches_articles_and_serves_assets() {
     })
     .await;
     assert_eq!(initial["path"], canonical(&article));
+    assert_eq!(initial["title"], "Article A");
+    assert!(!initial["html"].as_str().unwrap().contains("Article A"));
     assert!(!initial["html"].as_str().unwrap().contains("title:"));
+
+    // The title can change without a body edit, and must remain plain text.
+    let title = "A & <em>更新</em>";
+    std::fs::write(
+        &article,
+        format!("---\ntitle: '{title}'\n---\n# version one\n"),
+    )
+    .unwrap();
+    let renamed = wait_for(&mut ws, "the title edit", |m| m["title"] == title).await;
+    assert_eq!(renamed["html"], initial["html"]);
+    let (_, view) = get(server.addr, "/view").await;
+    assert!(view.contains(r#"<div class="article-title">A &amp; &lt;em&gt;更新&lt;/em&gt;</div>"#));
 
     // Saving renders right away with the plain URL, then again once the card is fetched
     std::fs::write(
@@ -108,10 +122,11 @@ async fn previews_saves_switches_articles_and_serves_assets() {
     })
     .await;
     assert!(!saved["html"].as_str().unwrap().contains("Fetched Title"));
-    wait_for(&mut ws, "the link card", |m| {
+    let fetched = wait_for(&mut ws, "the link card", |m| {
         is_html_containing(m, "Fetched Title")
     })
     .await;
+    assert_eq!(fetched["title"], "Article A");
 
     // HTTP endpoints
     let (_, shell) = get(server.addr, "/").await;
@@ -147,6 +162,16 @@ async fn previews_saves_switches_articles_and_serves_assets() {
     })
     .await;
     assert_eq!(switched["path"], canonical(&other));
+    assert_eq!(switched["title"], "Article B");
+
+    std::fs::write(&other, "本文だけ").unwrap();
+    let untitled = wait_for(&mut ws, "the removed title", |m| {
+        is_html_containing(m, "本文だけ")
+    })
+    .await;
+    assert_eq!(untitled["title"], Value::Null);
+    let (_, view) = get(server.addr, "/view").await;
+    assert!(!view.contains("Article B"));
 
     // A new .md file tells the browser to reload the article list
     std::fs::write(dir.path().join("c.md"), "# c").unwrap();

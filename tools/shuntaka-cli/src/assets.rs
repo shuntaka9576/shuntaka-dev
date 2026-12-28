@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// Where view.html receives the body
+const TITLE_PLACEHOLDER: &str = "<!--TITLE-->";
 const CONTENT_PLACEHOLDER: &str = "<!--CONTENT-->";
 
 const SHELL_HTML: &str = include_str!("../static/shell.html");
@@ -89,10 +89,15 @@ impl Assets {
         strip_tailwind_directives(&self.read("apps/web/src/app/globals.css", GLOBALS_CSS))
     }
 
-    /// The article page inside the iframe. Embeds the rendered HTML as the initial content so a
-    /// reload shows the body without waiting for the WebSocket
-    pub fn view_page(&self, initial_html: &str) -> String {
+    /// Initial iframe content before the WebSocket connects. The title is plain text.
+    pub fn view_page(&self, title: Option<&str>, initial_html: &str) -> String {
+        let title = title
+            .unwrap_or_default()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
         self.text(StaticText::View)
+            .replacen(TITLE_PLACEHOLDER, &title, 1)
             .replacen(CONTENT_PLACEHOLDER, initial_html, 1)
     }
 }
@@ -158,7 +163,8 @@ mod tests {
 
     #[test]
     fn view_page_has_the_article_layout_of_production() {
-        let html = Assets::default().view_page("");
+        let html = Assets::default().view_page(None, "");
+        assert!(html.contains(r#"<div class="article-title"></div>"#));
         assert!(html.contains(r#"class="article-body""#));
         assert!(html.contains(r#"class="article-content""#));
         assert!(html.contains(r#"class="article-content-wrapper""#));
@@ -174,7 +180,11 @@ mod tests {
 
     #[test]
     fn view_page_embeds_initial_html() {
-        let html = Assets::default().view_page("<p>初期表示</p>");
+        let html = Assets::default().view_page(Some("Rust & <HTML>"), "<p>初期表示</p>");
+        assert!(html.contains(r#"<div class="article-title">Rust &amp; &lt;HTML&gt;</div>"#));
+        let header = html.find(r#"<div class="article-header">"#).unwrap();
+        assert!(header < html.find(r#"id="article-body""#).unwrap());
+        assert!(!html.contains(TITLE_PLACEHOLDER));
         assert!(
             html.contains(r#"<div id="content" class="prose max-w-none"><p>初期表示</p></div>"#)
         );

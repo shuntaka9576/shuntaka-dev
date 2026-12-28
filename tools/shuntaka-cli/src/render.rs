@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use markdown::{MarkdownConverter, ResourceFetcher};
 
-use crate::articles::strip_frontmatter;
+use crate::articles::{extract_title, strip_frontmatter};
 
 /// How long to wait before retrying a failed URL, so fixing a typo in a URL recovers
 const FAIL_RETRY: Duration = Duration::from_secs(30);
@@ -86,6 +86,7 @@ impl ResourceFetcher for CachingFetcher<'_> {
 }
 
 pub struct Rendered {
+    pub title: Option<String>,
     pub html: String,
     /// URLs missing from the cache (deduplicated)
     pub missing: Vec<String>,
@@ -101,7 +102,11 @@ pub fn render(markdown: &str, cache: &ResourceCache) -> Rendered {
     let mut seen = HashSet::new();
     let mut missing = fetcher.missing.into_inner();
     missing.retain(|url| seen.insert(url.clone()));
-    Rendered { html, missing }
+    Rendered {
+        title: extract_title(markdown),
+        html,
+        missing,
+    }
 }
 
 #[cfg(test)]
