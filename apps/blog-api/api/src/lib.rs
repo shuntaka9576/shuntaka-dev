@@ -1,5 +1,6 @@
 pub mod error;
 pub mod handler;
+pub mod image_sync;
 pub mod observability;
 pub mod request_start;
 pub mod route;
@@ -29,6 +30,7 @@ use utoipa::OpenApi;
             handler::users_articles::TagFacetEntry,
             handler::users_articles::TagFacetsResponse,
             handler::webhooks::WebhookResponse,
+            handler::webhooks::ImageSyncSummary,
         )
     ),
     tags(

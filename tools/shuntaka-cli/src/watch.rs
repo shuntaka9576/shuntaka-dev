@@ -12,7 +12,12 @@ use crate::App;
 /// One save arrives as several events (create, write, rename), so wait briefly and batch them
 const DEBOUNCE: Duration = Duration::from_millis(50);
 
-pub fn spawn(app: Arc<App>, dirs: &[PathBuf]) -> notify::Result<RecommendedWatcher> {
+/// `dirs` are watched non-recursively (articles), `recursive_dirs` with their subdirectories (images)
+pub fn spawn(
+    app: Arc<App>,
+    dirs: &[PathBuf],
+    recursive_dirs: &[PathBuf],
+) -> notify::Result<RecommendedWatcher> {
     let (tx, mut rx) = mpsc::unbounded_channel::<Event>();
     let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
         if let Ok(event) = res {
@@ -21,6 +26,9 @@ pub fn spawn(app: Arc<App>, dirs: &[PathBuf]) -> notify::Result<RecommendedWatch
     })?;
     for dir in dirs {
         watcher.watch(dir, RecursiveMode::NonRecursive)?;
+    }
+    for dir in recursive_dirs {
+        watcher.watch(dir, RecursiveMode::Recursive)?;
     }
 
     tokio::spawn(async move {
@@ -58,6 +66,8 @@ fn dispatch(app: &App, events: &[Event]) {
         }
         for path in &event.paths {
             render |= current.as_deref() == Some(path.as_path());
+            // macOS reports canonical paths, so compare with the canonical images directory
+            render |= path.starts_with(&app.images_dir);
             articles |= is_markdown_in(path, &app.articles_dir);
         }
     }

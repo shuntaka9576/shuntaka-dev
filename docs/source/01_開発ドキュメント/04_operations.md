@@ -124,6 +124,28 @@ blog-api は Collector を挟まず、CloudWatch の OTLP エンドポイント�
 
 記事リポジトリに push し直すと、全記事を取り直して入れ直す。
 
+### 記事の画像
+
+Event Function は記事を入れる前に、記事リポジトリの画像を S3 に揃える（`apps/blog-api/api/src/image_sync.rs`）。画像のディレクトリは環境変数 `IMAGES_DIR`（`iac/aws/lib/config.ts` の `articles.imagesDir`）で、prd は `shuntaka-dev/images`、dev は `images`。サブディレクトリも読む。
+
+- `<IMAGES_DIR>/<path>` を S3 の `images/<path>` に置き、公開サイトの CloudFront の `/images/*` から `https://<fqdn>/images/<path>` で配信する。記事では `![説明](/images/<slug>/foo.png)` と書く
+- 置くのは png、jpg / jpeg、gif、webp、avif、svg で、10 MiB まで。ほかの拡張子は置かない
+- 置く前に EXIF（位置情報など）を消す。JPEG の XMP は位置情報を含むものだけ、PNG はテキストのチャンク、WebP は XMP も消す。画素は再エンコードしない。読めない画像は置かない
+- 前回までに置いた画像の git の blob SHA を `sync/<owner>/<repo>/images.json` に残し、SHA が変わった画像だけを置き直す。git から消えた画像は S3 からも消す
+- 差し替えと削除をしたパスは、スラッグごとに `/images/<slug>/*` で CloudFront のキャッシュを消す。distribution ID は SSM の `/<stage>/shuntaka/site/distribution-id` から読む
+- 画像の `Cache-Control` は `public, max-age=3600, s-maxage=31536000`（ブラウザ 1 時間、CloudFront 1 年）
+- バケットはバージョニングを有効にしていて、消した画像や置き直す前の画像は 30 日残る
+- 記事の `publish` は見ない。下書きの記事の画像も、push した時点で公開 URL から取れる
+- 画像を消すと S3 からはすぐ消えるが、記事ページの HTML は Next と CloudFront のキャッシュで最初の 1〜2 回は古い版が返り、その間は消した画像が壊れて見える（[調査メモ](../97_survey/2026-12-29-article-page-stale-html/index.md)）
+
+| 確認         | 方法                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 同期の結果   | `/aws/lambda/<p\|d>-st-blog-api` の `Image sync complete`（置いた・消したパス）、`Image sync error`（画像ごとの失敗）、`Image sync failed`（全体の失敗） |
+| S3 にあるか  | `aws s3 ls s3://<バケット>/images/<slug>/`。バケット名は main stack の `ArticleImagesBucket`                                                             |
+| 配信されるか | `curl -I https://<fqdn>/images/<slug>/<file>`（dev は Basic 認証が要る）                                                                                 |
+
+画像の同期に失敗しても記事の同期は続く。失敗した画像は次の push でやり直す。S3 の画像が壊れたときは `sync/<owner>/<repo>/images.json` を消してから記事リポジトリに push し直すと、全部の画像を置き直す。誤って消した画像は、バケットの古いバージョンから戻せる（30 日以内）。
+
 ## バックアップとリストア
 
 prd の DSQL は AWS Backup で毎日 3:00（JST）に取り、35 日残す（vault とプランは `p-st-dsql`。`iac/aws/lib/api/main-stack.ts`）。dev は prd の写しなので取らない。

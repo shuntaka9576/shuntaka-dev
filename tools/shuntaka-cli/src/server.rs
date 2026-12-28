@@ -2,9 +2,9 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::http::header;
+use axum::extract::{Path, State};
+use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Json, Response};
 use axum::routing::get;
 use serde::Deserialize;
@@ -13,6 +13,7 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::App;
 use crate::articles;
 use crate::assets::{HTML_EMBED_JS, MERMAID_RENDERER_JS, StaticText};
+use crate::images;
 
 /// Browser → server (WebSocket)
 #[derive(Debug, Deserialize)]
@@ -45,6 +46,7 @@ pub fn router(app: Arc<App>) -> Router {
             get(|| async { ([(header::CONTENT_TYPE, JS)], HTML_EMBED_JS) }),
         )
         .route("/favicon.png", get(favicon))
+        .route("/images/{*path}", get(image))
         // Any other path serves the outer page (shell)
         .fallback(shell)
         .with_state(app)
@@ -83,6 +85,42 @@ async fn globals_css(State(app): AppState) -> Response {
 
 async fn favicon(State(app): AppState) -> Response {
     ([(header::CONTENT_TYPE, "image/png")], app.assets.favicon()).into_response()
+}
+
+/// An article image, served from the local images directory at the same path as shuntaka.dev
+async fn image(State(app): AppState, Path(path): Path<String>) -> Response {
+    let dir = app.images_dir.clone();
+    let found = tokio::task::spawn_blocking(move || {
+        let file = images::resolve(&dir, &path)?;
+        // shuntaka.dev does not publish other file types, so the preview does not show them either
+        let Some(content_type) = images::content_type(&file) else {
+            eprintln!("{path}: shuntaka.dev does not publish this file type");
+            return None;
+        };
+        let bytes = std::fs::read(&file).ok()?;
+        if bytes.len() as u64 > images::MAX_PUBLISHED_BYTES {
+            eprintln!(
+                "{path}: {} bytes exceeds {} bytes; shuntaka.dev will not publish it",
+                bytes.len(),
+                images::MAX_PUBLISHED_BYTES
+            );
+        }
+        Some((content_type, bytes))
+    })
+    .await
+    .ok()
+    .flatten();
+    match found {
+        Some((content_type, bytes)) => (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn list_articles(State(app): AppState) -> Json<serde_json::Value> {

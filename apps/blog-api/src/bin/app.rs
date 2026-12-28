@@ -4,8 +4,10 @@ use api::route::build_swagger_router;
 use api::route::health::build_health_check_routers;
 use api::route::users_articles::build_users_articles_routers;
 use api::route::webhooks::build_webhooks_routers;
+use infrastructure::images::cdn::{CdnInvalidator, CloudFrontInvalidator};
+use infrastructure::images::store::{ObjectStore, S3ObjectStore};
 use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
-use registry::{AppRegistry, WebhookConfig};
+use registry::{AppRegistry, ImageSyncDeps, WebhookConfig};
 use std::sync::Arc;
 
 use adapter::database::{ConnectionPool, connect_database_with};
@@ -86,7 +88,24 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|invoker| Arc::new(invoker) as Arc<dyn EventInvoker>);
 
-    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker).await;
+    // 記事の画像の同期は IMAGES_BUCKET を渡した Event Function (とローカル開発) でだけ行う
+    let image_sync = match app_config.webhook.images {
+        Some(images) => {
+            let sdk_config = infrastructure::aws::load_sdk_config().await;
+            Some(ImageSyncDeps {
+                images_dir: images.dir,
+                store: Arc::new(S3ObjectStore::new(&sdk_config, images.bucket))
+                    as Arc<dyn ObjectStore>,
+                cdn: images.distribution_id_parameter.map(|parameter| {
+                    Arc::new(CloudFrontInvalidator::new(&sdk_config, parameter))
+                        as Arc<dyn CdnInvalidator>
+                }),
+            })
+        }
+        None => None,
+    };
+
+    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync).await;
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない

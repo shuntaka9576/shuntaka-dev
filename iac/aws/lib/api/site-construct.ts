@@ -1,10 +1,12 @@
 import * as cdk from 'aws-cdk-lib';
 import type * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as route53Targets from 'aws-cdk-lib/aws-route53-targets';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import { WebFunction } from '../web-function.js';
@@ -15,8 +17,11 @@ import { devSiteAuth } from './dev-site-auth.js';
 // - default        → apps/web (Next.js) の Web Function
 // - /_next/static/* → 同上。ファイル名にハッシュが入った immutable なアセットなので長くキャッシュする
 // - /api/*         → blog-api の Web Function。/api を外して転送する
+// - /images/*      → 記事の画像の S3 バケット。キーは images/<slug>/<file> でパスと同じ
 // 同一オリジンにまとめるため、ブラウザから API への CORS は不要
 export class SiteConstruct extends Construct {
+  public readonly distribution: cloudfront.Distribution;
+
   constructor(
     scope: Construct,
     id: string,
@@ -31,6 +36,10 @@ export class SiteConstruct extends Construct {
       /** Web Function の endpoint が使える実行環境の上限 */
       webFunctionMaxEnvironments: number;
       blogApi: WebFunction;
+      /** 記事の画像 (blog-api の webhook が記事リポジトリから置く) */
+      articleImagesBucket: s3.IBucket;
+      /** distribution ID を書き出す SSM パラメータ。blog-api が画像のキャッシュを消すときに読む */
+      distributionIdParameterName: string;
       /** next build に渡す環境変数 */
       buildEnv: Record<string, string>;
     },
@@ -113,6 +122,26 @@ function handler(event) {
       }),
     };
 
+    // 記事の画像。S3 のオブジェクトの Cache-Control (ブラウザ 1 時間、CloudFront 1 年) に従い、
+    // 差し替えたときは blog-api がそのパスを invalidation する。
+    // SVG を直接開いたときに、サイトと同じオリジンでスクリプトが動かないよう CSP で止める
+    const imagesHeaders = new cloudfront.ResponseHeadersPolicy(this, 'ImagesHeaders', {
+      securityHeadersBehavior: {
+        contentTypeOptions: { override: true },
+        contentSecurityPolicy: {
+          contentSecurityPolicy:
+            "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+          override: true,
+        },
+      },
+      // dev は認証の付いたページと同じく、下流の共有キャッシュに残させない
+      ...(dev && {
+        customHeadersBehavior: {
+          customHeaders: [{ header: 'Cache-Control', value: 'private, no-store', override: true }],
+        },
+      }),
+    });
+
     const webOrigin = web.origin(oac.attrId);
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: `${props.physicalPrefix}-web`,
@@ -148,7 +177,20 @@ function handler(event) {
           functionAssociations: [apiViewer],
           responseHeadersPolicy: auth?.headers,
         },
+        '/images/*': {
+          ...(auth && { functionAssociations: [auth.web] }),
+          origin: origins.S3BucketOrigin.withOriginAccessControl(props.articleImagesBucket),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+          responseHeadersPolicy: imagesHeaders,
+        },
       },
+    });
+    this.distribution = distribution;
+
+    new ssm.StringParameter(this, 'DistributionIdParam', {
+      parameterName: props.distributionIdParameterName,
+      stringValue: distribution.distributionId,
     });
 
     web.allowInvokeFrom(distribution);

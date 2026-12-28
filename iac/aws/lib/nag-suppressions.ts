@@ -100,6 +100,11 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
       id: `AwsSolutions-IAM5[${finding}]`,
       reason: bucketDeploymentWildcardReason,
     })),
+    ...['images/*', 'sync/*'].map((prefix) => ({
+      id: `AwsSolutions-IAM5[Resource::<ArticleImagesBucketB062CC3A.Arn>/${prefix}]`,
+      reason:
+        'blog-api の Event Function が記事リポジトリの画像 (images/) と同期の記録 (sync/) を読み書きする。キーは記事リポジトリのファイルのパスで決まるため、接頭辞までに絞る。',
+    })),
     ...['<AWS::Partition>', 'aws'].map((partition) => ({
       id: `AwsSolutions-IAM5[Resource::arn:${partition}:s3:::cdk-hnb659fds-assets-${stack.account}-${stack.region}/*]`,
       reason:
@@ -108,7 +113,7 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
     {
       id: 'AwsSolutions-S1',
       reason:
-        '個人ブログ用途でサーバーアクセスログ用の追加バケット・コストを持たない方針。書き込み主体は BucketDeployment のみ。',
+        '個人ブログ用途でサーバーアクセスログ用の追加バケット・コストを持たない方針。書き込み主体は、Web Function のコード置き場は BucketDeployment、記事の画像は blog-api の Event Function のみ。',
     },
     {
       id: 'AwsSolutions-CFR1',

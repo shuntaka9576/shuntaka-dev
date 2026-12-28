@@ -7,6 +7,8 @@ use adapter::{
         users::UsersRepositoryImpl, users_articles::UsersArticlesRepositoryImpl,
     },
 };
+use infrastructure::images::cdn::CdnInvalidator;
+use infrastructure::images::store::ObjectStore;
 use infrastructure::lambda::EventInvoker;
 use kernel::repository::{
     articles::ArticlesRepository, health::HealthCheckRepository, users::UsersRepository,
@@ -26,6 +28,16 @@ pub struct WebhookConfig {
     pub ogp_public_id: String,
 }
 
+/// 記事の画像の同期に使うもの。IMAGES_BUCKET を渡した環境 (Event Function とローカル開発) でだけ Some
+#[derive(Clone)]
+pub struct ImageSyncDeps {
+    /// 記事リポジトリの中で画像を置くディレクトリ
+    pub images_dir: String,
+    pub store: Arc<dyn ObjectStore>,
+    /// None なら CloudFront のキャッシュを消さない
+    pub cdn: Option<Arc<dyn CdnInvalidator>>,
+}
+
 #[derive(Clone)]
 pub struct AppRegistry {
     health_check_repository: Arc<dyn HealthCheckRepository>,
@@ -35,6 +47,7 @@ pub struct AppRegistry {
     webhook_config: WebhookConfig,
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
+    image_sync: Option<ImageSyncDeps>,
 }
 
 impl AppRegistry {
@@ -42,6 +55,7 @@ impl AppRegistry {
         pool: ConnectionPool,
         webhook_config: WebhookConfig,
         event_invoker: Option<Arc<dyn EventInvoker>>,
+        image_sync: Option<ImageSyncDeps>,
     ) -> Self {
         let health_check_repository = Arc::new(HealthCheckRepositoryImpl::new(pool.clone()));
         let users_articles_repository = Arc::new(UsersArticlesRepositoryImpl::new(pool.clone()));
@@ -55,6 +69,7 @@ impl AppRegistry {
             users_repository,
             webhook_config,
             event_invoker,
+            image_sync,
         }
     }
 
@@ -80,5 +95,9 @@ impl AppRegistry {
 
     pub fn event_invoker(&self) -> Option<Arc<dyn EventInvoker>> {
         self.event_invoker.clone()
+    }
+
+    pub fn image_sync(&self) -> Option<&ImageSyncDeps> {
+        self.image_sync.as_ref()
     }
 }

@@ -16,6 +16,8 @@ import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-functio
 // DB は Aurora DSQL。公開エンドポイントへ IAM 認証 (dsql:DbConnect) で繋ぐので、どちらの関数も VPC に入れない
 export class BlogAPIConstruct extends Construct {
   public readonly webFunction: WebFunction;
+  /** Event Function の実行ロール。webhook の実処理 (記事と画像の同期) はこのロールで動く */
+  public readonly eventFunctionRole: iam.IRole;
 
   constructor(
     scope: Construct,
@@ -44,6 +46,14 @@ export class BlogAPIConstruct extends Construct {
       };
       /** 記事リポジトリの中で記事を読むディレクトリ。webhook は直下の .md だけを読む */
       articlesDir: string;
+      /** 記事の画像の同期。webhook が記事より先に、リポジトリの画像をバケットに揃える */
+      articleImages: {
+        bucket: s3.IBucket;
+        /** 記事リポジトリの中で画像を置くディレクトリ */
+        dir: string;
+        /** 公開サイトの distribution ID を入れた SSM パラメータ。差し替えた画像のキャッシュを消すときに読む */
+        distributionIdParameterName: string;
+      };
       observability: {
         // OTel resource の service.name。ObservabilityConstruct の dashboard
         // dimension と一致させるため main-stack 側で一元的に決める。
@@ -128,6 +138,10 @@ export class BlogAPIConstruct extends Construct {
         // Web Function からの Event invoke のペイロードを LWA がアプリの POST /events へ転送する
         // （デフォルト値だが挙動を明示するため宣言）
         AWS_LWA_PASS_THROUGH_PATH: '/events',
+        // 記事の画像の同期は Event Function でだけ行う
+        IMAGES_DIR: props.articleImages.dir,
+        IMAGES_BUCKET: props.articleImages.bucket.bucketName,
+        SITE_DISTRIBUTION_ID_PARAMETER: props.articleImages.distributionIdParameterName,
         // 既定の HTTP だと readiness チェックの GET / が起動直後に届き、cold start
         // (apps/blog-api/api/src/request_start.rs) として数えられる。ポートが開いたかだけを見る
         AWS_LWA_READINESS_CHECK_PROTOCOL: 'tcp',
@@ -148,6 +162,36 @@ export class BlogAPIConstruct extends Construct {
       },
     });
     eventFunction.grantInvoke(this.webFunction.role);
+    this.eventFunctionRole = eventFunction.role as iam.IRole;
+
+    // 画像 (images/) と同期の記録 (sync/) の読み書き、git から消えた画像の削除
+    const imagesBucket = props.articleImages.bucket;
+    eventFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+        resources: [imagesBucket.arnForObjects('images/*'), imagesBucket.arnForObjects('sync/*')],
+      }),
+    );
+    // 無いキーの GetObject を 403 ではなく 404 (NoSuchKey) で返させる。初回は同期の記録が無い
+    eventFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['s3:ListBucket'],
+        resources: [imagesBucket.bucketArn],
+      }),
+    );
+    // 差し替えた画像のキャッシュを消すときに distribution ID を読む
+    eventFunction.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameter'],
+        resources: [
+          cdk.Stack.of(this).formatArn({
+            service: 'ssm',
+            resource: 'parameter',
+            resourceName: props.articleImages.distributionIdParameterName.replace(/^\//, ''),
+          }),
+        ],
+      }),
+    );
 
     // 両方の関数が DSQL の認証トークンを作れるようにする。admin 用の dsql:DbConnectAdmin は渡さない
     const dbConnect = new iam.PolicyStatement({

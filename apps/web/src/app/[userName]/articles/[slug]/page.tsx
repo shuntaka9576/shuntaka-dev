@@ -95,7 +95,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         updatedAt={article.updatedAt}
         authorName={userName}
         url={articleUrl}
-        imageUrl={thumbnail || article.ogpUrl}
+        // 記事リポジトリの画像は /images/... の相対パスで書くため、構造化データでは絶対 URL にする
+        imageUrl={new URL(thumbnail || article.ogpUrl, SITE_URL).toString()}
       />
       <BaseLayout>
         <div className="article-header">

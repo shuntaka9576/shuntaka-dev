@@ -23,6 +23,10 @@ struct Args {
     #[arg(long)]
     articles_dir: Option<PathBuf>,
 
+    /// Directory served at /images/. Defaults to the `images` directory next to the articles directory
+    #[arg(long)]
+    images_dir: Option<PathBuf>,
+
     /// shuntaka-dev checkout. When set, globals.css and static/ are read from it on every request
     #[arg(long, env = "SHUNTAKA_DEV_ROOT")]
     root: Option<PathBuf>,
@@ -45,6 +49,7 @@ async fn main() -> anyhow::Result<()> {
     let server = shuntaka::start(shuntaka::Config {
         path: args.path,
         articles_dir: args.articles_dir,
+        images_dir: args.images_dir,
         port: args.port,
         root: args.root,
     })
@@ -53,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
     let url = format!("http://{}/", server.addr);
     eprintln!("shuntaka: {url}");
     eprintln!("watching {}", server.articles_dir.display());
+    eprintln!("serving /images/ from {}", server.images_dir.display());
     if let Some(current) = &server.current {
         eprintln!("previewing {}", current.display());
     }

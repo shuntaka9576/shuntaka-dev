@@ -56,6 +56,15 @@ aws-sdk-lambda = { version = "1.134.0", default-features = false, features = [
   "default-https-client",
   "rt-tokio",
 ] }
+# 記事の画像を S3 に置き、変えたパスだけ CloudFront のキャッシュを消す (api::handler::article_images)
+aws-sdk-s3 = { version = "1.167.0", default-features = false, features = [
+  "default-https-client",
+  "rt-tokio",
+] }
+aws-sdk-cloudfront = { version = "1.153.0", default-features = false, features = [
+  "default-https-client",
+  "rt-tokio",
+] }
 aws-smithy-http-client = { version = "1.2.0", features = ["rustls-aws-lc"] }
 aws-smithy-runtime-api = "1.13.0"
 # CloudWatch の OTLP エンドポイントへの送信に SigV4 の署名を付ける (shared::telemetry::sigv4)
@@ -79,6 +88,8 @@ futures = "0.3.32"
 thiserror = "2.0.18"
 tracing = "0.1.44"
 hex = "0.4.3"
+# 記事の画像から EXIF / XMP を再エンコードせずに取り除く
+img-parts = "0.4.2"
 opentelemetry = "0.32.0"
 opentelemetry_sdk = "0.32.1"
 opentelemetry-otlp = "0.32.0"
