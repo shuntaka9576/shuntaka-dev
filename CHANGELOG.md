@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1227.0...2026.1228.0) - 2026-12-28
+
+- fix: use page-specific Open Graph URLs and record the Search Console audit by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/957
+
 ## [2026.1227.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1226.1...2026.1227.0) - 2026-12-27
 
 - docs: record the DSQL restore drill run on dev and its procedure by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/952
