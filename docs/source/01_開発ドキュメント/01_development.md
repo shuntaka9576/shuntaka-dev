@@ -14,6 +14,7 @@
 
 - 閲覧者は `viewer` でログインする。未認証のクローラーも同じ 401 を受け取る。CloudFront は Basic の `Authorization` をオリジンへ転送しない。
 - Web サーバーの `web` は、公開記事 API の GET にだけ使える。
+- 記事の画像（`/images/*`）も同じ認証の後ろで S3 から返し、ブラウザには保存させない（`Cache-Control: private, no-store`）。
 - GitHub の例外は `Authorization` ヘッダーとクエリがない `POST /api/webhooks/github` に限る。CloudFront が署名ヘッダーの形式を確認し、blog-api がリクエスト本文の HMAC を検証する。
 
 認証情報の生成と登録は [開発サイトの初回構築](dev-site-auth) を参照。
