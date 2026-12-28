@@ -114,6 +114,8 @@ blog-api は Collector を挟まず、CloudWatch の OTLP エンドポイント�
 
 記事リポジトリへの push は、CloudFront を通って Web Function の `POST /api/webhooks/github` に届く。Web Function は署名を確かめて Event Function を非同期で呼び、すぐ 200 を返す。Event Function は記事のディレクトリの Markdown を全部取り直し、DSQL に upsert する。
 
+記事のディレクトリは、環境変数 `ARTICLES_DIR` で決まる。値は `iac/aws/lib/config.ts` の `articles.dir` で stage ごとに決めていて、prd は article リポジトリの `shuntaka-dev/articles`、dev は articles-v2 の `articles` を読む。読むのはディレクトリ直下の `.md` だけで、サブディレクトリは読まない。main と master 以外のブランチへの push も読まない。
+
 | #   | 確認                        | 方法                                                                                                     |
 | --- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
 | 1   | GitHub が配信したか         | GitHub App の設定の Advanced → Recent Deliveries で、配信の有無と応答コード                              |

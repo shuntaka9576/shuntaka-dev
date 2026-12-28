@@ -63,6 +63,9 @@ describe('MainStack', () => {
         healthcheckProbeIntervalMinutes: 30,
       },
       dsql,
+      articles: {
+        dir: 'shuntaka-dev/articles',
+      },
       web: {
         buildApiUrl: `https://${fqdn}/api`,
         googleTagManagerId: 'GTM-TEST',

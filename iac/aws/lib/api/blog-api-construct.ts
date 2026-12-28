@@ -42,6 +42,8 @@ export class BlogAPIConstruct extends Construct {
         cloudinaryApiKey: string;
         cloudinaryApiSecretKeyName: string;
       };
+      /** 記事リポジトリの中で記事を読むディレクトリ。webhook は直下の .md だけを読む */
+      articlesDir: string;
       observability: {
         // OTel resource の service.name。ObservabilityConstruct の dashboard
         // dimension と一致させるため main-stack 側で一元的に決める。
@@ -102,6 +104,7 @@ export class BlogAPIConstruct extends Construct {
       GH_APP_ID: props.blogApiEnv.githubAppId,
       GH_APP_SECRET_PEM: ghAppSecretPem,
       GH_WEBHOOK_SECRET: ghWebhookSecret,
+      ARTICLES_DIR: props.articlesDir,
       CLOUDINARY_CLOUD_NAME: props.blogApiEnv.cloudinaryCloudName,
       CLOUDINARY_API_KEY: props.blogApiEnv.cloudinaryApiKey,
       CLOUDINARY_API_SECRET: cloudinaryApiSecret,

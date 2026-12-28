@@ -31,6 +31,9 @@ export class MainStack extends cdk.Stack {
       dsql: {
         backupRetentionDays?: number;
       };
+      articles: {
+        dir: string;
+      };
       web: {
         buildApiUrl: string;
         googleTagManagerId?: string;
@@ -172,6 +175,7 @@ export class MainStack extends cdk.Stack {
         dbRole: 'blog_api',
       },
       blogApiEnv: props.lambda.blogApi,
+      articlesDir: props.articles.dir,
       observability: {
         otelServiceName,
       },
