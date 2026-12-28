@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.3](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.2...2026.1228.3) - 2026-12-28
+
+- feat: HTML と CSS の図を html-embed で記事に埋め込めるようにする by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/964
+
 ## [2026.1228.2](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.1...2026.1228.2) - 2026-12-28
 
 - feat: configure the blog-api articles directory per stage by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/962
