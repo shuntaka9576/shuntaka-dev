@@ -51,7 +51,7 @@ jobs:
     name: Release shuntaka CLI (aarch64-apple-darwin)
     needs: tagpr
     if: needs.tagpr.outputs.tag != ''
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     permissions:
       contents: write # Upload the binary to the release created by tagpr
