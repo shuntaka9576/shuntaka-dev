@@ -12,7 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::App;
 use crate::articles;
-use crate::assets::{MERMAID_RENDERER_JS, StaticText};
+use crate::assets::{HTML_EMBED_JS, MERMAID_RENDERER_JS, StaticText};
 
 /// Browser → server (WebSocket)
 #[derive(Debug, Deserialize)]
@@ -40,6 +40,10 @@ pub fn router(app: Arc<App>) -> Router {
             get(|s: AppState| script(s, StaticText::Mermaid)),
         )
         .route("/mermaid-renderer.js", get(mermaid_renderer))
+        .route(
+            "/html-embed.js",
+            get(|| async { ([(header::CONTENT_TYPE, JS)], HTML_EMBED_JS) }),
+        )
         .route("/favicon.png", get(favicon))
         // Any other path serves the outer page (shell)
         .fallback(shell)

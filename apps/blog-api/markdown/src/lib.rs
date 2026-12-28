@@ -1,3 +1,5 @@
+mod html_embed;
+
 use comrak::Options;
 use comrak::plugins::syntect::SyntectAdapter;
 use regex::Regex;
@@ -1223,6 +1225,10 @@ impl MarkdownConverter {
     }
 
     pub fn convert_with_fetcher(&self, markdown: &str, fetcher: &dyn ResourceFetcher) -> String {
+        html_embed::convert(markdown, |body| self.convert_body(body, fetcher))
+    }
+
+    fn convert_body(&self, markdown: &str, fetcher: &dyn ResourceFetcher) -> String {
         // Escape invalid HTML-like tags (e.g., <script> in headings)
         let escaped = escape_invalid_html_tags(markdown);
 
@@ -1278,6 +1284,14 @@ impl MarkdownConverter {
 
     /// Simple conversion without container processing (used for inner content)
     fn convert_simple(&self, markdown: &str) -> String {
+        let options = Self::options();
+        let mut plugins = comrak::options::Plugins::default();
+        plugins.render.codefence_syntax_highlighter = Some(self.syntect_adapter);
+
+        comrak::markdown_to_html_with_plugins(markdown, &options, &plugins)
+    }
+
+    fn options() -> Options<'static> {
         let mut options = Options::default();
 
         // Enable extensions
@@ -1293,10 +1307,7 @@ impl MarkdownConverter {
         options.render.r#unsafe = true; // Allow raw HTML (for custom embeds)
         options.render.github_pre_lang = true;
 
-        let mut plugins = comrak::options::Plugins::default();
-        plugins.render.codefence_syntax_highlighter = Some(self.syntect_adapter);
-
-        comrak::markdown_to_html_with_plugins(markdown, &options, &plugins)
+        options
     }
 
     fn add_target_blank_to_external_links(&self, html: &str) -> String {

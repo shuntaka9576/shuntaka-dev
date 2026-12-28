@@ -57,6 +57,17 @@
       </div>
     </div>
     <script src="/toc.js"></script>
+    <script type="module">
+      import { enhanceHtmlEmbeds } from '/html-embed.js';
+
+      let cleanup;
+      function refresh() {
+        cleanup?.();
+        cleanup = enhanceHtmlEmbeds(document.getElementById('content'));
+      }
+      document.addEventListener('preview-content-updated', refresh);
+      refresh();
+    </script>
     <script type="module" src="/mermaid.js"></script>
   </body>
 </html>
