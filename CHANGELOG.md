@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.8](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.7...2026.1228.8) - 2026-12-28
+
+- fix: share production CSS with the preview and narrow the inline code margin by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/978
+
 ## [2026.1228.7](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.6...2026.1228.7) - 2026-12-28
 
 - docs: add the article image path to the architecture diagrams by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/975
