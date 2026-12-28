@@ -1,9 +1,9 @@
-// 目次 (iframe 内)。apps/web/src/components/TableOfContents.tsx の移植で、
-// 見出し収集・ツリー化・スクロール追従 (tocbot 相当)・モバイルのモーダル目次まで
-// 同じ挙動にする。クラス名も本番と同一なので globals.css の見た目がそのまま出る。
-// 内容差し替え時は親 (client.js) が window.__shuntakaPreviewRefresh() を呼ぶ
+// Table of contents (inside the iframe). A port of apps/web/src/components/TableOfContents.tsx
+// that matches its behavior: heading collection, tree building, scroll tracking (like tocbot)
+// and the mobile modal. Class names match production, so globals.css styles apply as is.
+// When the body is replaced, the parent (client.js) calls window.__shuntakaPreviewRefresh()
 (function () {
-  // tocbot 相当の追従判定オフセット。見出しがこのラインを越えたらアクティブ扱い
+  // Tracking offset like tocbot. A heading becomes active once it crosses this line
   var HEADINGS_OFFSET = 100;
 
   var desktopEl = document.getElementById('toc-desktop');
@@ -16,8 +16,8 @@
   var headings = [];
   var activeId = null;
 
-  // location.hash はパーセントエンコードされたまま返るため、
-  // 日本語見出し ID と突き合わせるにはデコードが必要
+  // location.hash stays percent-encoded, so it must be decoded
+  // before comparing it with Japanese heading IDs
   function decodeHashId(hash) {
     try {
       return decodeURIComponent(hash.replace(/^#/, ''));
@@ -34,11 +34,11 @@
     }
     var elements = content.querySelectorAll('h1, h2, h3');
     Array.prototype.forEach.call(elements, function (element, index) {
-      // 旧コンバータ時代の content_html は見出しに ID が無いためフォールバックを振る
+      // content_html from the old converter has no heading IDs, so assign fallback IDs
       if (!element.id) {
         element.id = 'heading-' + index;
       }
-      // 見出し内のアンカー要素（heading-anchor の # と comrak の空 anchor）はラベルに含めない
+      // Exclude anchor elements inside headings (the heading-anchor # and comrak's empty anchor) from labels
       var text = Array.prototype.filter
         .call(element.childNodes, function (node) {
           return !(
@@ -96,7 +96,7 @@
       desktopEl.appendChild(renderList(tree));
       mobileListEl.appendChild(renderList(tree));
     }
-    // 見出しが無い記事はサイドバーを出さず本文を中央に寄せる (page.tsx の hasToc 相当)
+    // Without headings, hide the sidebar and center the body (like hasToc in page.tsx)
     bodyEl.className = headings.length > 0 ? 'article-body' : 'article-body article-body-centered';
     sidebarEl.style.display = headings.length > 0 ? '' : 'none';
   }
@@ -107,8 +107,8 @@
     }
     activeId = id;
     renderToc();
-    // アクティブ項目が目次ペインの表示範囲外に出たらペイン内スクロールで追従する
-    // （scrollIntoView はページ側まで動かすことがあるため scrollTop を直接調整する）
+    // When the active item leaves the visible part of the TOC pane, scroll the pane to follow it
+    // (set scrollTop directly because scrollIntoView can also scroll the page)
     var link = desktopEl.querySelector('.is-active-link');
     if (!link) {
       return;
@@ -122,15 +122,15 @@
     }
   }
 
-  // スクロール位置からアクティブ見出しを追従する
+  // Track the active heading from the scroll position
   var rafId = 0;
   function update() {
     rafId = 0;
     if (headings.length === 0) {
       return;
     }
-    // ページ最下部で止まった場合、スクロールでは到達できない見出しでも
-    // hash が指していればそちらを優先してアクティブにする
+    // At the bottom of the page, prefer the heading the hash points to,
+    // even if scrolling alone can never reach it
     var atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
     if (atBottom) {
       var hashId = decodeHashId(window.location.hash);
@@ -167,7 +167,7 @@
   document.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
 
-  // クリック直後にアクティブを確定させる（スクロール追従を待つとちらつくため）
+  // Set the active item right after a click (waiting for scroll tracking flickers)
   function activateFromLink(target) {
     var link = target.closest('a');
     if (link) {
@@ -178,7 +178,7 @@
   desktopEl.addEventListener('click', function (ev) {
     activateFromLink(ev.target);
   });
-  // 見出しへ移動したらモーダルを閉じて本文を見せる。背景クリックでも閉じる
+  // Close the modal after jumping to a heading to show the body. A backdrop click also closes it
   dialogEl.addEventListener('click', function (ev) {
     var link = activateFromLink(ev.target);
     if (ev.target === dialogEl || link) {
@@ -187,8 +187,8 @@
   });
   triggerEl.addEventListener('click', function () {
     dialogEl.showModal();
-    // dialog は最初のリンクへ自動フォーカスし、block リンクの
-    // フォーカスリングが下線のように見えるため、リスト全体へ移す
+    // dialog auto-focuses the first link, and the focus ring of a block link
+    // looks like an underline, so move focus to the whole list
     mobileListEl.focus();
   });
 

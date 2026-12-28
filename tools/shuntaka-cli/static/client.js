@@ -1,7 +1,7 @@
-// 外側ページ (shell) のブラウザ側。WebSocket でサーバーから HTML とスクロール位置を
-// 受け取って同一オリジンの iframe (/view) に反映し、記事一覧サイドバーと
-// pc / mobile 切り替えもここで行う。
-// DOM 型と bun-types が衝突するため TS にせず素の JS で静的配信する
+// Browser side of the outer page (shell). Receives rendered HTML from the server over
+// a WebSocket, injects it into the same-origin iframe (/view), and also drives the
+// article list sidebar and the pc / mobile toggle.
+// Plain JS rather than TS so there is no build step (embedded in the binary).
 (function () {
   var iframe = document.getElementById('view');
   var latestHtml = null;
@@ -16,14 +16,14 @@
     if (el) {
       el.innerHTML = latestHtml;
       doc.dispatchEvent(new iframe.contentWindow.Event('preview-content-updated'));
-      // 目次 (toc.js) を新しい本文で組み立て直す
+      // Rebuild the table of contents (toc.js) from the new body
       var win = iframe.contentWindow;
       if (win && typeof win.__shuntakaPreviewRefresh === 'function') {
         win.__shuntakaPreviewRefresh();
       }
     }
   }
-  // iframe のリロード後にも最新 HTML を反映し直す
+  // Re-apply the latest HTML after the iframe reloads
   iframe.addEventListener('load', applyHtml);
 
   var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -40,24 +40,18 @@
       } else {
         renderList();
       }
-    } else if (msg.type === 'scroll') {
-      var win = iframe.contentWindow;
-      var doc = iframe.contentDocument;
-      if (!win || !doc) {
-        return;
-      }
-      var d = doc.documentElement;
-      var max = d.scrollHeight - d.clientHeight;
-      win.scrollTo(0, Math.max(0, max * msg.ratio));
+    } else if (msg.type === 'articles') {
+      // A .md file in the articles directory was added, removed or changed
+      loadArticles();
     }
   };
 
-  // サーバー停止（:ShuntakaPreviewStop / Neovim 終了）をタブ側でも分かるようにする
+  // Make a stopped server (Ctrl-C) visible in the tab title
   ws.onclose = function () {
     document.title = '(disconnected) ' + document.title;
   };
 
-  // ---- 記事一覧サイドバー ----
+  // ---- Article list sidebar ----
   var listEl = document.getElementById('articles');
   var sortEl = document.getElementById('sort');
   var articles = [];
@@ -115,7 +109,7 @@
       li.appendChild(title);
       li.appendChild(dates);
       li.addEventListener('click', function () {
-        // サーバー経由で Neovim 側にも :edit してもらう
+        // Ask the server to switch the previewed file
         ws.send(JSON.stringify({ type: 'open', path: a.path }));
       });
       listEl.appendChild(li);
@@ -135,16 +129,16 @@
         renderList();
       })
       .catch(function () {
-        // サーバー停止中などは一覧をそのままにする
+        // Keep the current list when the server is down
       });
   }
 
   sortEl.addEventListener('change', renderList);
-  // 保存で mtime が変わるので、タブに戻ってきたタイミングで一覧を取り直す
+  // Commits change the dates, so also reload the list when the tab regains focus
   window.addEventListener('focus', loadArticles);
   loadArticles();
 
-  // ---- pc / mobile 切り替え ----
+  // ---- pc / mobile toggle ----
   var STORAGE_KEY = 'shuntaka-preview-viewport';
   var buttons = document.querySelectorAll('[data-viewport-mode]');
 
@@ -153,7 +147,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, mode);
     } catch {
-      // プライベートモード等で localStorage が使えなくても切り替え自体は動かす
+      // Keep the toggle working even when localStorage is unavailable (private mode etc.)
     }
     buttons.forEach(function (btn) {
       btn.classList.toggle('active', btn.dataset.viewportMode === mode);
@@ -170,7 +164,7 @@
   try {
     saved = localStorage.getItem(STORAGE_KEY);
   } catch {
-    // 読めなければ既定の pc にする
+    // Fall back to pc when it cannot be read
   }
   setViewport(saved === 'mobile' ? 'mobile' : 'pc');
 })();

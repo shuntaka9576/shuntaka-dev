@@ -25,9 +25,15 @@
       "dependsOn": [],
       "cache": false
     },
-    "shuntaka-preview.nvim#test": {
+    "shuntaka-cli#lint": {
       "dependsOn": [],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["*"]
+    },
+    "shuntaka-cli#test": {
+      "dependsOn": [],
+      "cache": false,
+      "passThroughEnv": ["*"]
     },
     "//#spell-check": {
       "dependsOn": [],
@@ -43,7 +49,8 @@
         "//#lint:vp",
         "//#spell-check",
         "type-check",
-        "blog-api#lint"
+        "blog-api#lint",
+        "shuntaka-cli#lint"
       ],
       "cache": false
     },

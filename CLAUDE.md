@@ -54,7 +54,7 @@ packages/
 tools/
 ├── dsql-cli/              # Aurora DSQL のスキーマ (dsl/)・ロール・TiDB ダンプからの移行
 ├── content-html-backfill/ # articles.content_html の埋め戻し (markdown-wasm で生成)
-└── shuntaka-preview.nvim/ # Neovim で記事をブログと同じ HTML でプレビューする
+└── shuntaka-cli/          # shuntaka コマンド (Rust)。記事をブログと同じ HTML でプレビューする
 
 iac/
 └── aws/          # AWS CDK インフラ (TypeScript)

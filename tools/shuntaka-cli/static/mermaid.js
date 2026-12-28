@@ -12,7 +12,7 @@ async function refresh() {
   if (!content?.querySelector('pre[lang="mermaid"]')) return;
 
   try {
-    // node_modules 不要。図のある記事でだけ固定バージョンを読み込む。
+    // No node_modules needed. Load a pinned version only for articles with diagrams.
     library ??= import('https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.esm.min.mjs');
     const { default: mermaid } = await library;
     if (currentGeneration !== generation) return;

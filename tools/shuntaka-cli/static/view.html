@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>shuntaka-preview view</title>
+    <link rel="stylesheet" href="/globals.css" />
+    <style>
+      body {
+        margin: 0;
+        background: var(--color-bg);
+        color: var(--color-text);
+      }
+      .preview-shell {
+        max-width: var(--layout-max);
+        margin: 0 auto;
+        padding: 2rem;
+      }
+      @media (max-width: 576px) {
+        .preview-shell {
+          padding: 1rem 0.75rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="preview-shell">
+      <div id="article-body" class="article-body">
+        <article class="article-content">
+          <div class="article-content-wrapper">
+            <div id="content" class="prose max-w-none"><!--CONTENT--></div>
+          </div>
+        </article>
+        <aside id="sidebar" class="right-sidebar">
+          <button
+            type="button"
+            id="toc-mobile-trigger"
+            class="toc-mobile-trigger"
+            aria-label="目次を開く"
+          >
+            目次
+            <svg
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M4 6l4 4 4-4" />
+            </svg>
+          </button>
+          <dialog id="toc-mobile-dialog" class="toc-mobile-dialog">
+            <div id="toc-mobile-list" tabindex="-1" class="toc toc-mobile-list"></div>
+          </dialog>
+          <div id="toc-desktop" class="toc toc-desktop"></div>
+        </aside>
+      </div>
+    </div>
+    <script src="/toc.js"></script>
+    <script type="module" src="/mermaid.js"></script>
+  </body>
+</html>
