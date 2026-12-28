@@ -136,7 +136,7 @@ async fn previews_saves_switches_articles_and_serves_assets() {
     assert!(view.contains("version two"));
     let (css_type, css) = get(server.addr, "/globals.css").await;
     assert!(css_type.starts_with("text/css"));
-    assert!(css.contains(".prose") && !css.contains("@theme"));
+    assert!(css.contains(".prose") && css.contains("@layer base") && !css.contains("@theme"));
     let (js_type, renderer) = get(server.addr, "/mermaid-renderer.js").await;
     assert!(js_type.starts_with("text/javascript"));
     assert!(renderer.contains("export function enhanceMermaid"));
