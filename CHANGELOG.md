@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.4](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.3...2026.1228.4) - 2026-12-28
+
+- feat: 記事のOGPを刷新し、Xのカードサイズ指定と執筆スキルを追加する by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/966
+
 ## [2026.1228.3](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.2...2026.1228.3) - 2026-12-28
 
 - feat: HTML と CSS の図を html-embed で記事に埋め込めるようにする by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/964
