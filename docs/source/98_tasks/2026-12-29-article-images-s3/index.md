@@ -32,8 +32,8 @@
 - [x] Phase A: blog-api の画像の同期（`apps/blog-api/api/src/image_sync.rs`、`infrastructure/src/images/`）
 - [x] Phase B: CDK（画像のバケット、`/images/*`、Event Function の環境変数と権限、distribution ID の SSM パラメータ）
 - [x] Phase C: shuntaka コマンドで `/images/*` を返す
-- [ ] Phase D: dev にデプロイし、articles-v2 で置く・差し替える・消すを確かめる（デプロイと push までは済み。配信の確認は未実施）
-- [ ] Phase E: prd にリリースし、article リポジトリの README と執筆スキルに書き方を足す
+- [ ] Phase D: dev にデプロイし、articles-v2 で置く・差し替える・消すを確かめる（同期、S3、CloudFront の無効化と設定は確認済み。dev の配信は Basic 認証の後ろにあり、HTTP での確認は未実施）
+- [ ] Phase E: prd にリリースし、article リポジトリの README に書き方を足す（執筆スキルはこのブランチで更新済み）
 
 ## 作業ログ
 
@@ -44,4 +44,12 @@
 - 生成したテスト画像（GPS 入りの EXIF を足した JPEG、PNG、WebP）に `strip_metadata` をかけ、JPEG の GPS が消えること、3 枚とも画素が変わらないこと（ImageMagick の `compare -metric AE` が 0）を確かめた
 - shuntaka コマンドで articles-v2 のテスト記事をプレビューし、3 枚が `/images/...?v=...` で表示されること、`notes.txt` と記事ディレクトリへの `..` は 404 になることを確かめた
 - ブランチを `deploy.yaml` の手動実行で dev にデプロイした（成功）。バケット、`/dev/shuntaka/site/distribution-id`、Event Function の `IMAGES_DIR` / `IMAGES_BUCKET` / `SITE_DISTRIBUTION_ID_PARAMETER` ができたことを確かめた。同期前の `/images/...` は S3 の 403 で、CSP、`nosniff`、dev の `Cache-Control: private, no-store` が付いていた
-- articles-v2 の main にテスト記事 `image-sync-test` と画像を push した。webhook の同期結果、dev での配信、差し替え・削除は未確認（Phase D の残り）
+- articles-v2 の main にテスト記事 `image-sync-test` と画像を push した。Event Function は 3 枚をアップロードし、`notes.txt` を飛ばし、`/images/image-sync-test/*` を無効化した
+- その後 #970 と Release 2026.1228.5 の main が dev にデプロイされ、dev のスタックから画像のリソースが外れた。バケットは `RETAIN` なのでスタックの外に残った（テスト画像とマニフェストだけ）。ブランチを最新の main に rebase し、dev にデプロイし直すと新しいバケットができた。マージ前のブランチを dev で試すときは、main のデプロイで外れることに気を付ける
+- 作り直したバケットで次の 3 回の push を確かめた（いずれも webhook は 5 件とも成功）
+  - 本文だけを変えた push: マニフェストが無いので 3 枚をアップロードした。S3 の Content-Type と Cache-Control、マニフェストの blob SHA が git と一致すること、`photo.jpg` の EXIF が消えて画素が変わらないことを確かめた
+  - `sky.png` を同じ名前で差し替え、`日本語の名前.webp` を消した push: `uploaded=[sky.png]`、`deleted=[日本語の名前.webp]`、`unchanged=1`。S3 の `sky.png` は新しい画像になり（古い版は非現行バージョンで残る）、webp は削除マーカーで読めなくなった。無効化 `/images/image-sync-test/*` は `Completed` になった
+  - 画像を変えない push: `uploaded=[]`、`deleted=[]`、`unchanged=2`。無効化もマニフェストの書き換えも起きなかった
+- CloudFront の設定を API で確かめた。`/images/*` は新しいバケットの OAC 付きオリジンを向き、GET / HEAD だけ、HTTPS へのリダイレクト、レスポンスヘッダーポリシー、dev の認証関数が付いている。バケットポリシーは CloudFront のサービスプリンシパルにこの distribution の `SourceArn` でだけ `s3:GetObject` を許す。認証なしの `/images/...` は 401
+- dev の `/images/...` と記事ページの表示は Basic 認証の後ろにあるため、閲覧用の資格情報を使わない方針で HTTP では確かめていない
+- Event Function に `BatchSpanProcessor.ExportError`（トレースの送信失敗）が出るが、このブランチの前（12/28 08:21）から、webhook の後に実行環境が再び起きたときに 1 回ずつ出ている。画像の同期とは関係しない
