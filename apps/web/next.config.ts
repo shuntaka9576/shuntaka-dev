@@ -63,6 +63,16 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: '/shuntaka/articles/vim-conf-2024',
+        destination: '/shuntaka/articles/20241124-vim-conf-2024',
+        permanent: true,
+      },
+      {
+        source: '/shuntaka/articles/vim-conf-2025',
+        destination: '/shuntaka/articles/20251102-vim-conf-2025',
+        permanent: true,
+      },
+      {
         source: '/page/1',
         destination: '/',
         permanent: true,
