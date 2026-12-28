@@ -1,5 +1,9 @@
 # Changelog
 
+## [2026.1228.2](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.1...2026.1228.2) - 2026-12-28
+
+- feat: configure the blog-api articles directory per stage by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/962
+
 ## [2026.1228.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.0...2026.1228.1) - 2026-12-28
 
 - feat: replace shuntaka-preview.nvim with the Rust shuntaka CLI by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/959
