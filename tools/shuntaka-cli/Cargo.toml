@@ -1,0 +1,42 @@
+[package]
+name = "shuntaka"
+version = "0.1.0"
+edition = "2024"
+# Matches the repository rust-toolchain.toml. Dependency resolution also stays within it
+rust-version = "1.97"
+description = "Preview blog articles with the same HTML and styles as shuntaka.dev"
+publish = false
+
+# Kept out of the root workspace so it does not affect the blog-api CI and Lambda builds,
+# and so its Cargo.lock only holds the dependencies of this CLI
+[workspace]
+
+[dependencies]
+# The same conversion logic as production (blog-api), used natively
+markdown = { path = "../../apps/blog-api/markdown" }
+anyhow = "1.0.103"
+axum = { version = "0.8.9", features = ["ws"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+notify = "9.0.1"
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tokio = { version = "1.54.1", features = [
+  "macros",
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+] }
+
+[build-dependencies]
+# Strips types from apps/web mermaid-renderer.ts to produce browser JS.
+# oxc raises its MSRV quickly (0.159+ needs rustc 1.98): pick a version within rust-version
+oxc = { version = "0.158.0", features = ["codegen", "semantic", "transformer"] }
+
+[dev-dependencies]
+futures-util = "0.3.32"
+tempfile = "3.27.0"
+tokio-tungstenite = "0.29.0"
+ureq = "3.5.2"

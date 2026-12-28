@@ -583,7 +583,7 @@ bun run test
 
 ### markdown-wasm
 
-`apps/blog-api/markdown` crate を wasm-pack でビルドした成果物（`pkg/`）と、TS 向けのローダー・2 パスフェッチヘルパを集約した共有 workspace パッケージ。content-html-backfill と shuntaka-preview.nvim はここを参照するため、リポジトリ内の wasm 成果物とビルド定義はこの 1 ヶ所だけになる。
+`apps/blog-api/markdown` crate を wasm-pack でビルドした成果物（`pkg/`）と、TS 向けのローダー・2 パスフェッチヘルパを集約した共有 workspace パッケージ。content-html-backfill はここを参照するため、リポジトリ内の wasm 成果物とビルド定義はこの 1 ヶ所だけになる。
 
 `pkg/` は release ビルドをコミットしてあり、利用側はビルド不要。markdown crate を変更したときだけ再ビルドして差分をコミットする（`rustup target add wasm32-unknown-unknown` 済みが前提。wasm-pack が生成する `pkg/.gitignore` は build:wasm 内で削除される）。
 
@@ -638,39 +638,47 @@ flowchart LR
 
 Markdown 変換が出力する `pre[lang="mermaid"]` を Web 側で検出し、Mermaid を遅延読み込みする。ライト / ダークモードに追従し、図は本文の幅に合わせて縮小表示する。クリック（キーボードでは Enter / Space）で拡大し、閉じるボタンまたは Escape で戻れる。描画に失敗した場合は元のコードを表示する。既存記事もこの HTML 形式なら再保存は不要。図内の HTML やクリック処理は Mermaid の `strict` モードで制限する。
 
-Storybook の `Components/ArticleContent` で表示を確認できる。Neovim のローカルプレビューでも同じ描画処理で図を表示する。
+Storybook の `Components/ArticleContent` で表示を確認できる。ローカルプレビュー（shuntaka コマンド）でも同じ描画処理で図を表示する。
 
-### shuntaka-preview.nvim
+### shuntaka-cli (shuntaka コマンド)
 
-Mermaid のコードブロックも、本番と共通の描画処理で図として表示する。バッファ更新で再描画し、本文幅への縮小・クリック拡大・OS の配色変更に対応する。プレビューでは図を含む記事を開いたときに Mermaid 12.3.0 を jsDelivr から読み込むためネットワーク接続が必要。読み込みに失敗した場合は案内と元のコードを表示する。`bun install` は不要。更新後は `:ShuntakaPreviewStop` → `:ShuntakaPreview` でサーバーを起動し直す。
+ブログと同じ変換ロジック（`apps/blog-api/markdown` crate をネイティブのまま呼ぶ）で記事をローカルプレビューする Rust 製の CLI。記事ディレクトリを監視し、ファイルを保存するたびにブラウザの表示を更新する。frontmatter は本番の webhook と同じく除去する。リンクカード・GitHub 埋め込みは URL 単位でキャッシュし、未取得の URL はいったん元の URL のまま表示して、裏で取得できたら描画し直す（描画が外部フェッチを待たない）。スタイルは `apps/web/src/app/globals.css` をそのまま配信し、本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
 
-ブログと同じ変換ロジック（`apps/blog-api/markdown` crate を wasm 化したもの）で Markdown をローカルプレビューする Neovim プラグイン。バッファ変更のライブ反映、カーソル行割合ベースのスクロール同期、リンクカード・GitHub 埋め込みの実フェッチ（URL 単位キャッシュ）、frontmatter の除去（本番の webhook と同じ扱い）に対応する。スタイルは `apps/web/src/app/globals.css` をそのまま配信し、本番と同じ `article-body` レイアウト（コンテナ幅 1200px + 右サイドバー目次）で表示する。目次は `TableOfContents.tsx` を移植したもので、スクロール追従と 1024px 以下のモーダル目次も本番と同じ挙動になる。
+プレビュー画面は左に記事一覧サイドバー、右上に pc / mobile のビューポート切り替えを持つ。記事一覧は記事ディレクトリの `*.md` を frontmatter の title 付きで列挙し、更新日・作成日・ファイル名でソートできる。日付は git のコミット日時（更新 = 最終コミット、作成 = 初回コミット）で、未コミットのファイルだけファイルの日時になる。一覧をクリックするとプレビューするファイルが切り替わる。mobile 表示は iframe の幅を 390px に切り替えるため、media query も本番同様に効く。Mermaid は本番と共通の描画処理で図にする（図を含む記事では Mermaid 12.3.0 を jsDelivr から読み込むためネットワーク接続が必要）。
 
-プレビュー画面は左に記事一覧サイドバー、右上に pc / mobile のビューポート切り替えを持つ。記事一覧はプレビュー中ファイルと同じディレクトリ（`setup({ articles_dir = ... })` で上書き可）の `*.md` を frontmatter の title 付きで列挙し、更新日・作成日・ファイル名でソートできる。日付は git のコミット日時（更新 = 最終コミット、作成 = 初回コミット。mtime だと clone や checkout でも変わってノイズになるため）で、未コミットのファイルだけファイルシステムの日時になる。一覧をクリックするとブラウザ側の表示が切り替わり、Neovim 側も `:edit` で追従する。逆に Neovim で別の markdown バッファへ移った場合もプレビューが追従する。mobile 表示は iframe の幅を 390px に切り替えるため、media query も本番同様に効く。タブの favicon は本番アイコンの色相を変えたもので、本番タブと見分けられる。
+開発中はリポジトリから `~/.cargo/bin` に入れる
 
-wasm は markdown-wasm のコミット済み `pkg/` を相対 import で参照するため、導入マシンは Neovim 0.10+ と bun があれば動く（`bun install` も不要。markdown crate 変更時の再ビルドは markdown-wasm 側で行う）。
-
-lazy.nvim はモノレポのサブディレクトリを直接プラグイン扱いできないため、`config` の require 直前で runtimepath に追加する（`init` での追加はスペック追加後の初回セッションでインストールが init フェーズより後に走るため間に合わない）。
-
-```lua
-{
-  "shuntaka9576/shuntaka-dev",
-  name = "shuntaka-preview.nvim",
-  cmd = { "ShuntakaPreview", "ShuntakaPreviewStop" },
-  config = function(plugin)
-    vim.opt.rtp:append(plugin.dir .. "/tools/shuntaka-preview.nvim")
-    require("shuntaka-preview").setup({})
-  end,
-}
+```bash
+cargo install --path tools/shuntaka-cli
 ```
 
-使い方は markdown バッファで `:ShuntakaPreview`（ブラウザが自動で開く）、終了は `:ShuntakaPreviewStop`。setup のオプションは `port`（既定 0 = エフェメラル）、`debounce_ms`（既定 150）、`open_browser`（既定 true）、`bun_cmd`（既定 bun）、`articles_dir`（既定 nil = プレビュー中ファイルと同じディレクトリ）。
+リリースのたびに tagpr ワークフローの `release-shuntaka-cli` ジョブが macOS (arm64) 向けにビルドし、`shuntaka-aarch64-apple-darwin.tar.gz` を GitHub Release に添付する。dotfiles は nvfetcher で最新リリースのこのファイルを取るため、手元で Rust をコンパイルしない（ブラウザ用のファイルはバイナリに埋め込むため、実行時にチェックアウトも要らない）。リリース直後の数分は添付が終わっていないことがある
+
+```toml
+[shuntaka]
+src.github = "shuntaka9576/shuntaka-dev"
+fetch.url = "https://github.com/shuntaka9576/shuntaka-dev/releases/download/$ver/shuntaka-aarch64-apple-darwin.tar.gz"
+```
+
+使い方。ディレクトリを渡すと、その中で更新日時が最新の記事を開く。終了は Ctrl-C
+
+```bash
+shuntaka path/to/article.md
+shuntaka path/to/articles/
+```
+
+オプションは `--port`（既定 0 = 空いているポート）、`--no-open`（ブラウザを開かない）、`--articles-dir`（記事一覧の対象。既定はプレビューするファイルと同じディレクトリ）、`--root`（shuntaka-dev のチェックアウト。環境変数 `SHUNTAKA_DEV_ROOT` でも可）。`--root` を付けると globals.css と `tools/shuntaka-cli/static/` を毎回チェックアウトから読むため、CSS を編集しながら見た目を確かめられる（mermaid-renderer.js はビルド時に作るので再ビルドが要る）。
+
+```bash
+shuntaka --root ~/repos/github.com/shuntaka9576/shuntaka-dev path/to/article.md
+```
 
 article-header（タイトル・日付）等のサイト chrome は再現しない。X ポスト埋め込みは X のウィジェット（widgets.js）を読み込まないため、プレースホルダのまま表示される。
 
-サーバー単体のテスト（コミット済み pkg/ を使用。CI の `turbo test` でも実行される）
+テスト（CI の `turbo test` / `turbo lint` でも実行される）
 
 ```bash
-cd tools/shuntaka-preview.nvim
-bun run test
+cd tools/shuntaka-cli
+cargo test
+cargo clippy --all-targets -- -D warnings
 ```
