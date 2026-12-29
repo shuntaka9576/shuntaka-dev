@@ -4,6 +4,8 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub server: ServerConfig,
     pub webhook: WebhookConfig,
+    /// /api/admin/* の署名付き Cookie を確かめる公開鍵（PEM）。無ければ admin の API は 503 を返す
+    pub admin_cookie_public_key: Option<String>,
 }
 
 impl AppConfig {
@@ -40,10 +42,15 @@ impl AppConfig {
                 .unwrap_or_else(|_| "blog/og/ogp-c3-20261229".to_string()),
         };
 
+        let admin_cookie_public_key = std::env::var("ADMIN_COOKIE_PUBLIC_KEY")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+
         Ok(Self {
             database,
             server,
             webhook,
+            admin_cookie_public_key,
         })
     }
 }

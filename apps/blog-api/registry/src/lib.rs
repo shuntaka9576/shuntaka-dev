@@ -8,6 +8,7 @@ use adapter::{
         users_articles::UsersArticlesRepositoryImpl,
     },
 };
+use infrastructure::cloudfront_cookie::CloudFrontCookieVerifier;
 use infrastructure::images::cdn::CdnInvalidator;
 use infrastructure::images::store::ObjectStore;
 use infrastructure::lambda::EventInvoker;
@@ -50,6 +51,8 @@ pub struct AppRegistry {
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
     image_sync: Option<ImageSyncDeps>,
+    /// /api/admin/* の署名付き Cookie を確かめる。ADMIN_COOKIE_PUBLIC_KEY が無ければ None（admin の API は 503）
+    admin_cookie_verifier: Option<Arc<CloudFrontCookieVerifier>>,
 }
 
 impl AppRegistry {
@@ -75,7 +78,16 @@ impl AppRegistry {
             webhook_config,
             event_invoker,
             image_sync,
+            admin_cookie_verifier: None,
         }
+    }
+
+    pub fn with_admin_cookie_verifier(
+        mut self,
+        verifier: Option<CloudFrontCookieVerifier>,
+    ) -> Self {
+        self.admin_cookie_verifier = verifier.map(Arc::new);
+        self
     }
 
     pub fn health_check_repository(&self) -> Arc<dyn HealthCheckRepository> {
@@ -108,5 +120,9 @@ impl AppRegistry {
 
     pub fn image_sync(&self) -> Option<&ImageSyncDeps> {
         self.image_sync.as_ref()
+    }
+
+    pub fn admin_cookie_verifier(&self) -> Option<Arc<CloudFrontCookieVerifier>> {
+        self.admin_cookie_verifier.clone()
     }
 }

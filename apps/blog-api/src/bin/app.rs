@@ -1,9 +1,11 @@
 use api::observability::observe_request;
 use api::request_start::{mark_ready, mark_started, record_request_start};
+use api::route::admin::build_admin_routers;
 use api::route::build_swagger_router;
 use api::route::health::build_health_check_routers;
 use api::route::users_articles::build_users_articles_routers;
 use api::route::webhooks::build_webhooks_routers;
+use infrastructure::cloudfront_cookie::CloudFrontCookieVerifier;
 use infrastructure::images::cdn::{CdnInvalidator, CloudFrontInvalidator};
 use infrastructure::images::store::{ObjectStore, S3ObjectStore};
 use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
@@ -105,7 +107,19 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         None => None,
     };
 
-    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync).await;
+    // 公開鍵が読めなければ admin の API だけを止める（公開の API は動かし続ける）
+    let admin_cookie_verifier = app_config
+        .admin_cookie_public_key
+        .as_deref()
+        .and_then(|pem| {
+            CloudFrontCookieVerifier::from_public_key_pem(pem)
+                .inspect_err(|e| tracing::error!(error = %e, "ADMIN_COOKIE_PUBLIC_KEY is invalid"))
+                .ok()
+        });
+
+    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync)
+        .await
+        .with_admin_cookie_verifier(admin_cookie_verifier);
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない
@@ -113,6 +127,7 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .merge(build_health_check_routers())
         .merge(build_users_articles_routers())
         .merge(build_webhooks_routers())
+        .merge(build_admin_routers(registry.clone()))
         .merge(build_swagger_router())
         // route_layer なので MatchedPath (app.route) が取れる。
         .route_layer(axum::middleware::from_fn(observe_request))
