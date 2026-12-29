@@ -240,7 +240,7 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | `dd43fa8`                          |
 | 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                          |
 | 5-3 | クロスレビュー（agy と Claude のサブエージェント）の指摘を直す            | 済                               | 2026-12-29 16:56 | `21fd0a9` `9dca753` `d714901` と次 |
-| 5-4 | DSQL の DB ロールと GRANT、IAM ロールとの対応付けを CDK に移す            | 済（push とデプロイは承認待ち）  | 2026-12-29 18:30 | 次のコミットで書く                 |
+| 5-4 | DSQL の DB ロールと GRANT、IAM ロールとの対応付けを CDK に移す            | 済（dev にデプロイ済み）         | 2026-12-29 18:45 | `b616b9c`                          |
 
 ### 人がやること
 
@@ -271,7 +271,7 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
    bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
    ```
 
-5. dev にデプロイする。このデプロイで、custom resource が `blog_api` の GRANT を流し直し（足した表に付ける）、`auth_app` を作って `auth` の表を与え、apps/auth の実行ロールに対応付ける。admin で繋ぐ権限（`dsql:DbConnectAdmin`）を持つ Lambda が増えるので、出す前に `cdk diff` で IAM の変更を見る。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
+5. （2026-12-29 済。GitHub Actions の Deploy を `feat/admin` で手動実行）dev にデプロイする。このデプロイで、custom resource が `blog_api` の GRANT を流し直し（足した表に付ける）、`auth_app` を作って `auth` の表を与え、apps/auth の実行ロールに対応付ける。admin で繋ぐ権限（`dsql:DbConnectAdmin`）を持つ Lambda が増えるので、出す前に `cdk diff` で IAM の変更を見る。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
    デプロイの後、SSM の値を読む custom resource の Lambda のロググループを消す。このブランチより前の版は、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた（5-3）。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
 
    ```bash
@@ -279,7 +279,7 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
      --query 'logGroups[].logGroupName' --output text); do aws logs delete-log-group --log-group-name "$g"; done
    ```
 
-6. custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
+6. （2026-12-29 済）custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
 
 7. `https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
 8. dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
@@ -400,3 +400,6 @@ prd（dev で確かめてから。どれも本番の操作）
 - 確かめたこと。custom resource の単体テスト（偽の DB で、作成、2 回目は何も変えない、付けてから外す、作り直したロールの付け直し、`migrate` の前は何も変えない、Delete は DB に触らない、40001 のやり直し、入力の拒否）。手元の PostgreSQL 16 で、実際の SQL を流して、`blog_api` は `app` だけ、`auth_app` は `auth` だけに読み書きの権限が付くこと（`AWS IAM GRANT` と `sys.iam_pg_role_mappings` は PostgreSQL に無いので、そこだけ記録で代えた）。CDK のテスト（cdk-nag を含む）。スナップショットの差分は足した 5 つのリソースだけ。dev の synth を AWS に触れずに流した（アカウント ID と、秘密でない設定は仮の値）。custom resource の Lambda は esbuild でまとまり、Node で読み込めた。synth は apps/web のビルドが Secrets Manager の値を読むところで止まったので、asset を作らずに synth し直してエラーが無いことと、今の HEAD との差分（足した 6 つのリソースと、消した出力と、asset のハッシュ）を確かめた
 - 失敗したこと。Lambda の `Code.fromAsset` に `extraHash` は渡せなかった（`FileSystem.fingerprint` で作ったハッシュを CUSTOM で渡した）。dev の synth の出力先を消してから作ろうとして、`rm -rf` が止められた（新しいディレクトリに出し直した）
 - まだ確かめていないこと。実際の DSQL での `AWS IAM REVOKE` と、実行ロールの名前がスタック名で始まること。違っていれば custom resource が繋ぐ前に失敗し、デプロイは元に戻る
+- 5-4 を dev に出した。先に読むだけで確かめた。dev の `blog_api` に対応付いていたのは blog-api の 2 つの実行ロールだけで（外れるものは無い）、実行ロールの名前は `d-st-main-` で始まり、`app` と `auth` の表は 6 つずつあり、`blog_api` には `article_sync_states` の権限がまだ無かった。`feat/admin` を push し、GitHub Actions の Deploy を `feat/admin`、dev、all で手動実行した（dev の環境に承認とブランチの制限は無く、デプロイロールの権限で足りた）。成功
+- custom resource の結果。`auth_app` は `CREATE ROLE`、`auth` の USAGE と 6 表の読み書き、apps/auth の実行ロールへの `AWS IAM GRANT`。`blog_api` は USAGE と `ON ALL TABLES` だけで、対応付けは変わらなかった。DB を読み直して、`blog_api` は `app` の 6 表、`auth_app` は `auth` の 6 表だけに書けて、互いのスキーマの USAGE は無いことを確かめた
+- 残り。GitHub でのログイン、パスキー、dev の記事リポジトリへの materials の push と表示（人がやることの 7、8）。SSM の値を読む custom resource のロググループ（dev は 1 つ）の削除は、利用者の承認を待つ
