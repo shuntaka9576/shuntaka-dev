@@ -49,6 +49,11 @@ const nextConfig: NextConfig = {
       return [];
     }
     return [
+      // /api/auth/* はログイン (apps/auth)。/api を外さずに渡す。/api/* より先に書く
+      {
+        source: '/api/auth/:path*',
+        destination: `${process.env.AUTH_URL || 'http://localhost:43004'}/api/auth/:path*`,
+      },
       {
         source: '/api/:path*',
         destination: `${process.env.API_URL || 'http://localhost:43003'}/:path*`,
@@ -86,6 +91,15 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // /admin（管理画面）は検索に載せない（robots.txt と meta でも断る）
+      {
+        source: '/admin/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
+        source: '/admin',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
       {
         source: '/(.*)',
         headers: [

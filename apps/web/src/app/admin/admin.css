@@ -1,0 +1,291 @@
+/*
+ * /admin（管理画面）だけで使う見た目。値は globals.css のトークンから取る（ブランドの決まりは DESIGN.md）。
+ * サイトのページと混ざらないよう、クラス名は admin- で始める。
+ * 元にしたモックは docs/source/98_tasks/2026-12-29-admin-article-sync/mock.html
+ */
+
+.admin {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--fs-body);
+  line-height: var(--lh-list);
+}
+
+.admin a {
+  color: var(--color-link);
+}
+
+.admin :is(a, button, select, input, iframe):focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.admin-wrap {
+  max-width: var(--layout-max);
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+.admin-mono {
+  font-family: var(--font-mono);
+}
+
+.admin-muted {
+  color: var(--color-text-muted);
+  font-size: var(--fs-caption);
+}
+
+/* ボタンと入力 */
+.admin-button,
+.admin-select,
+.admin-input {
+  font: inherit;
+  font-size: var(--fs-caption);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3);
+}
+
+.admin-button {
+  cursor: pointer;
+}
+
+.admin-button:hover:not(:disabled) {
+  filter: brightness(95%);
+}
+
+.admin-button:active:not(:disabled) {
+  filter: brightness(90%);
+}
+
+.admin-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-button[data-variant='primary'] {
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-bg);
+}
+
+.admin-button[data-size='lg'] {
+  font-size: var(--fs-body);
+  padding: var(--space-2) var(--space-4);
+}
+
+/* ヘッダーとタブ（sticky にしない） */
+.admin-header {
+  background: var(--color-surface-raised);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.admin-header .admin-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--layout-header-h);
+}
+
+.admin-brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-family: var(--font-latin-ui);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.admin .admin-brand {
+  color: var(--color-text);
+}
+
+.admin-brand strong {
+  font-weight: var(--fw-semibold);
+}
+
+.admin-brand span {
+  color: var(--color-text-muted);
+}
+
+.admin-session {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-caption);
+}
+
+.admin-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-latin-ui);
+  font-size: 0.6875rem;
+}
+
+.admin-tabs {
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.admin-tabs .admin-wrap {
+  display: flex;
+  gap: var(--space-5);
+  height: var(--layout-nav-h);
+  align-items: stretch;
+  font-family: var(--font-latin-ui);
+}
+
+.admin .admin-tabs a {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.admin .admin-tabs a[aria-current='page'] {
+  color: var(--color-text);
+  border-bottom-color: var(--color-text);
+}
+
+.admin-main {
+  padding: var(--space-5) 0 var(--space-6);
+}
+
+/* 知らせ（Cookie を取れない、失敗した など） */
+.admin-notice {
+  font-size: var(--fs-caption);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.admin-notice[data-tone='danger'] {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+}
+
+/* 面（アカウントの各節、ログインの箱） */
+.admin-section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+.admin-section h2 {
+  font-size: var(--fs-body-lg);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-heading);
+  margin: 0 0 var(--space-3);
+}
+
+.admin-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.admin-section-head h2 {
+  margin: 0;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-caption);
+}
+
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.admin-table th {
+  font-weight: var(--fw-regular);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.admin-table td.admin-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.admin-form {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.admin-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.75rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  margin-left: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+/* ログイン */
+.admin-login {
+  max-width: 420px;
+  margin: var(--space-8) auto 0;
+  padding: 0 var(--space-4);
+}
+
+.admin-login .admin-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.admin-login h1 {
+  font-family: var(--font-latin-ui);
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-heading);
+  margin: 0;
+}
+
+.admin-login .admin-button {
+  width: 100%;
+}
+
+.admin-login p {
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .admin-session-label {
+    display: none;
+  }
+
+  .admin-section {
+    padding: var(--space-3) var(--space-4);
+  }
+}

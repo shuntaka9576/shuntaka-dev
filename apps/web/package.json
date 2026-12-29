@@ -13,8 +13,10 @@
     "clean": "rm -rf .next .turbo storybook-static"
   },
   "dependencies": {
+    "@better-auth/passkey": "^1.7.32",
     "@fontsource/inter": "^6.0.1",
     "@microsoft/clarity": "^1.0.2",
+    "better-auth": "^1.7.32",
     "mermaid": "^13.0.0",
     "next": "^16.4.6",
     "nprogress": "^0.2.0",

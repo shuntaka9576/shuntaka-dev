@@ -11,7 +11,8 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: ['/', '/_next/static/'],
-        disallow: ['/api/', '/_next/'],
+        // /admin と /materials/ はログインが要る管理画面と資料（noindex も付ける）
+        disallow: ['/api/', '/_next/', '/admin', '/materials/'],
       },
       {
         userAgent: '__usage_ai-training',

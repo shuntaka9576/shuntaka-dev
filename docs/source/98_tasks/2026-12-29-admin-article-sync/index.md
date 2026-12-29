@@ -224,8 +224,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | `5303154` |
 | 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | `051d97f` |
 | 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | `ae70ea3` |
-| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済     | 2026-12-29 13:38 | 次で書く  |
-| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 未着手 |                  |           |
+| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済     | 2026-12-29 13:38 | `ea6c634` |
+| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済     | 2026-12-29 14:36 | 次で書く  |
 | 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 未着手 |                  |           |
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 未着手 |                  |           |
 | 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 未着手 |                  |           |
@@ -270,4 +270,11 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 2-3: CDK に `AdminAuthConstruct`（apps/auth の Web Function と、署名付き Cookie の公開鍵と key group）を足し、CloudFront に `/api/auth/*` と `/api/admin/*` の behavior を `/api/*` より前に足した。dev ではどちらも Basic 認証の関数の後ろに置く。秘密の値は SSM SecureString をデプロイのときに読み（blog-api と同じ形。読み取りの関数を `lib/ssm-secure.ts` に切り出した）、公開鍵は SSM の String から CloudFormation のパラメータで読む
 - ステージの設定に `admin.enabled` を足し、dev だけ `true` にした。SSM に値が無いまま有効にすると main のデプロイが失敗するので、prd は dev で確かめてから有効にする。無効なステージには何も足さないことをテストで確かめた
 - push が 2 回、pre-push の lint（cspell）で失敗していた。`git push | tail` にしていたので終了コードが隠れ、気づくのが遅れた。`upserts` と、文書の表のコミットのハッシュ（`adabdcc` のように英字だけになるもの）が辞書に無かった。`upserts` を辞書に足し、cspell の設定にバッククォートで囲んだ 16 進のハッシュを読み飛ばす規則を足した。以後の push は終了コードを見る
+- 3 回目の push も失敗した。pre-push の lint は作業ツリーを見るので、まだコミットしていない書きかけのファイル（テストの `new Function`）の警告で止まった。以後は、作業ツリーが lint を通る状態で push する
+- 2-4: `/admin`（articles、materials、account のタブ）と `/admin/login` を足した。画面はブラウザでデータを読むだけの静的な殻で、ログインを確かめてから中身を出し、apps/auth に署名付き Cookie を発行させる。期限の少し前と、タブに戻ってきたときに取り直す。ログインはパスキーと GitHub、account の画面ではパスキーの登録と削除、セッションの一覧と終了ができる。Better Auth のクライアントはブラウザでだけ作る（サーバーで描くときはオリジンが決まらない）
+- 計測タグ: ルートの layout は全ページで共通なので、GTM の読み込みの script の先頭と Clarity の初期化で、ブラウザの実際の URL が `/admin` ならやめるようにした。サイトのページから `/admin` へのリンクは置かず、`/admin` からサイトへは全体を読み直す `<a>` で移る。route group で root layout を分ける案は、`not-found` を `global-not-found` に移す必要があり、変更が大きいのでやめた
+- 検索: robots.txt で `/admin` と `/materials/` を断り、`/admin` の HTML に `X-Robots-Tag: noindex, nofollow` と robots の meta を付けた
+- next dev は `/api/auth/*` を apps/auth（既定 `localhost:43004`、`AUTH_URL`）に、`/api/*` は従来どおり blog-api に渡す
+- 手元で確かめた（headless Chrome。apps/auth は手元の PostgreSQL、鍵はメモリで作った）: Cookie なしの `/admin` はログイン画面へ移る。セッションがあれば account を出し、署名付き Cookie が `/api/admin` と `/materials` の 2 つのパスに 4 つずつ付く。ログアウトですべて消える。GTM と Clarity の ID を入れても `/admin` では読まず、`/about` では読む
+- next dev が「instant navigation を確かめられない」と出した。中身はログインを確かめてから出すので、(console) の各ページに `instant = false` を付けた（layout に付けても消えなかった）
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
