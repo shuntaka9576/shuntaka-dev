@@ -222,8 +222,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | `adabdcc` |
 | 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | `5303154` |
 | 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | `5303154` |
-| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | 次で書く  |
-| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 未着手 |                  |           |
+| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | `051d97f` |
+| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | 次で書く  |
 | 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 未着手 |                  |           |
 | 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 未着手 |                  |           |
 | 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 未着手 |                  |           |
@@ -262,4 +262,9 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 1-3、1-4: 受付で payload の `commits[]` の記事（足した・変えた・消したもの）を `importing` にし、Event Function への封筒に受付の時刻（`received_at`）を足した。取り込みは記事ごとの結果を集めてから、書く行を `plan_sync_states` で決める（変わる行だけを書く。全記事を毎回書くと記事の数だけ書き込みが増えるため）。リポジトリに無く `articles` にある記事は `removed`、どちらにも無い記事の行は消す。取り込みごと止まったら、この push の `importing` をまとめて `failed` にする。判定は単体テストで確かめた。実際の push で確かめるのは dev に出してから
 - Phase 2 の 1（実行基盤）: apps/auth は Web Function に置く。web と blog-api が Web Function で、同じ包み方と CloudFront の OAC をそのまま使えるため。費用とコールドスタートは dev に出してから測る（ログインの要求はキャッシュできないので、遅ければ見直す）
 - 2-1: `10_auth.sql` に `auth` スキーマと Better Auth の表を手で書いた。列は better-auth 1.7.32 の `getAuthTables`（passkey と、rate limit を DB に置く設定）を出力して揃えた。外部キーは付けず、名前は Better Auth の既定（camelCase）のまま。手元の PostgreSQL に `migrate` と、apps/auth 用のロール（`auth_app`）への `grant --schema auth` を流して通した。`dsql-cli grant` は `--role` と `--schema` を最初から受け付けるので、手を入れなかった
+- 2-2: apps/auth（Hono 5 + better-auth 1.7.32 + `@better-auth/passkey`）を作った。ログインの要求とは別に、`POST /api/auth/cdn-cookies` で署名付き Cookie を発行し、ログアウトの応答で消す。署名は SHA-256（CloudFront が 2026-04 に対応した）にした。`bun build` で 1 つの `index.mjs`（3.6 MB）にまとめ、Node で起動して応答を確かめた
+- 単体テストと、手元の PostgreSQL を使う結合テスト（セッションの確かめ、Cookie の発行、ログアウト、GitHub のログインの始まり、サイトの外への callbackURL の拒否）を書いた
+- 結合テストで、サイトの外への callbackURL が通ってしまった。Better Auth は `NODE_ENV=test` のとき、Origin と callbackURL の検査を既定で飛ばす（`isTest()`）。本番では検査されるが、環境で振る舞いが変わらないよう、設定で検査を明示的に有効にした
+- 結合テストで、利用者を Better Auth の内部の関数で作ろうとしたら、許可リストの検査（`validateUserInfo`）に止められた。テストでは表に直接入れる形にした
+- Better Auth の `useSecureCookies` は Cookie の名前に `__Secure-` を足すので、`__Host-` にするために使わず、接頭辞と属性で付けた
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

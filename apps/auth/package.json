@@ -1,0 +1,24 @@
+{
+  "name": "@shuntaka-dev/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch src/dev.ts",
+    "build": "bun build src/server.ts --target=node --format=esm --external pg-native --outfile dist/index.mjs",
+    "test": "bun test src/",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/cloudfront-signer": "^3.1198.0",
+    "@aws-sdk/dsql-signer": "^3.1198.0",
+    "@better-auth/passkey": "^1.7.32",
+    "@hono/node-server": "^2.2.0",
+    "better-auth": "^1.7.32",
+    "hono": "^5.0.6",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.20.0"
+  }
+}
