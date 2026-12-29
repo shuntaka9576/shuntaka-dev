@@ -25,7 +25,7 @@ export interface AdminUser {
 export type CdnCookieState =
   | { status: 'pending' }
   | { status: 'ready'; expiresAt: Date }
-  // 503 は署名の鍵が無い（手元で鍵を置いていない）。0 は通信の失敗
+  // 503 は署名の鍵が無い（手元で鍵を置いていない）。403 は許可リストに無い利用者。0 は通信の失敗
   | { status: 'unavailable'; httpStatus: number };
 
 interface AdminSessionValue {
@@ -160,7 +160,9 @@ export function AdminSessionProvider({ children }: { children: ReactNode }) {
               <span>
                 {cdn.httpStatus === 503
                   ? '記事と materials を読む Cookie を発行できません（署名の鍵が設定されていません）。'
-                  : '記事と materials を読む Cookie を発行できませんでした。'}
+                  : cdn.httpStatus === 403
+                    ? 'このアカウントは、記事と materials を読むことを許されていません。'
+                    : '記事と materials を読む Cookie を発行できませんでした。'}
               </span>
               <button
                 type="button"
