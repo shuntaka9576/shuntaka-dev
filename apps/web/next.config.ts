@@ -58,6 +58,11 @@ const nextConfig: NextConfig = {
         source: '/api/:path*',
         destination: `${process.env.API_URL || 'http://localhost:43003'}/:path*`,
       },
+      // /materials/* は本番では CloudFront が S3 から返す。手元で画面を確かめるときだけ、
+      // MATERIALS_URL に置いた静的なサーバー（S3 のバケットと同じ並び）へ渡す
+      ...(process.env.MATERIALS_URL
+        ? [{ source: '/materials/:path*', destination: `${process.env.MATERIALS_URL}/:path*` }]
+        : []),
     ];
   },
   async redirects() {

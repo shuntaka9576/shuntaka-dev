@@ -284,6 +284,7 @@ body{margin:0;color:#1f2328;background:#fff;font:16px/1.8 system-ui,-apple-syste
 main{max-width:860px;margin:0 auto;padding:24px 20px 64px}\
 h1,h2,h3,h4{line-height:1.4;margin:1.8em 0 .6em}h1{font-size:1.8em}h2{font-size:1.45em;border-bottom:1px solid #d0d7de;padding-bottom:.2em}\
 a{color:#0969da}img{max-width:100%;height:auto}\
+.heading-anchor{margin-right:.35em;color:#8c959f;text-decoration:none}.heading-anchor:hover{color:#e4007f}\
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#f3f4f6;border-radius:4px;padding:.1em .3em}\
 pre{overflow:auto;padding:12px 16px;border-radius:8px;line-height:1.5}pre code{background:none;padding:0}\
 table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #d0d7de;padding:4px 10px}\

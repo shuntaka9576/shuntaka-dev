@@ -724,6 +724,152 @@
   width: 10rem;
 }
 
+/* materials: フォルダの木と、選んだファイル */
+.admin-materials-sync {
+  font-size: var(--fs-caption);
+  margin: 0;
+}
+
+.admin-materials-failed {
+  font-size: var(--fs-caption);
+}
+
+.admin-materials-failed summary {
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.admin-materials-failed ul {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.admin-materials-failed li {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.admin-list-empty {
+  padding: var(--space-3) var(--space-4);
+  margin: 0;
+}
+
+.admin-tree,
+.admin-tree ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-tree {
+  padding: var(--space-1) 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  max-height: calc(100vh - 16rem);
+  overflow-y: auto;
+}
+
+.admin-tree button {
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+  padding: var(--space-1) var(--space-4) var(--space-1)
+    calc(var(--space-4) + var(--depth, 0) * var(--space-4));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-tree button[aria-current='true'] {
+  background: var(--color-bg);
+}
+
+.admin-tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-tree-size {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.admin-tree-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  transition: transform 0.1s;
+}
+
+.admin-tree button[aria-expanded='true'] .admin-tree-chevron {
+  transform: rotate(90deg);
+}
+
+.admin-tree-spacer {
+  width: 12px;
+  flex-shrink: 0;
+}
+
+.admin-crumbs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-links a {
+  color: var(--color-text);
+}
+
+/* 資料の文書は白地で作られているので、ダークテーマでも iframe の地は白にする */
+.admin-file-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 14rem);
+  min-height: 420px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+}
+
+.admin-file-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.admin-file-note {
+  font-size: var(--fs-caption);
+  margin: var(--space-2) 0 0;
+}
+
+@media (max-width: 860px) {
+  .admin-tree {
+    max-height: 40vh;
+  }
+
+  .admin-file-frame {
+    height: 70vh;
+  }
+}
+
 @media (max-width: 860px) {
   .admin-panes {
     flex-direction: column;

@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 - [x] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）。2026-12-29 に headless Chrome で確かめた。sandbox の文書の中の要求に付く Cookie には条件があり、それに合わせて発行する。`fetch()` には Cookie が付かない
 - [ ] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。GitHub Actions の `GITHUB_TOKEN` もインストールトークンで、`actions/checkout` の `lfs: true` は通るので、取れる見込み
 - [ ] dev で、apps/auth がクライアントの IP を `X-Forwarded-For` から読めている（Better Auth の rate limit の警告が出ない）
+- [ ] iPhone の Safari で、materials の HTML と md の中の図が出る（sandbox の文書の中の要求に Cookie が付く）。Chrome は 0-2 で確かめた。出なければ「新しいタブで開く」でも同じなので、Cookie の発行の条件を見直す
+- [ ] dev で、記事リポジトリの LFS の PDF がポインタではなく実体で S3 に入り、`/admin/materials` で開ける。2 回目の push で、変わっていない LFS のファイルを取りに行かない（Event Function のログの `unchanged`）
 
 ## 実装（`feat/admin` ブランチ）
 
@@ -233,8 +235,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済     | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
 | 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | `8cfc4f2`                       |
 | 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | `cadaa27`                       |
-| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済     | 2026-12-29 15:21 | 次で書く                        |
-| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 未着手 |                  |                                 |
+| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済     | 2026-12-29 15:21 | `ae44ae2`                       |
+| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済     | 2026-12-29 15:38 | 次で書く                        |
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |                                 |
 | 5-2 | 人がやることをまとめる                                                    | 未着手 |                  |                                 |
 
@@ -303,4 +305,10 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - LFS の実体の URL には署名が入るので、ログとエラー、一覧の「置けなかった理由」に出さない（reqwest のエラーから URL を外し、URL を持つ型の Debug も伏せた）。batch API の Basic 認証の token は github.com にだけ送り、実体の URL には batch API が返したヘッダーだけを付ける
 - 一覧の commit は、ファイルごとの最後の commit ではなく同期した push の commit にした。ファイルごとに調べると push ごとに API をファイルの数だけ呼ぶことになる
 - テスト: LFS のポインタの読み取り、batch API の応答の読み分け、sha256 の確かめ、2 回目の push で変わっていない LFS のファイルを取りに行かないこと、消えた md の HTML も消えること、置けなかったファイルが一覧に出て次の push で置かれること
+- 4-3: `/admin/materials` を作った。`/materials/.index.json` を 1 回読んで木を作り（いちばん上は新しい順、その下はフォルダが先で名前順）、押したファイルだけを読む。md は HTML にしたもの、HTML はそのまま、テキストは sandbox の iframe に出し、PDF は sandbox なしの iframe、画像は `img`、動画と音声はそのタグ、ほかはダウンロードのリンクにした。どれも「新しいタブで開く」を出し、開いたファイルは URL の `#` に残す。置けなかったファイルは一覧の上に理由ごと出す
+- 手元で確かめる方法: S3 のバケットと同じ並びのフォルダを、CloudFront と同じ応答ヘッダーを付けて返す静的なサーバーで出し、`MATERIALS_URL` に渡して next dev を起動する（`next.config.ts` の rewrites。`MATERIALS_URL` が無ければ `/materials/*` は出ない）
+- 手元で確かめた（headless Chrome、架空のファイル）: 木の開閉、md の HTML（リンクの書き換え、図、コードの色付け、表）、HTML、PDF（Chrome の PDF ビューア）、画像、CSV、ダウンロードのリンク、`#` から開く、消えたファイルの `#` を無視する、置けなかったファイルの一覧。資料の HTML のスクリプトは、origin が `null` になり、`document.cookie`、`/api/admin/*`、親のページのどれにも触れなかった
+- md の HTML の見出しの前の `#`（記事と同じアンカー）がむき出しだったので、記事と同じ見た目の書式を md の HTML に足した
+- スマホの幅のスクリーンショットで、iframe の中が拡大されて途中で切れたように写った。headless Chrome で端末の倍率（deviceScaleFactor 2）を上書きすると、別のプロセスで描かれる sandbox の iframe にその倍率が伝わらないためで、倍率 1 で撮り直すと正しく出ていた。画面の不具合ではない
+- 一覧は読み直さない（push の後に見たいときは読み込み直す）。多機能にしない方針に合わせた
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
