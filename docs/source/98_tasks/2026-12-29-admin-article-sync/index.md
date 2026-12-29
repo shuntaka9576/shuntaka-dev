@@ -282,7 +282,7 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
 6. （2026-12-29 済）custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
 
 7. `https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
-8. dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
+8. （2026-12-29 済。同期まで。画面での表示はログインの後）dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
 9. 「要検証」の残りと、Phase 1〜4 の「確かめる」を dev で確かめる
 
 prd（dev で確かめてから。どれも本番の操作）
@@ -403,3 +403,6 @@ prd（dev で確かめてから。どれも本番の操作）
 - 5-4 を dev に出した。先に読むだけで確かめた。dev の `blog_api` に対応付いていたのは blog-api の 2 つの実行ロールだけで（外れるものは無い）、実行ロールの名前は `d-st-main-` で始まり、`app` と `auth` の表は 6 つずつあり、`blog_api` には `article_sync_states` の権限がまだ無かった。`feat/admin` を push し、GitHub Actions の Deploy を `feat/admin`、dev、all で手動実行した（dev の環境に承認とブランチの制限は無く、デプロイロールの権限で足りた）。成功
 - custom resource の結果。`auth_app` は `CREATE ROLE`、`auth` の USAGE と 6 表の読み書き、apps/auth の実行ロールへの `AWS IAM GRANT`。`blog_api` は USAGE と `ON ALL TABLES` だけで、対応付けは変わらなかった。DB を読み直して、`blog_api` は `app` の 6 表、`auth_app` は `auth` の 6 表だけに書けて、互いのスキーマの USAGE は無いことを確かめた
 - 残り。GitHub でのログイン、パスキー、dev の記事リポジトリへの materials の push と表示（人がやることの 7、8）。SSM の値を読む custom resource のロググループ（dev は 1 つ）の削除は、利用者の承認を待つ
+- dev の記事リポジトリ（articles-v2）に、作ったサンプルの `materials/20261229-sample/`（Markdown、HTML、LFS の PNG と PDF。`.gitattributes` は本番の記事リポジトリと同じ）を push した。Event Function は `Materials sync complete: uploaded=4, failed=0` で、CloudFront の `/materials/20261229-sample/*` を消した。バケットの PNG と PDF はポインタではなく本体で（先頭のバイトと大きさを確かめた）、Markdown から `README.md.html` ができ、`.index.json` は push のコミットを指し、ロックは残っていない。README だけを変えた 2 回目の push は `uploaded=1, unchanged=3` で、LFS のファイルを取り直さなかった
+- 同じ push で、`article_sync_states` に `blog_api` が書けた（5-4 の GRANT が効いている）。dev の DB にある 137 件の記事のうち、articles-v2 に無い 132 件が `removed` になった。取り込みは記事を消さない設計で、137 件はすべて残っている
+- 残り。ブラウザで `/admin` にログインし（dev の Basic 認証と GitHub のアカウントが要る）、パスキーと、`/admin/materials` での表示（HTML のスクリプト、PDF、画像）を確かめる。SSM の値を読む custom resource のロググループの削除は承認待ち
