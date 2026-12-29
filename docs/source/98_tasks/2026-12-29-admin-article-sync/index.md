@@ -2,7 +2,7 @@
 
 - 起票日: 2026-12-29
 - 関連: [次期構成](../2026-12-22-next-architecture/index.md)、[GitHub webhook の非同期化](../2026-07-13-webhook-async-self-invoke/index.md)、[画像を消した直後に記事ページが古い HTML を返す件](../../97_survey/2026-12-29-article-page-stale-html/index.md)、[記事の画像の同期](../2026-12-29-article-images-s3/index.md)
-- ステータス: 構想（モックだけ）。Phase 1（反映の状態の記録）は認証の前に始められる
+- ステータス: 実装中（`feat/admin` ブランチ。下の「実装」）
 
 ## 起票理由
 
@@ -38,21 +38,21 @@
 3. `tools/dsql-cli/dsl/` に `auth` スキーマの DDL を手で書く（Better Auth の CLI が出す DDL は外部キーを含む）。apps/auth 用の DB ロールを作って `auth` だけに GRANT し、dev、prd の順に流す
 4. `apps/auth`（Hono + Better Auth）を作り、1 で決めた基盤に CDK で置く。秘密の値は SSM に置き、リポジトリに入れない
 5. shuntaka.dev の CloudFront に `/api/auth/*` の behavior を、`/api/*` より先に評価されるよう足す。開発サイトの関数を変えるなら、TestFunction で確かめてから出す
-6. ログインとアカウント画面（`/admin` の `account`）を作る。ログインの手段とセッションの扱いは次期構成の「認証（Better Auth）」に沿う
-7. `/admin` の下はすべて `noindex` にし、robots.txt で拒否し、計測タグを読み込まない。未ログインで開いたらログインの画面へ送る
+6. apps/auth に、ログイン中のブラウザへ CloudFront の署名付き Cookie を発行する口を足す（`/api/admin/*` と `/materials/*` を守る）。ログアウトで消す
+7. ログインとアカウント画面（`/admin` の `account`）を作る。ログインの手段とセッションの扱いは次期構成の「認証（Better Auth）」に沿う
+8. `/admin` の下はすべて `noindex` にし、robots.txt で拒否し、計測タグを読み込まない。未ログインで開いたらログインの画面へ送る
 
 - 確かめる: 公開ページと記事の API の応答、キャッシュ、サイトマップが今と変わらない。次期構成の「セキュリティ方針」の項目を dev で 1 つずつ確かめる。prd でログインからログアウトまでが通る
 
 ### Phase 3: articles の画面
 
-- blog-api に admin の API を 2 つ作る。記事の一覧（本文なし）と、1 本の詳細（本文と OGP）。どちらも Cookie が無ければ返さない
+- blog-api に admin の API を 2 つ作る。記事の一覧（本文なし）と、1 本の詳細（本文と OGP）。どちらも Cookie が無ければ返さない。CloudFront に `/api/admin/*` の behavior を `/api/*` より先に足す
 - `/admin` の `articles` に、一覧と状態、押したときに読むプレビュー（記事 / OGP）、反映の確かめを作る
 - 確かめる: 未ログインのときとログアウトした後に、API が拒否する。下書きが公開の API には出ず、admin の API にだけ出る。dev で push して、取り込み中 → 反映中 → 反映済みと進む。OGP の画像が記事ページの `og:image` と同じになる
 
 ### Phase 4: materials
 
-- materials 用の S3 バケットと、CloudFront の `/materials/*` の behavior と key group を CDK で足す
-- apps/auth に、ログイン中のブラウザへ署名付き Cookie を発行する口を足す。ログアウトで消す
+- materials 用の S3 バケットと、CloudFront の `/materials/*` の behavior を CDK で足す（key group は Phase 2 で作ったもの）
 - Event Function に、記事リポジトリの `materials/` を S3 に揃える同期を足す（下の「materials」。LFS は記事リポジトリに入れ済み）
 - `/admin` の `materials` に、フォルダの木と、押したファイルの中身を出す
 - 確かめる: ログインしていないと `/materials/*` を読めない。公開の `/images/*` からも読めない。リポジトリから消したファイルが消える。LFS の PDF がポインタではなく実体で S3 に入り、画面で開ける。2 回目からの push で、変わっていない LFS のファイルを取りに行かない
@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 - `GET /admin/articles?sort=updated|created|slug`。下書きを含む全記事と、記事ごとの状態（上の表の行）を返す。本文と OGP は返さない。`articles` に無い slug（取り込み中の新しい記事、失敗した新しい記事）も返す
 - `GET /admin/articles/{slug}`。記事を押したときに読む。下書きも含めて `content_html` と OGP（画像の URL とカードの大きさ）を返す。公開の `GET /users/{name}/articles/{slug}` は公開中の記事しか返さない
 - 画面は読んだ詳細を記事ごとに覚えておき、一覧の `updated_at` が変わった記事だけ、開いているときに読み直す
-- どちらも Cookie が無ければ返さない。CloudFront の `/api/*` は `CachingDisabled` と `ALL_VIEWER_EXCEPT_HOST_HEADER` なので、Cookie は blog-api まで届き、応答はキャッシュされない。Cookie なので開発サイトの Basic 認証（`Authorization`）ともぶつからない
+- どちらも Cookie が無ければ返さない。`/materials/*` と同じ CloudFront の署名付き Cookie を使い、CloudFront の `/api/admin/*` の behavior と blog-api の両方で確かめる。応答はキャッシュしない。Cookie なので開発サイトの Basic 認証（`Authorization`）ともぶつからない
 
 ### 画面（apps/web）
 
@@ -207,8 +207,37 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 
 ## 要検証
 
-- [ ] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）
+- [x] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）。2026-12-29 に headless Chrome で確かめた。sandbox の文書の中の要求に付く Cookie には条件があり、それに合わせて発行する。`fetch()` には Cookie が付かない
 - [ ] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。GitHub Actions の `GITHUB_TOKEN` もインストールトークンで、`actions/checkout` の `lfs: true` は通るので、取れる見込み
+
+## 実装（`feat/admin` ブランチ）
+
+Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごとにコミットして push し、そのコミットをこの表に書く（コミットは自分のハッシュを持てないので、次のコミットで書き足す）。人の作業（SSM への秘密の値の登録、dev の DB への `migrate` と `grant`、OAuth App の作成、デプロイ）は最後にまとめて、下の「人がやること」に書く。
+
+| #   | 項目                                                                      | 状態   | 終わった日時     | コミット  |
+| --- | ------------------------------------------------------------------------- | ------ | ---------------- | --------- |
+| 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済     | 2026-12-29 12:56 | `4d6fe40` |
+| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | 次で書く  |
+| 1-1 | `article_sync_states` の DDL                                              | 未着手 |                  |           |
+| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 未着手 |                  |           |
+| 1-3 | 受付（Web Function）で `importing` を書く                                 | 未着手 |                  |           |
+| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 未着手 |                  |           |
+| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 未着手 |                  |           |
+| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 未着手 |                  |           |
+| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 未着手 |                  |           |
+| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 未着手 |                  |           |
+| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 未着手 |                  |           |
+| 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 未着手 |                  |           |
+| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 未着手 |                  |           |
+| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 未着手 |                  |           |
+| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 未着手 |                  |           |
+| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 未着手 |                  |           |
+| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |           |
+| 5-2 | 人がやることをまとめる                                                    | 未着手 |                  |           |
+
+### 人がやること
+
+5-2 で書く。
 
 ## 作業ログ
 
@@ -225,3 +254,6 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 - Phase を次期構成から切り直し、この文書の Phase 1〜4 にした。反映の状態の記録は認証に依存しないので Phase 1 にした。この文書は公開されるので、認証の設定の中身は書かない
 - 未決だった点を決めた。保護 API の方式は「特定のパスは Cookie が無ければ返さない」だけにした。リポジトリから消えた記事は取り込みで判定して「削除」として出す。15 分を過ぎた取り込み中は読むときに失敗として出し、掃除はしない。「もう一度取り込む」は作らない（更新は webhook だけにする）
 - materials の配信を決めた。`/materials/*` を CloudFront の署名付き Cookie で守り、Lambda@Edge は使わない。中のファイルは種類を問わず同じ仕組みで配信する。データ量を測り、LFS の転送枠を守るため、同期は変わったファイルだけ取ることにした
+- 実装を始めた（`feat/admin` ブランチ）。上の「実装」にチェックリストを置き、終わるごとにコミットと push をする
+- sandbox の iframe の中の要求に Cookie が付くかを、手元の小さなサーバーと headless Chrome で確かめた。iframe の `sandbox` 属性でも、応答ヘッダーの `Content-Security-Policy: sandbox` でも、中の `<img>` に付く Cookie は同じで、条件を満たすものだけが付いた。中の script の `fetch()` には何も付かなかった。`frame-ancestors 'self'` を足しても、同じオリジンのページの sandbox の iframe には出せた
+- admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
