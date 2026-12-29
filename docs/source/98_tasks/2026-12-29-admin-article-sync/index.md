@@ -2,7 +2,7 @@
 
 - 起票日: 2026-12-29
 - 関連: [次期構成](../2026-12-22-next-architecture/index.md)、[GitHub webhook の非同期化](../2026-07-13-webhook-async-self-invoke/index.md)、[画像を消した直後に記事ページが古い HTML を返す件](../../97_survey/2026-12-29-article-page-stale-html/index.md)、[記事の画像の同期](../2026-12-29-article-images-s3/index.md)
-- ステータス: 実装中（`feat/admin` ブランチ。下の「実装」）
+- ステータス: 実装済み、人の作業待ち（`feat/admin` ブランチ。下の「実装」と「人がやること」）
 
 ## 起票理由
 
@@ -237,7 +237,7 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済                               | 2026-12-29 15:11 | `cadaa27`                       |
 | 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済                               | 2026-12-29 15:21 | `ae44ae2`                       |
 | 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済                               | 2026-12-29 15:38 | `0d9fe0d`                       |
-| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | 次で書く                        |
+| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | `dd43fa8`                       |
 | 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                       |
 
 ### 人がやること
