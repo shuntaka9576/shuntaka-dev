@@ -474,3 +474,11 @@ prd で、まだ確かめていないこと。
   - prd の `cdk diff` を取った。apps/web のビルドに秘密の値が要るので、アプリを直接動かし（`CDK_CONTEXT_JSON` で `aws:cdk:bundling-stacks` を空にし、`CDK_DEFAULT_ACCOUNT` を渡す）、`cdk diff --method=template --exclusively --ignore-errors` で比べた。最初は既定の方式で流してしまい、global-dns のテンプレートを bootstrap のバケットに 1 つ上げたところで落ちた（スタックは変わらない）。`--ignore-errors` は、手元に CI の環境変数が無いときの placeholder の注記を越えるため
   - 差分。足すのは DsqlAccess（ロググループ、実行ロール、Lambda、`blog_api` の custom resource）で、IAM は `dsql:DbConnectAdmin`（prd のクラスタ）とロググループへの書き込み。SSM を読む 3 つの custom resource に `logApiResponseData:false` が付く。blog-api の Event Function と Web Function、apps/web はコードが変わる。admin のリソースは無い。58 のリソースはバンドルを省いたためのメタデータの差だけ。SSM の参照先と Lambda の環境変数（GitHub App、Cloudinary）の差は、手元に CI の値が無いための placeholder で、本当の差ではない
   - `feat/admin` から main への PR #983 を作った。マージと、tagpr のリリース PR のマージ（prd へのデプロイ）は、利用者の判断を待つ
+
+  ### 申し送り: AwsCustomResource provider のログ保持
+
+  未実施: 共有 provider の CloudWatch Logs グループを CDK の L2 LogGroup で明示し、保持期間は 2 週間または 1 か月程度を検討する。
+
+  MainStack では cross-region SSM lookup が先に singleton を生成するため、ssm-secure.ts の lookupSecureString だけに設定しても有効にならない可能性がある。最初の生成順と共有方法を確認し、AwsCustomResourceProps.logGroup の適用を検討する。
+
+  配備済み dev の CloudFormation には `/aws/lambda/<provider>` の LogGroup、731 日保持、Retain がある。新旧グループの移行・削除順、Retain と Lambda のログ宛先変更を synth・diff・テストで確認してから作業する。手動削除後の自動再作成では保持期間は保証されない。旧 dev グループの手動削除は未実施。
