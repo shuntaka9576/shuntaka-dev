@@ -211,7 +211,7 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 
 - [x] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）。2026-12-29 に headless Chrome で確かめた。sandbox の文書の中の要求に付く Cookie には条件があり、それに合わせて発行する。`fetch()` には Cookie が付かない
 - [ ] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。GitHub Actions の `GITHUB_TOKEN` もインストールトークンで、`actions/checkout` の `lfs: true` は通るので、取れる見込み
-- [ ] dev で、apps/auth がクライアントの IP を `X-Forwarded-For` から読めている（Better Auth の rate limit の警告が出ない）
+- [ ] dev で、apps/auth がクライアントの IP を `CloudFront-Viewer-Address` から読めている（Better Auth の rate limit の警告が出ず、`account` のセッションに自分の IP が出る）。`/api/auth/*` の origin request policy（AllViewerExceptHostHeader）が、このヘッダーを渡す前提
 - [ ] iPhone の Safari で、materials の HTML と md の中の図が出る（sandbox の文書の中の要求に Cookie が付く）。Chrome は 0-2 で確かめた。出なければ「新しいタブで開く」でも同じなので、Cookie の発行の条件を見直す
 - [ ] dev で、記事リポジトリの LFS の PDF がポインタではなく実体で S3 に入り、`/admin/materials` で開ける。2 回目の push で、変わっていない LFS のファイルを取りに行かない（Event Function のログの `unchanged`）
 
@@ -219,26 +219,27 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 
 Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごとにコミットして push し、そのコミットをこの表に書く（コミットは自分のハッシュを持てないので、次のコミットで書き足す）。人の作業（SSM への秘密の値の登録、dev の DB への `migrate` と `grant`、OAuth App の作成、デプロイ）は最後にまとめて、下の「人がやること」に書く。
 
-| #   | 項目                                                                      | 状態                             | 終わった日時     | コミット                        |
-| --- | ------------------------------------------------------------------------- | -------------------------------- | ---------------- | ------------------------------- |
-| 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済                               | 2026-12-29 12:56 | `4d6fe40`                       |
-| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済                               | 2026-12-29 13:05 | `8e4ed95`                       |
-| 1-1 | `article_sync_states` の DDL                                              | 済                               | 2026-12-29 13:25 | `adabdcc`                       |
-| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済                               | 2026-12-29 13:25 | `adabdcc`                       |
-| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済                               | 2026-12-29 13:25 | `5303154`                       |
-| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済                               | 2026-12-29 13:25 | `5303154`                       |
-| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済                               | 2026-12-29 13:34 | `051d97f`                       |
-| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済                               | 2026-12-29 13:35 | `ae70ea3`                       |
-| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済                               | 2026-12-29 13:38 | `ea6c634`                       |
-| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済                               | 2026-12-29 14:36 | `b6a7a37`                       |
-| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済                               | 2026-12-29 14:55 | `5025610`                       |
-| 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済                               | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
-| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済                               | 2026-12-29 15:06 | `8cfc4f2`                       |
-| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済                               | 2026-12-29 15:11 | `cadaa27`                       |
-| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済                               | 2026-12-29 15:21 | `ae44ae2`                       |
-| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済                               | 2026-12-29 15:38 | `0d9fe0d`                       |
-| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | `dd43fa8`                       |
-| 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                       |
+| #   | 項目                                                                      | 状態                             | 終わった日時     | コミット                           |
+| --- | ------------------------------------------------------------------------- | -------------------------------- | ---------------- | ---------------------------------- |
+| 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済                               | 2026-12-29 12:56 | `4d6fe40`                          |
+| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済                               | 2026-12-29 13:05 | `8e4ed95`                          |
+| 1-1 | `article_sync_states` の DDL                                              | 済                               | 2026-12-29 13:25 | `adabdcc`                          |
+| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済                               | 2026-12-29 13:25 | `adabdcc`                          |
+| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済                               | 2026-12-29 13:25 | `5303154`                          |
+| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済                               | 2026-12-29 13:25 | `5303154`                          |
+| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済                               | 2026-12-29 13:34 | `051d97f`                          |
+| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済                               | 2026-12-29 13:35 | `ae70ea3`                          |
+| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済                               | 2026-12-29 13:38 | `ea6c634`                          |
+| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済                               | 2026-12-29 14:36 | `b6a7a37`                          |
+| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済                               | 2026-12-29 14:55 | `5025610`                          |
+| 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済                               | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた）    |
+| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済                               | 2026-12-29 15:06 | `8cfc4f2`                          |
+| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済                               | 2026-12-29 15:11 | `cadaa27`                          |
+| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済                               | 2026-12-29 15:21 | `ae44ae2`                          |
+| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済                               | 2026-12-29 15:38 | `0d9fe0d`                          |
+| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | `dd43fa8`                          |
+| 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                          |
+| 5-3 | クロスレビュー（agy と Claude のサブエージェント）の指摘を直す            | 済                               | 2026-12-29 16:56 | `21fd0a9` `9dca753` `d714901` と次 |
 
 ### 人がやること
 
@@ -273,6 +274,13 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
    ```
 
 5. dev にデプロイする。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
+   デプロイの後、SSM の値を読む custom resource の Lambda のロググループを消す。このブランチより前の版は、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた（5-3）。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
+
+   ```bash
+   for g in $(aws logs describe-log-groups --log-group-name-prefix /aws/lambda/${PREFIX}-st-main-AWS679f53fac \
+     --query 'logGroups[].logGroupName' --output text); do aws logs delete-log-group --log-group-name "$g"; done
+   ```
+
 6. apps/auth の実行ロールを DB ロール `auth_app` に対応付ける。対応付けはロールの中の ID に結び付くので、デプロイでロールができてから流す
 
    ```bash
@@ -291,6 +299,7 @@ prd（dev で確かめてから。どれも本番の操作）
 2. prd 用の OAuth App を作り（callback は `https://shuntaka.dev/api/auth/callback/github`）、prd の SSM に上の 3 と同じ 6 つを置く。鍵の組は dev と分ける
 3. `iac/aws/lib/config.ts` の prd の `admin.enabled` を `true` にする PR を出し、tagpr のリリース PR で出す
 4. 上の 6 を prd で流し、7 を `https://shuntaka.dev/admin` で行う。`/admin` の下と `/materials/*` が検索に出ないこと（`X-Robots-Tag` と robots.txt）を確かめる
+5. このブランチが prd に出たら、上の 5 の後のロググループの削除を prd（`PREFIX=p`）でも行う。admin を有効にする前でも、既存の秘密の値はそこに書かれていた
 
 ## 作業ログ
 
@@ -369,3 +378,20 @@ prd（dev で確かめてから。どれも本番の操作）
 - 5-1 の結果: `bun run lint`（vp lint、cspell、型、clippy）と `bun run test`（CDK 27、blog-api、web 88、apps/auth、dsql-cli 21、markdown-wasm、shuntaka-cli）が通った。web は `/admin` を有効にしたビルドと無効のビルド（prd と同じ）の両方が通り、無効のビルドでは `/admin` の下が `noindex` 付きの 404 になった。apps/auth のバンドル（3.6 MB）も作れた。画面は 2-4、3-3、4-3 で headless Chrome で確かめた
 - dev の `cdk synth` は流していない。web のビルドが dev の API（Basic 認証の後ろ）を読み、その合言葉を AWS から取るので、AWS にログインしてから行う（「人がやること」の 5 のデプロイで synth も走る）。synth が中で作る成果物（web、apps/auth、blog-api）は上で個別に確かめ、テンプレートは CDK のテスト（cdk-nag を含む）で確かめている
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
+- 5-3: 利用者から「astra と agy でクロスレビューしておいて」と頼まれた。astra はこの手元に入っておらず（PATH にも mise にも無い）、代わりに Claude のサブエージェント（会話の文脈を持たない新しいエージェント）にレビューさせた。agy（Google Antigravity CLI、Gemini）は `-p` で読み取りだけを頼んだ。1 回目は前置きの 1 行で終わり、2 回目は Gemini の 5 時間の枠を使い切っていて 429 で落ちた。枠が戻ってから、使い捨ての worktree で `--sandbox` を付けて流し直し、結果が出た
+- 2 つのレビューの指摘（あわせて約 20 件）を、どれもコードを読んで確かめてから直した。直したもの
+  - SSM の SecureString を読む custom resource が、復号した値を Lambda のログに書いていた（AwsCustomResource は既定で API の応答をログに書く）。このブランチで足した apps/auth の秘密だけでなく、main からある GitHub App の鍵、webhook の秘密、Cloudinary の秘密も同じだった。応答のログを止め、残っているログを消す手順を「人がやること」に足した
+  - LFS で中身が同じファイル（同じ oid）が 2 つあると、両方が失敗し続けた。HTTP の接続と読み取りに期限を付け、リダイレクトは https の中だけにした
+  - 続けて push されると materials の同期が重なり、古い木の一覧で上げたファイルが新しいものを上書きしうる。S3 の条件付きの書き込みで、リポジトリごとのロックを取ってから一覧を読むようにした（持ち主が消せずに死んだときは、Event Function の時間切れの 15 分が過ぎたら取って代わる）
+  - CloudFront の invalidation が通らないと、そのファイルは次に変わるまで古い版が出続けた（1 年キャッシュする）。通らなかったパスをマニフェストに残し、次の同期でもう一度 invalidation する。画像の同期（main からある）にも同じ形が残っている
+  - md の HTML（`<path>.html`）と同じパスのファイルがリポジトリにあると、上書きし合った。HTML を優先し、ファイルのほうは「置けなかったもの」に理由と一緒に出す
+  - 後の push の取り込みが、前の push の取り込み中の記事を `unchanged` で上書きし、前の取り込みの `updated` が捨てられた。前の push の importing が 15 分以内なら書かない
+  - 受付で importing を書くのに 3 秒の期限を付けた（GitHub の配信は 10 秒で切れる）。Event Function を起動できなかったときは、importing にした記事を failed にする。Event Function への封筒の `received_at` は署名の外にあるので、今より先の時刻は今にする
+  - apps/auth のクライアントの IP を、`X-Forwarded-For` の最後ではなく `CloudFront-Viewer-Address` から読む（Lambda の URL を通ると、最後がエッジの IP になりうる）
+  - 許可リストは利用者を作るときにしか確かめられず、リストから外してもパスキーや残ったセッションで入れた。署名付き Cookie を出すたびに、紐付いた GitHub のアカウントがリストにあるか確かめる。署名付き Cookie はログインのセッションより長く生きさせない。ログアウトの Cookie の削除は、ログアウトできたときだけにする
+  - `/materials/*.pdf` にも `frame-ancestors 'self'` と `X-Frame-Options` を付けた。CloudFront のパスの型は大文字と小文字を分けるので、`.PDF` の behavior も足した
+  - blog-api の署名付き Cookie の確かめは SHA256 だけを受け付ける（apps/auth は SHA256 でしか署名しない）。1 行に `\n` で書いた公開鍵の PEM も読む
+  - 画面: Cookie の取り直しは 30 秒より短くしない（端末の時計が進んでいると連打した）。一覧の最初の読み直しを、読んだばかりの一覧で決める。OGP のプレビューが URL として読めない thumbnail で落ちていた
+- 直さなかったもの: 記事のプレビューの HTML をサイトと同じオリジンで出すこと（公開の記事ページと同じで、書くのは本人だけ）、blog-api の署名付き Cookie の確かめでホストを固定しないこと（鍵はステージごとに分ける）、GTM の noscript が `/admin` にも出ること（JavaScript を切ったときだけ）、受付の利用者の確かめが画像の同期より先になったこと（どの利用者のリポジトリでもない push の画像は置かない）。公開の文書に書かないほうがよい指摘が 1 件あり、ここには書かずに利用者に伝えた
+- 確かめたこと: blog-api（clippy、テスト。ロック、invalidation のやり直し、パスの衝突、同じ oid のテストを足した）、apps/auth（単体と、手元の PostgreSQL に流した DB の結合テスト 20 件。リストから外した利用者が 403、断られたログアウトで Cookie が消えない）、CDK（28 件。スナップショットの差分はログを止める設定だけ）、web（型、テスト 89 件、lint）
+- 利用者が手元の `bun run dev`（43000）で `/admin` を開いたら 404 だった。`/admin` は `NEXT_PUBLIC_ADMIN_ENABLED=1` のときだけ出す作りで、`apps/web/.env.local` が無かった。ログインまで通すには apps/auth の `.env.local`（手元用の OAuth App を含む）も要る。apps/auth が居ないとき、ログイン画面はボタンを押すまで何も言わなかったので、「ログインのサーバーに繋がりません」と出すようにした。開発の文書の手順にも `.env.local` を書いた

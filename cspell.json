@@ -502,7 +502,8 @@
     "upserts",
     "genpkey",
     "pkeyopt",
-    "pubout"
+    "pubout",
+    "SAMEORIGIN"
   ],
   "flagWords": [],
   "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"],

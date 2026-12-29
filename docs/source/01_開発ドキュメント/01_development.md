@@ -329,13 +329,14 @@ DSQL_CLUSTER_ENDPOINT= DATABASE_URL=postgres://postgres:postgres@localhost:5432/
 
 ### 管理画面（/admin）を手元で動かす
 
-`/admin` は `NEXT_PUBLIC_ADMIN_ENABLED=1` のときだけ出す。ログイン（apps/auth）は `apps/auth/.env.local` を読んで `AUTH_PORT`（既定 43006）で動き、next dev が `/api/auth/*` をそこへ渡す。`.env.local` が無ければ apps/auth は起動しない。設計と dev へ出す手順は [/admin の管理画面](../98_tasks/2026-12-29-admin-article-sync/index.md)。
+`/admin` は `NEXT_PUBLIC_ADMIN_ENABLED=1` のときだけ出す（無ければ prd と同じく 404）。`apps/web/.env.local` に書くか起動のコマンドに付け、next dev を起動し直す（`NEXT_PUBLIC_` は起動のときに読む）。ログイン（apps/auth）は `apps/auth/.env.local` を読んで `AUTH_PORT`（既定 43006）で動き、next dev が `/api/auth/*` をそこへ渡す。`.env.local` が無ければ apps/auth は起動しない。設計と dev へ出す手順は [/admin の管理画面](../98_tasks/2026-12-29-admin-article-sync/index.md)。
 
 ```bash
 # apps/auth/.env.local（コミットしない）に SITE_URL、BETTER_AUTH_SECRET、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
 # ALLOWED_GITHUB_IDS、DATABASE_URL（auth スキーマを migrate した PostgreSQL）、CDN_COOKIE_KEY_PAIR_ID、CDN_COOKIE_PRIVATE_KEY を置く。
 # GitHub でログインするなら、callback を http://localhost:43000/api/auth/callback/github にした OAuth App を別に作る
 (cd apps/auth && bun run dev)
+# apps/auth が居なければ、ログイン画面に「ログインのサーバーに繋がりません」と出る
 
 # blog-api は /api/admin/* の署名付き Cookie を公開鍵で確かめる（無ければ admin の API は 503）。
 # /materials/* は、S3 のバケットと同じ並びのフォルダを返すサーバーを置いたときだけ MATERIALS_URL で渡す
