@@ -220,9 +220,9 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | `8e4ed95` |
 | 1-1 | `article_sync_states` の DDL                                              | 済     | 2026-12-29 13:25 | `adabdcc` |
 | 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | `adabdcc` |
-| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | 次で書く  |
-| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | 次で書く  |
-| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 未着手 |                  |           |
+| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | `5303154` |
+| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | `5303154` |
+| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | 次で書く  |
 | 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 未着手 |                  |           |
 | 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 未着手 |                  |           |
 | 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 未着手 |                  |           |
@@ -260,4 +260,6 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 最初、SELECT の SQL を `format!` で組んだら sqlx 0.9 の `SqlSafeStr`（静的な文字列しか受け付けない）で通らなかった。利用者で絞る版と全件の版を定数で 2 つ持つ形にした
 - ER 図（`05_db/er.html`）と、データベースの文書の表の一覧に `article_sync_states` を足した
 - 1-3、1-4: 受付で payload の `commits[]` の記事（足した・変えた・消したもの）を `importing` にし、Event Function への封筒に受付の時刻（`received_at`）を足した。取り込みは記事ごとの結果を集めてから、書く行を `plan_sync_states` で決める（変わる行だけを書く。全記事を毎回書くと記事の数だけ書き込みが増えるため）。リポジトリに無く `articles` にある記事は `removed`、どちらにも無い記事の行は消す。取り込みごと止まったら、この push の `importing` をまとめて `failed` にする。判定は単体テストで確かめた。実際の push で確かめるのは dev に出してから
+- Phase 2 の 1（実行基盤）: apps/auth は Web Function に置く。web と blog-api が Web Function で、同じ包み方と CloudFront の OAC をそのまま使えるため。費用とコールドスタートは dev に出してから測る（ログインの要求はキャッシュできないので、遅ければ見直す）
+- 2-1: `10_auth.sql` に `auth` スキーマと Better Auth の表を手で書いた。列は better-auth 1.7.32 の `getAuthTables`（passkey と、rate limit を DB に置く設定）を出力して揃えた。外部キーは付けず、名前は Better Auth の既定（camelCase）のまま。手元の PostgreSQL に `migrate` と、apps/auth 用のロール（`auth_app`）への `grant --schema auth` を流して通した。`dsql-cli grant` は `--role` と `--schema` を最初から受け付けるので、手を入れなかった
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
