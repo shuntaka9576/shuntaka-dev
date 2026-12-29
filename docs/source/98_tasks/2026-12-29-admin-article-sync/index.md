@@ -281,8 +281,8 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
 
 6. （2026-12-29 済）custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
 
-7. `https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
-8. （2026-12-29 済。同期まで。画面での表示はログインの後）dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
+7. （2026-12-29 済）`https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
+8. （2026-12-29 済）dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
 9. 「要検証」の残りと、Phase 1〜4 の「確かめる」を dev で確かめる
 
 prd（dev で確かめてから。どれも本番の操作）
@@ -406,3 +406,5 @@ prd（dev で確かめてから。どれも本番の操作）
 - dev の記事リポジトリ（articles-v2）に、作ったサンプルの `materials/20261229-sample/`（Markdown、HTML、LFS の PNG と PDF。`.gitattributes` は本番の記事リポジトリと同じ）を push した。Event Function は `Materials sync complete: uploaded=4, failed=0` で、CloudFront の `/materials/20261229-sample/*` を消した。バケットの PNG と PDF はポインタではなく本体で（先頭のバイトと大きさを確かめた）、Markdown から `README.md.html` ができ、`.index.json` は push のコミットを指し、ロックは残っていない。README だけを変えた 2 回目の push は `uploaded=1, unchanged=3` で、LFS のファイルを取り直さなかった
 - 同じ push で、`article_sync_states` に `blog_api` が書けた（5-4 の GRANT が効いている）。dev の DB にある 137 件の記事のうち、articles-v2 に無い 132 件が `removed` になった。取り込みは記事を消さない設計で、137 件はすべて残っている
 - 残り。ブラウザで `/admin` にログインし（dev の Basic 認証と GitHub のアカウントが要る）、パスキーと、`/admin/materials` での表示（HTML のスクリプト、PDF、画像）を確かめる。SSM の値を読む custom resource のロググループの削除は承認待ち
+- 利用者が dev でブラウザから確かめた。GitHub でログインでき（apps/auth が `auth_app` で DSQL に繋がった）、パスキーを足し、`/admin/materials` でサンプルを開けた。パスキーは GitHub でログインしたあと `account` で足すもので、ログイン画面のパスキーのボタンは、まだ 1 つも無いと使えない（利用者が最初そこで迷った）
+- dev で materials が動くところまで（このブランチのゴール）を終えた。残りは、SSM の値を読む custom resource の dev のロググループの削除（auto mode の確認で止まり、利用者の判断待ち）と、prd の手順
