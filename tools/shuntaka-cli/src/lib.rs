@@ -5,6 +5,7 @@
 //! article list, the pc / mobile toggle, the table of contents and Mermaid.
 pub mod articles;
 pub mod assets;
+mod css;
 pub mod images;
 mod render;
 mod server;
@@ -32,7 +33,8 @@ pub struct Config {
     pub images_dir: Option<PathBuf>,
     /// 0 picks an ephemeral port
     pub port: u16,
-    /// shuntaka-dev checkout. When set, globals.css and static/ are read from it on every request
+    /// shuntaka-dev checkout. When set, globals.css (compiled with bun when it changes) and static/
+    /// are read from it on every request
     pub root: Option<PathBuf>,
 }
 
