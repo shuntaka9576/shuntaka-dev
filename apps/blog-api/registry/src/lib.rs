@@ -3,16 +3,17 @@ use std::sync::Arc;
 use adapter::{
     database::ConnectionPool,
     repository::{
-        articles::ArticlesRepositoryImpl, health::HealthCheckRepositoryImpl,
-        users::UsersRepositoryImpl, users_articles::UsersArticlesRepositoryImpl,
+        article_sync_states::ArticleSyncStatesRepositoryImpl, articles::ArticlesRepositoryImpl,
+        health::HealthCheckRepositoryImpl, users::UsersRepositoryImpl,
+        users_articles::UsersArticlesRepositoryImpl,
     },
 };
 use infrastructure::images::cdn::CdnInvalidator;
 use infrastructure::images::store::ObjectStore;
 use infrastructure::lambda::EventInvoker;
 use kernel::repository::{
-    articles::ArticlesRepository, health::HealthCheckRepository, users::UsersRepository,
-    users_articles::UsersArticlesRepository,
+    article_sync_states::ArticleSyncStatesRepository, articles::ArticlesRepository,
+    health::HealthCheckRepository, users::UsersRepository, users_articles::UsersArticlesRepository,
 };
 
 /// Configuration for webhook processing
@@ -44,6 +45,7 @@ pub struct AppRegistry {
     users_articles_repository: Arc<dyn UsersArticlesRepository>,
     articles_repository: Arc<dyn ArticlesRepository>,
     users_repository: Arc<dyn UsersRepository>,
+    article_sync_states_repository: Arc<dyn ArticleSyncStatesRepository>,
     webhook_config: WebhookConfig,
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
@@ -61,12 +63,15 @@ impl AppRegistry {
         let users_articles_repository = Arc::new(UsersArticlesRepositoryImpl::new(pool.clone()));
         let articles_repository = Arc::new(ArticlesRepositoryImpl::new(pool.clone()));
         let users_repository = Arc::new(UsersRepositoryImpl::new(pool.clone()));
+        let article_sync_states_repository =
+            Arc::new(ArticleSyncStatesRepositoryImpl::new(pool.clone()));
 
         Self {
             health_check_repository,
             users_articles_repository,
             articles_repository,
             users_repository,
+            article_sync_states_repository,
             webhook_config,
             event_invoker,
             image_sync,
@@ -87,6 +92,10 @@ impl AppRegistry {
 
     pub fn users_repository(&self) -> Arc<dyn UsersRepository> {
         self.users_repository.clone()
+    }
+
+    pub fn article_sync_states_repository(&self) -> Arc<dyn ArticleSyncStatesRepository> {
+        self.article_sync_states_repository.clone()
     }
 
     pub fn webhook_config(&self) -> &WebhookConfig {

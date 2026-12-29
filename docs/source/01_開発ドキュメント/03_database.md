@@ -40,14 +40,17 @@ Aurora DSQL（PostgreSQL 16 互換）を stage ごとに 1 クラスタ置き、
 
 ## 表の一覧
 
-| 表                   | 中身                                            |
-| -------------------- | ----------------------------------------------- |
-| `users`              | 著者                                            |
-| `articles`           | 記事。本文の Markdown と、取り込み時に作る HTML |
-| `tags`               | タグ。`parent_tag_id` で 3 階層まで             |
-| `articles_tags`      | 記事と末端のタグの関連                          |
-| `tag_article_counts` | タグの絞り込みに出す記事数                      |
+| 表                    | 中身                                                        |
+| --------------------- | ----------------------------------------------------------- |
+| `users`               | 著者                                                        |
+| `articles`            | 記事。本文の Markdown と、取り込み時に作る HTML             |
+| `tags`                | タグ。`parent_tag_id` で 3 階層まで                         |
+| `articles_tags`       | 記事と末端のタグの関連                                      |
+| `tag_article_counts`  | タグの絞り込みに出す記事数                                  |
+| `article_sync_states` | 記事ごとの、最後の push の取り込みの状態（`/admin` が読む） |
 
 `articles.small_ogp` は記事ごとの X のカード設定。既存の行の `NULL` は `false` と同じ大きいカードとして扱う。API 更新前に `dsql-cli migrate` で `08_articles_small_ogp.sql` を適用する。既存記事の再取り込みは不要。
+
+`article_sync_states` は `09_article_sync_states.sql` で足した。表を足したので、`migrate` の後に `grant` を流し直す（`blog_api` の GRANT は流した時点の表にしか付かない）。設計は [/admin の管理画面](../98_tasks/2026-12-29-admin-article-sync/index.md)。
 
 TiDB にあった意味検索（`article_embedding_chunks`）、moments、管理画面（`admin_sessions`）、labs、web-todo の表は、機能ごと消したので移していない。移行前のダンプは `s3://p-st-lab-assets/backup/tidb/20261225/` に残している。TiDB のスキーマと ER 図は[バックナンバー](backnumber/2026-12-tidb/03_database.md)にある。

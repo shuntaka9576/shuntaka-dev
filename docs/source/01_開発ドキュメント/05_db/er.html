@@ -115,6 +115,29 @@
           </p>
         </article>
 
+        <article
+          class="er-table"
+          data-table="article_sync_states"
+          data-group="app"
+          style="left: 400px; top: 640px"
+        >
+          <h2>article_sync_states<small>記事の取り込みの状態</small></h2>
+          <ul>
+            <li class="pk" data-ref="users.user_id"><b>user_id</b><i>uuid</i></li>
+            <li class="pk" data-ref="articles.slug"><b>slug</b><i>varchar(255)</i></li>
+            <li><b>state</b><i>varchar(20)</i></li>
+            <li class="null"><b>result</b><i>varchar(20)</i></li>
+            <li><b>commit_sha</b><i>varchar(40)</i></li>
+            <li><b>received_at</b><i>timestamptz</i></li>
+            <li class="null"><b>imported_at</b><i>timestamptz</i></li>
+            <li class="null"><b>error</b><i>text</i></li>
+          </ul>
+          <p>
+            記事ごとの、最後の push の取り込みの状態（/admin が読む）。state は
+            importing・imported・failed・removed。取り込みに失敗した新しい記事は articles に行が無い
+          </p>
+        </article>
+
         <aside class="er-memo" style="left: 40px; top: 80px">
           <p><b>この図の前提</b></p>
           <ul>

@@ -449,6 +449,20 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
         row.map(Article::try_from).transpose()
     }
 
+    async fn list_slugs(&self, user_id: &UserId) -> Result<Vec<String>, anyhow::Error> {
+        let sql = "SELECT slug FROM articles WHERE user_id = $1 ORDER BY slug";
+        let slugs: Vec<(String,)> = observe_query(
+            "article_slugs_by_user",
+            sql,
+            sqlx::query_as(sql)
+                .bind(*user_id.as_uuid())
+                .fetch_all(&self.db.pool()),
+            |rows| i64::try_from(rows.len()).ok(),
+        )
+        .await?;
+        Ok(slugs.into_iter().map(|(slug,)| slug).collect())
+    }
+
     /// DSQL は楽観的同時実行制御で、同じ行を同時に書いたトランザクションはコミット時に
     /// 40001 で失敗する（同じ記事への Webhook が重なったときなど）。読み直しからやり直す
     async fn upsert_article(

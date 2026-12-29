@@ -38,6 +38,9 @@ pub trait ArticlesRepository: Send + Sync {
         slug: &str,
     ) -> Result<Option<Article>, anyhow::Error>;
 
+    /// 利用者の記事の slug をすべて返す（下書きも含む）。取り込みで、リポジトリから消えた記事を見つけるのに使う
+    async fn list_slugs(&self, user_id: &UserId) -> Result<Vec<String>, anyhow::Error>;
+
     /// Create or update an article
     async fn upsert_article(
         &self,

@@ -217,9 +217,9 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | #   | 項目                                                                      | 状態   | 終わった日時     | コミット  |
 | --- | ------------------------------------------------------------------------- | ------ | ---------------- | --------- |
 | 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済     | 2026-12-29 12:56 | `4d6fe40` |
-| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | 次で書く  |
-| 1-1 | `article_sync_states` の DDL                                              | 未着手 |                  |           |
-| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 未着手 |                  |           |
+| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | `8e4ed95` |
+| 1-1 | `article_sync_states` の DDL                                              | 済     | 2026-12-29 13:25 | 次で書く  |
+| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | 次で書く  |
 | 1-3 | 受付（Web Function）で `importing` を書く                                 | 未着手 |                  |           |
 | 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 未着手 |                  |           |
 | 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 未着手 |                  |           |
@@ -256,4 +256,7 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - materials の配信を決めた。`/materials/*` を CloudFront の署名付き Cookie で守り、Lambda@Edge は使わない。中のファイルは種類を問わず同じ仕組みで配信する。データ量を測り、LFS の転送枠を守るため、同期は変わったファイルだけ取ることにした
 - 実装を始めた（`feat/admin` ブランチ）。上の「実装」にチェックリストを置き、終わるごとにコミットと push をする
 - sandbox の iframe の中の要求に Cookie が付くかを、手元の小さなサーバーと headless Chrome で確かめた。iframe の `sandbox` 属性でも、応答ヘッダーの `Content-Security-Policy: sandbox` でも、中の `<img>` に付く Cookie は同じで、条件を満たすものだけが付いた。中の script の `fetch()` には何も付かなかった。`frame-ancestors 'self'` を足しても、同じオリジンのページの sandbox の iframe には出せた
+- 1-1、1-2: `09_article_sync_states.sql` と、記録のリポジトリ（`ArticleSyncStatesRepository`）を足した。書き込みはどれも、表の行の `received_at` が新しければ何もしない（`ON CONFLICT DO UPDATE ... WHERE`）。1 文ずつ DSQL の競合（40001）でやり直す。結合テストは手元の PostgreSQL 14（scratchpad に `initdb` したもの）に `dsql-cli migrate` を流して通した。dev の DSQL ではまだ流していない（AWS の認証が要るので人の作業に回す）
+- 最初、SELECT の SQL を `format!` で組んだら sqlx 0.9 の `SqlSafeStr`（静的な文字列しか受け付けない）で通らなかった。利用者で絞る版と全件の版を定数で 2 つ持つ形にした
+- ER 図（`05_db/er.html`）と、データベースの文書の表の一覧に `article_sync_states` を足した
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

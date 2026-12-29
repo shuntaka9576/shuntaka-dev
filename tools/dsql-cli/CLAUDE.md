@@ -29,7 +29,7 @@ bun run type-check  # tsc --noEmit
 - `src/import.ts` - 500 行か 2 MiB ごとのトランザクションで投入し、`tag_article_counts` を集計し直し、行数を照合する
 - `src/grant.ts` - DB ロールの作成、GRANT、`AWS IAM GRANT`
 - `src/export.ts`、`src/convert.ts` - 旧 DSQL → TiDB 移行と、DynamoDB → SQL 変換（過去の移行用）
-- `dsl/` - DSQL のスキーマ（01: schema、02-06: 表、07: インデックス）
+- `dsl/` - DSQL のスキーマ（01: schema、02-06: 表、07: インデックス、08 以降: 足した列と表）
 
 ## DSQL Constraints
 
