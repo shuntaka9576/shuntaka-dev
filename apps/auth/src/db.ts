@@ -2,7 +2,7 @@ import { DsqlSigner } from '@aws-sdk/dsql-signer';
 import pg from 'pg';
 import type { DatabaseConfig } from './config.js';
 
-// Better Auth の表は auth スキーマに置く（tools/dsql-cli/dsl/10_auth.sql）。接続時の search_path で選ぶ
+// Better Auth の表は auth スキーマに置く（tools/dsql-cli/dsl/10_auth_*.sql から 17_auth_indexes.sql）。接続時の search_path で選ぶ
 const SEARCH_PATH = '-c search_path=auth';
 
 /**

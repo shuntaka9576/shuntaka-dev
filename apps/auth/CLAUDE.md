@@ -9,7 +9,7 @@ shuntaka.dev のログイン（Better Auth）。Hono + Better Auth を Node.js 2
 - `src/db.ts` - `auth` スキーマへの接続（DSQL は IAM トークン）
 - `src/server.ts` - Web Function のエントリ。`bun run build` で `dist/index.mjs` にまとめる
 
-表の DDL は `tools/dsql-cli/dsl/10_auth.sql`（Better Auth の CLI は使わない。外部キーを含むため）。Better Auth の版を上げたら、`getAuthTables` の列と DDL を見比べる。
+表の DDL は `tools/dsql-cli/dsl/10_auth_schema.sql` から `17_auth_indexes.sql`（Better Auth の CLI は使わない。外部キーを含むため）。Better Auth の版を上げたら、`getAuthTables` の列と DDL を見比べる。
 
 ## Commands
 

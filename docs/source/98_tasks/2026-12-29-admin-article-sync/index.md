@@ -219,26 +219,26 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 
 Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごとにコミットして push し、そのコミットをこの表に書く（コミットは自分のハッシュを持てないので、次のコミットで書き足す）。人の作業（SSM への秘密の値の登録、dev の DB への `migrate` と `grant`、OAuth App の作成、デプロイ）は最後にまとめて、下の「人がやること」に書く。
 
-| #   | 項目                                                                      | 状態   | 終わった日時     | コミット                        |
-| --- | ------------------------------------------------------------------------- | ------ | ---------------- | ------------------------------- |
-| 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済     | 2026-12-29 12:56 | `4d6fe40`                       |
-| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | `8e4ed95`                       |
-| 1-1 | `article_sync_states` の DDL                                              | 済     | 2026-12-29 13:25 | `adabdcc`                       |
-| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | `adabdcc`                       |
-| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | `5303154`                       |
-| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | `5303154`                       |
-| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | `051d97f`                       |
-| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | `ae70ea3`                       |
-| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済     | 2026-12-29 13:38 | `ea6c634`                       |
-| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済     | 2026-12-29 14:36 | `b6a7a37`                       |
-| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済     | 2026-12-29 14:55 | `5025610`                       |
-| 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済     | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
-| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | `8cfc4f2`                       |
-| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | `cadaa27`                       |
-| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済     | 2026-12-29 15:21 | `ae44ae2`                       |
-| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済     | 2026-12-29 15:38 | `0d9fe0d`                       |
-| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |                                 |
-| 5-2 | 人がやることをまとめる                                                    | 済     | 2026-12-29 15:43 | 次で書く                        |
+| #   | 項目                                                                      | 状態                             | 終わった日時     | コミット                        |
+| --- | ------------------------------------------------------------------------- | -------------------------------- | ---------------- | ------------------------------- |
+| 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済                               | 2026-12-29 12:56 | `4d6fe40`                       |
+| 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済                               | 2026-12-29 13:05 | `8e4ed95`                       |
+| 1-1 | `article_sync_states` の DDL                                              | 済                               | 2026-12-29 13:25 | `adabdcc`                       |
+| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済                               | 2026-12-29 13:25 | `adabdcc`                       |
+| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済                               | 2026-12-29 13:25 | `5303154`                       |
+| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済                               | 2026-12-29 13:25 | `5303154`                       |
+| 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済                               | 2026-12-29 13:34 | `051d97f`                       |
+| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済                               | 2026-12-29 13:35 | `ae70ea3`                       |
+| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済                               | 2026-12-29 13:38 | `ea6c634`                       |
+| 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済                               | 2026-12-29 14:36 | `b6a7a37`                       |
+| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済                               | 2026-12-29 14:55 | `5025610`                       |
+| 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済                               | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
+| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済                               | 2026-12-29 15:06 | `8cfc4f2`                       |
+| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済                               | 2026-12-29 15:11 | `cadaa27`                       |
+| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済                               | 2026-12-29 15:21 | `ae44ae2`                       |
+| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済                               | 2026-12-29 15:38 | `0d9fe0d`                       |
+| 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | 次で書く                        |
+| 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                       |
 
 ### 人がやること
 
@@ -262,7 +262,7 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
    unset KEY
    ```
 
-4. dev の DSQL に表とスキーマを足し（`09_article_sync_states.sql`、`10_auth.sql`）、`blog_api` の GRANT を流し直す（足した表に付けるため）
+4. dev の DSQL に表とスキーマを足し（`09_article_sync_states.sql` と、`10_auth_schema.sql` から `17_auth_indexes.sql`）、`blog_api` の GRANT を流し直す（足した表に付けるため）
 
    ```bash
    cd tools/dsql-cli
@@ -364,4 +364,8 @@ prd（dev で確かめてから。どれも本番の操作）
 - 手順を書いていて、手元のポートがぶつかっているのに気づいた。apps/auth の既定（43004）は docs（Sphinx）の既定と同じで、apps/auth が読む `PORT` は手元の `.env.local` で blog-api のポート（43003）に使っている。apps/auth は `AUTH_PORT`（既定 43006）で待ち受けるようにし、`.config/wt.toml`（worktree ごとの採番）、`bun run port`、ポートの表に足した
 - ルートの `bun run dev`（turbo）は apps/auth の `dev` も起動する。`apps/auth/.env.local` が無い環境では設定が足りずに落ち、turbo がほかの dev サーバーまで止めてしまうので、設定が無ければ起動せずに正常に終わるようにした
 - 4-3 の push も pre-push の cspell で落ちた（5-2 で書いていた openssl のオプション名）。LFS の段（`git lfs pre-push`）が走っているのを見て lint が終わったと思い込み、作業ツリーに書き始めていた。lefthook は lint と LFS の段を並べて走らせる。push の間は、`turbo run lint` が終わるまで作業ツリーに書かない。openssl の語は cspell の辞書に足した
+- 5-1: 全ワークスペースのテスト（`bun run test`）で、dsql-cli のテストが落ちた。`dsl/` の各ファイルは索引のファイルを除いて 1 ファイル 1 文という決まりがあり、2-1 の `10_auth.sql` が 12 文を持っていた。2-1 では手元の PostgreSQL への `migrate` だけを確かめ、dsql-cli のテストを流していなかった（pre-push の lint には入っていない）。`app` スキーマと同じ形に、`10_auth_schema.sql` から `16_auth_rate_limit.sql`（1 表 1 ファイル）と `17_auth_indexes.sql` に分けた。分ける前と後で文が同じことと、空の DB に `migrate` が通ることを確かめた
+- データベースの文書（`03_database.md`）に、`auth` スキーマの表の一覧と `auth_app` ロールが無かったので足した（2-1 で書き漏らしていた）。ER 図は `app` スキーマだけのまま
+- 5-1 の結果: `bun run lint`（vp lint、cspell、型、clippy）と `bun run test`（CDK 27、blog-api、web 88、apps/auth、dsql-cli 21、markdown-wasm、shuntaka-cli）が通った。web は `/admin` を有効にしたビルドと無効のビルド（prd と同じ）の両方が通り、無効のビルドでは `/admin` の下が `noindex` 付きの 404 になった。apps/auth のバンドル（3.6 MB）も作れた。画面は 2-4、3-3、4-3 で headless Chrome で確かめた
+- dev の `cdk synth` は流していない。web のビルドが dev の API（Basic 認証の後ろ）を読み、その合言葉を AWS から取るので、AWS にログインしてから行う（「人がやること」の 5 のデプロイで synth も走る）。synth が中で作る成果物（web、apps/auth、blog-api）は上で個別に確かめ、テンプレートは CDK のテスト（cdk-nag を含む）で確かめている
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
