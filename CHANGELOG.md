@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1229.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.8...2026.1229.0) - 2026-12-29
+
+- fix: cross-build shuntaka CLI for aarch64-apple-darwin on macos-26-intel by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/981
+- feat: add /admin (login, article sync state, materials) and manage DSQL permissions in CDK by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/983
+
 ## [2026.1228.8](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.7...2026.1228.8) - 2026-12-28
 
 - fix: share production CSS with the preview and narrow the inline code margin by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/978
