@@ -210,10 +210,10 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 ## 要検証
 
 - [x] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）。2026-12-29 に headless Chrome で確かめた。sandbox の文書の中の要求に付く Cookie には条件があり、それに合わせて発行する。`fetch()` には Cookie が付かない
-- [ ] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。GitHub Actions の `GITHUB_TOKEN` もインストールトークンで、`actions/checkout` の `lfs: true` は通るので、取れる見込み
+- [x] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。2026-12-29 に dev で取れた（PNG と PDF が実体で S3 に入った）
 - [ ] dev で、apps/auth がクライアントの IP を `CloudFront-Viewer-Address` から読めている（Better Auth の rate limit の警告が出ず、`account` のセッションに自分の IP が出る）。`/api/auth/*` の origin request policy（AllViewerExceptHostHeader）が、このヘッダーを渡す前提
 - [ ] iPhone の Safari で、materials の HTML と md の中の図が出る（sandbox の文書の中の要求に Cookie が付く）。Chrome は 0-2 で確かめた。出なければ「新しいタブで開く」でも同じなので、Cookie の発行の条件を見直す
-- [ ] dev で、記事リポジトリの LFS の PDF がポインタではなく実体で S3 に入り、`/admin/materials` で開ける。2 回目の push で、変わっていない LFS のファイルを取りに行かない（Event Function のログの `unchanged`）
+- [x] dev で、記事リポジトリの LFS の PDF がポインタではなく実体で S3 に入り、`/admin/materials` で開ける。2 回目の push で、変わっていない LFS のファイルを取りに行かない（Event Function のログの `unchanged`）。2026-12-29 に確かめた（S3 と 2 回目のログは Claude、画面は利用者）
 
 ## 実装（`feat/admin` ブランチ）
 
@@ -241,10 +241,13 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                          |
 | 5-3 | クロスレビュー（agy と Claude のサブエージェント）の指摘を直す            | 済                               | 2026-12-29 16:56 | `21fd0a9` `9dca753` `d714901` と次 |
 | 5-4 | DSQL の DB ロールと GRANT、IAM ロールとの対応付けを CDK に移す            | 済（dev にデプロイ済み）         | 2026-12-29 18:45 | `b616b9c`                          |
+| 5-5 | 「人がやること」に prd の手順を足す                                       | 済                               | 2026-12-29 19:40 | 次のコミットで書く                 |
 
 ### 人がやること
 
-dev で materials まで動かす手順。上から順に行う。秘密の値と許可する利用者は SSM にだけ置き、ここにもリポジトリにも書かない。コマンドの `DSQL_CLUSTER_ENDPOINT` は[環境構築](../../01_開発ドキュメント/01_development.md)の「DB セットアップ」と同じもの。DB の GRANT は手で流さない（5-4。デプロイで custom resource が流す）。
+#### dev
+
+dev で materials まで動かした手順（2026-12-29 に 1〜8 を済ませた。記録として残す）。上から順に行う。秘密の値と許可する利用者は SSM にだけ置き、ここにもリポジトリにも書かない。コマンドの `DSQL_CLUSTER_ENDPOINT` は[環境構築](../../01_開発ドキュメント/01_development.md)の「DB セットアップ」と同じもの。DB の GRANT は手で流さない（5-4。デプロイで custom resource が流す）。
 
 1. dev の AWS にログインし、`STAGE_NAME=dev` と `PREFIX=d` を置く
 2. （2026-12-29 済）dev 用の GitHub の OAuth App を作る（GitHub Settings → Developer settings → OAuth Apps）。Homepage URL は `https://<dev の fqdn>`、Authorization callback URL は `https://<dev の fqdn>/api/auth/callback/github`。Client secret を作る
@@ -272,26 +275,81 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
    ```
 
 5. （2026-12-29 済。GitHub Actions の Deploy を `feat/admin` で手動実行）dev にデプロイする。このデプロイで、custom resource が `blog_api` の GRANT を流し直し（足した表に付ける）、`auth_app` を作って `auth` の表を与え、apps/auth の実行ロールに対応付ける。admin で繋ぐ権限（`dsql:DbConnectAdmin`）を持つ Lambda が増えるので、出す前に `cdk diff` で IAM の変更を見る。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
-   デプロイの後、SSM の値を読む custom resource の Lambda のロググループを消す。このブランチより前の版は、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた（5-3）。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
+   デプロイの後、SSM の値を読む custom resource の Lambda のロググループを消す（dev は 2026-12-29 時点で未。Claude からの削除は auto mode の確認で止まり、利用者の判断待ち）。このブランチより前の版は、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた（5-3）。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
 
    ```bash
    for g in $(aws logs describe-log-groups --log-group-name-prefix /aws/lambda/${PREFIX}-st-main-AWS679f53fac \
      --query 'logGroups[].logGroupName' --output text); do aws logs delete-log-group --log-group-name "$g"; done
    ```
 
-6. （2026-12-29 済）custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
+6. （2026-12-29 済）custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`${PREFIX}-st-main-DsqlAccessLogs…`）に出る（認証トークンは出さない）。手で GRANT は流さない
 
 7. （2026-12-29 済）`https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
 8. （2026-12-29 済）dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
 9. 「要検証」の残りと、Phase 1〜4 の「確かめる」を dev で確かめる
 
-prd（dev で確かめてから。どれも本番の操作）
+#### prd
 
-1. リリース PR をマージする前に、prd でも上の 4 の `migrate` を流す（`article_sync_states` と `auth` スキーマ。今の prd のコードには影響しない）。流していないと、リリースのデプロイは custom resource で失敗して元に戻る。リリースのデプロイで、custom resource が prd の `blog_api` の GRANT を流し直す（admin を有効にする前は `auth_app` は作らない）
-2. prd 用の OAuth App を作り（callback は `https://shuntaka.dev/api/auth/callback/github`）、prd の SSM に上の 3 と同じ 6 つを置く。鍵の組は dev と分ける
-3. `iac/aws/lib/config.ts` の prd の `admin.enabled` を `true` にする PR を出し、tagpr のリリース PR で出す
-4. 3 のデプロイで custom resource が `auth_app` を作って対応付ける。上の 6 で結果を見て、7 を `https://shuntaka.dev/admin` で行う。`/admin` の下と `/materials/*` が検索に出ないこと（`X-Robots-Tag` と robots.txt）を確かめる
-5. このブランチが prd に出たら、上の 5 の後のロググループの削除を prd（`PREFIX=p`）でも行う。admin を有効にする前でも、既存の秘密の値はそこに書かれていた
+本番に出す手順。どれも本番の操作なので、利用者が行う。秘密の値と許可する利用者は prd の SSM にだけ置き、ここにもリポジトリにも書かない。DB の GRANT は手で流さない（デプロイで custom resource が流す）。
+
+dev と違うところ。
+
+| 項目                             | dev                                                         | prd                                                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| サイト                           | `shuntaka.me`。全体が Basic 認証の後ろ                      | `shuntaka.dev`。Basic 認証は無い。`/admin` と `/api/auth/*` は誰でも開け、ログインは許可リストで絞る。`/admin` と `/materials/` は robots.txt の disallow と `X-Robots-Tag: noindex` |
+| スタック、`STAGE_NAME`、`PREFIX` | `d-st-main`、`dev`、`d`                                     | `p-st-main`、`prd`、`p`                                                                                                                                                              |
+| 出し方                           | `feat/admin` を GitHub Actions の Deploy で手動実行した     | main にマージし、tagpr のリリース PR をマージすると `deploy-prd`（stack all）が動く。GitHub の prd の環境に承認の待ちは無い                                                          |
+| 記事リポジトリと materials       | articles-v2 の `materials/`。サンプルの 4 ファイル          | article リポジトリの `shuntaka-dev/materials/`（`.gitattributes` は資料のフォルダごと）。数百のファイルと、数百 MB の LFS がある                                                     |
+| DB                               | 移行したデータ。articles-v2 に無い記事が `removed` になった | 本番のデータ。`blog_api` の対応付けは、CDK に移す前の dsql-cli の `grant`（DSQL への移行、`87e119d`）で付けたはず。中身は準備の 3 で読む                                             |
+| `admin.enabled`                  | true                                                        | false。下のリリース 2 で true にする                                                                                                                                                 |
+
+順番。admin を有効にするまでを 2 回のリリースに分ける。1 回目で blog-api と DB の権限の変更を、2 回目で admin を出す。失敗したときに、どちらの変更が原因かを分けるため。
+
+準備（リリース 1 の前）
+
+1. `feat/admin` の PR を main にマージする。main への push で dev にも出る（dev は同じ版）。tagpr のリリース PR に入るので、そのリリース PR はまだマージしない
+2. prd の AWS にログインし、`STAGE_NAME=prd` と `PREFIX=p` を置く。prd の DSQL に表とスキーマを足す（dev の 4 と同じ `migrate`。`09_article_sync_states.sql` と `10_auth_schema.sql` から `17_auth_indexes.sql`）。今の prd のコードはこれらの表を使わないので、影響しない。流していないと、リリースのデプロイは custom resource で失敗して元に戻る
+3. prd の `blog_api` の対応付けを、読むだけで確かめる。`p-st-main` の 2 つの実行ロール（`BlogAPIWebApiLambdaServiceRole…` と `BlogAPIWebFunctionExecutionRole…`）以外があれば、リリース 1 のデプロイで外れる（custom resource は、スタックの実行ロールだけにする）
+
+   ```bash
+   HOST=$(aws ssm get-parameter --name /prd/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text)
+   PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --region ap-northeast-1) PGSSLMODE=require \
+     psql -h "$HOST" -U admin -d postgres -c "SELECT pg_role_name, arn FROM sys.iam_pg_role_mappings ORDER BY 1, 2"
+   ```
+
+リリース 1（admin は無効のまま）
+
+4. tagpr のリリース PR をマージする。`deploy-prd` で次が入る
+   - blog-api の新しい版（取り込みの状態を `article_sync_states` に書く。admin の API は Cookie の鍵が無いので 503 を返す）
+   - custom resource（`DsqlAccess`）。prd のクラスタに admin で繋ぐ権限（`dsql:DbConnectAdmin`）を持つ Lambda が増える。`blog_api` の GRANT を流し直し、`article_sync_states` に権限が付く。`auth_app` はまだ作らない
+   - SSM の値を読む custom resource が、応答をログに書かなくなる
+   - `/admin` は 404 のまま（`NEXT_PUBLIC_ADMIN_ENABLED` は入らない）
+5. 確かめる。CloudFormation で `DsqlAccessBlogApiAccess…` が成功している。流した SQL はロググループ `p-st-main-DsqlAccessLogs…` に出る。公開サイトが今までどおり開ける。article リポジトリに push したあと、記事の取り込みが成功し、`article_sync_states` に行が入る
+6. SSM の値を読む custom resource のロググループを消す（dev の 5 の後と同じコマンドを `PREFIX=p` で）。今までの版が、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
+
+有効化の準備
+
+7. prd 用の GitHub の OAuth App を作る。Homepage URL は `https://shuntaka.dev`、Authorization callback URL は `https://shuntaka.dev/api/auth/callback/github`。Client secret を作る。dev の OAuth App は使い回さない
+8. prd の SSM に 6 つの値を置く（dev の 3 と同じコマンドを `STAGE_NAME=prd` で）。Better Auth の鍵と、署名付き Cookie の鍵の組は、dev と別に作る。許可する利用者は prd で決める。置く前に 9 を出すと、main のデプロイが失敗する
+
+リリース 2（admin を有効にする）
+
+9. `iac/aws/lib/config.ts` の prd の `admin.enabled` を `true` にする PR を出し、main にマージして、tagpr のリリース PR をマージする。`deploy-prd` で次が入る
+   - apps/auth（Web Function）、CloudFront の key group と `/api/auth/*`、`/api/admin/*`、`/materials/*` の behavior、materials のバケット
+   - custom resource が `auth_app` を作り、`auth` の表を与え、apps/auth の実行ロールに対応付ける
+   - apps/web は `/admin` を出すようにビルドし直す
+10. 確かめる。CloudFormation で `DsqlAccessAuthAppAccess…` が成功している。`https://shuntaka.dev/admin` で GitHub でログインする。`account` でパスキーを足し（パスキーは GitHub でログインしたあとに足す。ログイン画面のパスキーのボタンは、まだ 1 つも無いと使えない）、ログアウトしてパスキーでログインし直す。ログインせずに開くと、`/materials/…` と `/api/admin/…` は 403 になる。`/admin` の応答に `X-Robots-Tag: noindex` が付き、robots.txt が `/admin` と `/materials/` を disallow している
+11. materials を初めて同期する。materials の同期は article リポジトリへの push のたびに走るので、何か 1 つ push する（materials を変えなくてよい）。Event Function のログ（`/aws/lambda/p-st-blog-api`）の `Materials sync complete` が `failed=0` になり、`/admin/materials` で資料が開ける。もう 1 度 push して、`unchanged` が全件になる（LFS を取り直さない）
+12. articles の画面で、記事の状態が出る。DB にあって article リポジトリに無い記事は「削除」と出る（取り込みは記事を消さない）
+
+prd で、まだ確かめていないこと。
+
+- 初めての同期の大きさ。dev は 4 ファイルだったが、prd は数百のファイルと数百 MB の LFS を 1 回の Event Function（15 分、1024 MB）で取ってくる。1 ファイルの上限（100 MB）は超えない。同時に取るのは 4 ファイルまで。時間が足りないと、manifest を書く前に終わるので、次の push で最初からやり直しになる。GitHub の LFS の帯域も、最初の同期で使う
+- prd では `/api/auth/*` が Basic 認証の後ろに無い。Better Auth の rate limit と、クライアントの IP（`CloudFront-Viewer-Address`）の読み取りは、dev でも確かめていない（要検証）
+- iPhone の Safari での、materials の HTML と md の中の図（要検証）
+- 実際の DSQL での `AWS IAM REVOKE`。dev では外す対応付けが無く、流れていない。prd の 3 で外れるものが無ければ、prd でも流れない
+- custom resource の削除とロールバック。実際の環境ではまだ起きていない（削除では何もしない設計）
+- prd の DB にあって article リポジトリに無い記事の数（12 で「削除」と出る数）
 
 ## 作業ログ
 
@@ -408,3 +466,4 @@ prd（dev で確かめてから。どれも本番の操作）
 - 残り。ブラウザで `/admin` にログインし（dev の Basic 認証と GitHub のアカウントが要る）、パスキーと、`/admin/materials` での表示（HTML のスクリプト、PDF、画像）を確かめる。SSM の値を読む custom resource のロググループの削除は承認待ち
 - 利用者が dev でブラウザから確かめた。GitHub でログインでき（apps/auth が `auth_app` で DSQL に繋がった）、パスキーを足し、`/admin/materials` でサンプルを開けた。パスキーは GitHub でログインしたあと `account` で足すもので、ログイン画面のパスキーのボタンは、まだ 1 つも無いと使えない（利用者が最初そこで迷った）
 - dev で materials が動くところまで（このブランチのゴール）を終えた。残りは、SSM の値を読む custom resource の dev のロググループの削除（auto mode の確認で止まり、利用者の判断待ち）と、prd の手順
+- 5-5: 「人がやること」に prd の手順を足した（dev の手順は記録として残した）。今の設定（`config.ts` の prd、tagpr の `deploy-prd`、GitHub の prd の環境に承認が無いこと）と、dev の結果から書いた。admin を出すまでを 2 回のリリースに分けた。1 回目は blog-api と DSQL の権限、2 回目は admin。prd の materials は数百のファイルと数百 MB の LFS があり、初めての同期が 15 分に収まるかは確かめていない。「要検証」のうち、LFS の batch API と dev の LFS の PDF を確かめ済みにした。AWS と DB には触れていない
