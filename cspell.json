@@ -498,8 +498,10 @@
     "zipf",
     "zizmor",
     "zstd",
-    "zzit"
+    "zzit",
+    "upserts"
   ],
   "flagWords": [],
-  "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"]
+  "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"],
+  "ignoreRegExpList": ["`[0-9a-f]{7,40}`"]
 }

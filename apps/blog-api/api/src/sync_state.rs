@@ -209,7 +209,7 @@ mod tests {
         );
         assert_eq!(article_slug("articles", "articles/sub/hello.md"), None);
         assert_eq!(article_slug("articles", "articles/hello.png"), None);
-        assert_eq!(article_slug("articles", "articlesx/hello.md"), None);
+        assert_eq!(article_slug("articles", "articles-old/hello.md"), None);
         assert_eq!(article_slug("articles", "images/hello.md"), None);
         assert_eq!(article_slug("articles", "articles/.md"), None);
     }

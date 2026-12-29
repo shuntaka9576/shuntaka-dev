@@ -269,4 +269,5 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - Better Auth の `useSecureCookies` は Cookie の名前に `__Secure-` を足すので、`__Host-` にするために使わず、接頭辞と属性で付けた
 - 2-3: CDK に `AdminAuthConstruct`（apps/auth の Web Function と、署名付き Cookie の公開鍵と key group）を足し、CloudFront に `/api/auth/*` と `/api/admin/*` の behavior を `/api/*` より前に足した。dev ではどちらも Basic 認証の関数の後ろに置く。秘密の値は SSM SecureString をデプロイのときに読み（blog-api と同じ形。読み取りの関数を `lib/ssm-secure.ts` に切り出した）、公開鍵は SSM の String から CloudFormation のパラメータで読む
 - ステージの設定に `admin.enabled` を足し、dev だけ `true` にした。SSM に値が無いまま有効にすると main のデプロイが失敗するので、prd は dev で確かめてから有効にする。無効なステージには何も足さないことをテストで確かめた
+- push が 2 回、pre-push の lint（cspell）で失敗していた。`git push | tail` にしていたので終了コードが隠れ、気づくのが遅れた。`upserts` と、文書の表のコミットのハッシュ（`adabdcc` のように英字だけになるもの）が辞書に無かった。`upserts` を辞書に足し、cspell の設定にバッククォートで囲んだ 16 進のハッシュを読み飛ばす規則を足した。以後の push は終了コードを見る
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
