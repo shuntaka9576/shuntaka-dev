@@ -6,7 +6,8 @@ import { BaseLayout } from '@/components/BaseLayout';
 import { ArticleJsonLd } from '@/components/JsonLd';
 import { TableOfContents } from '@/components/TableOfContents';
 import { getCachedArticleBySlug, getCachedArticles } from '@/lib/cachedApi';
-import { SITE_OG_IMAGE, SITE_URL, USER_NAME } from '@/lib/constants';
+import { SITE_URL, USER_NAME } from '@/lib/constants';
+import { chooseOgp } from '@/lib/ogp';
 
 export async function generateStaticParams() {
   // Cache Components のビルド検証用に最新記事だけ生成し、残りは初回アクセス時に生成する
@@ -29,7 +30,8 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
     return { title: 'Article Not Found' };
   }
 
-  const ogImage = article.thumbnail?.trim() || (article.smallOgp ? SITE_OG_IMAGE : article.ogpUrl);
+  // 画像とカードの大きさの決まりは /admin の OGP のプレビューと共通（lib/ogp.ts）
+  const { card, image: ogImage } = chooseOgp(article);
 
   return {
     title: article.title,
@@ -49,7 +51,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       images: [{ url: ogImage }],
     },
     twitter: {
-      card: article.smallOgp ? 'summary' : 'summary_large_image',
+      card,
       images: [ogImage],
     },
   };

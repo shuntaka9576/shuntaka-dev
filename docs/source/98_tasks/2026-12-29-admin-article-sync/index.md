@@ -227,9 +227,9 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | `ae70ea3`                       |
 | 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済     | 2026-12-29 13:38 | `ea6c634`                       |
 | 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済     | 2026-12-29 14:36 | `b6a7a37`                       |
-| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済     | 2026-12-29 14:55 | 次で書く                        |
+| 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済     | 2026-12-29 14:55 | `5025610`                       |
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済     | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
-| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 未着手 |                  |                                 |
+| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | 次で書く                        |
 | 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 未着手 |                  |                                 |
 | 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 未着手 |                  |                                 |
 | 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 未着手 |                  |                                 |
@@ -284,4 +284,12 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 3-2: CloudFront の `/api/admin/*` の behavior は 2-3 で入れてあった（key group、GET と HEAD だけ、`/api/*` より前）
 - 手元で通しで確かめた: apps/auth が SHA256 で署名した Cookie を、blog-api が公開鍵で確かめて 200 を返す。下書きと取り込み中の行も一覧に出る。`CloudFront-Signature` を消すと 403。Cookie なしの curl も 403。DB の結合テスト（手元の PostgreSQL）に、slug での取得と一覧を足した
 - 手元の apps/auth は、next dev の rewrites を通るとクライアントの IP が分からず、Better Auth が「rate limit を 1 つの箱で数える」と警告した。CloudFront を通る dev では `X-Forwarded-For` が付くはずなので、dev で警告が消えることを確かめる（要検証に足す）
+- 5 回目の push は「リモートのブランチが動いた」で弾かれた。その前に `&` で裏に回した push が、止まったように見えて実は終わっていた。push は必ずバックグラウンドのタスクとして 1 本だけ流す
+- 3-3: `/admin` の articles を作った。一覧（絞り込み、並べ替え、進行中の取り込みのまとめ）と、押した記事だけの本文のプレビュー、OGP のプレビュー（X のカードを PC と mobile の幅で）、記事ページへの反映の確かめ。状態の決まり、並べ替え、絞り込み、読み直しの間隔は `apps/web/src/lib/admin/articles.ts` にまとめて単体テストを書いた
+- OGP の画像とカードの大きさの決まりを `apps/web/src/lib/ogp.ts` に切り出し、記事ページの `generateMetadata` もそれを使うようにした（ずれないように）
+- 反映の確かめ: 記事ページを取り、JSON-LD の `dateModified` を見つけたところで読むのをやめ、API の `updated_at` と時刻で比べる。確かめた版は覚えておき、同じ版をもう一度は取りに行かない（最初は 15 秒ごとに取り続けていたので直した）
+- `/api/admin/*` が 403 なら、署名付き Cookie を取り直して 1 回だけやり直す
+- 記事のプレビューは記事ページの `.article-content` をそのまま使う。目次の幅を引いた幅になっていたので、`/admin` の中だけ枠いっぱいに広げた
+- 手元で確かめた（headless Chrome）: 一覧に下書き、失敗、止まった取り込み（15 分を過ぎた行）が出る。押した記事の本文だけを読み（一覧を読んだ時点では本文の API を呼ばない）、失敗の理由と「前の版」の注記が出る。OGP は small_ogp の記事で小さいカードとサイト共通の画像になる。「失敗」の絞り込みで失敗と止まった行だけが残る。`updated_at` を変えると、次の一覧の読み直しで記事ページを 1 回だけ確かめる
+- やらなかったこと: 見出し行の GitHub へのリンク（画面が記事リポジトリの名前を知らない。必要になったら blog-api が返す）、公開をやめた記事の 404 での確かめ（下書きとして出る）
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する
