@@ -236,13 +236,61 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | `8cfc4f2`                       |
 | 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | `cadaa27`                       |
 | 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済     | 2026-12-29 15:21 | `ae44ae2`                       |
-| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済     | 2026-12-29 15:38 | 次で書く                        |
+| 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 済     | 2026-12-29 15:38 | `0d9fe0d`                       |
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |                                 |
-| 5-2 | 人がやることをまとめる                                                    | 未着手 |                  |                                 |
+| 5-2 | 人がやることをまとめる                                                    | 済     | 2026-12-29 15:43 | 次で書く                        |
 
 ### 人がやること
 
-5-2 で書く。
+dev で materials まで動かす手順。上から順に行う。秘密の値と許可する利用者は SSM にだけ置き、ここにもリポジトリにも書かない。コマンドの `role_arn` と `DSQL_CLUSTER_ENDPOINT` は[環境構築](../../01_開発ドキュメント/01_development.md)の「DB セットアップ」と同じもの。
+
+1. dev の AWS にログインし、`STAGE_NAME=dev` と `PREFIX=d` を置く
+2. dev 用の GitHub の OAuth App を作る（GitHub Settings → Developer settings → OAuth Apps）。Homepage URL は `https://<dev の fqdn>`、Authorization callback URL は `https://<dev の fqdn>/api/auth/callback/github`。Client secret を作る
+3. SSM に 6 つの値を置く。名前は `iac/aws/lib/config.ts` の `ssm.admin`。秘密の値は作ってそのまま置き、画面にもファイルにも残さない
+
+   ```bash
+   P=/${STAGE_NAME}/shuntaka/admin
+   aws ssm put-parameter --name $P/better-auth-secret --type SecureString --value "$(openssl rand -base64 32)"
+   aws ssm put-parameter --name $P/github-client-id --type String --value <Client ID>
+   read -rs SECRET && aws ssm put-parameter --name $P/github-client-secret --type SecureString --value "$SECRET"; unset SECRET
+   # ログインを許す利用者。形は apps/auth の ALLOWED_GITHUB_IDS（src/config.ts）
+   aws ssm put-parameter --name $P/allowed-github-ids --type String --value <許可する利用者>
+   # 署名付き Cookie の鍵の組。ファイルに書かずに作る
+   KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048)
+   aws ssm put-parameter --name $P/cdn-cookie-private-key --type SecureString --value "$KEY"
+   aws ssm put-parameter --name $P/cdn-cookie-public-key --type String --value "$(printf '%s\n' "$KEY" | openssl pkey -pubout)"
+   unset KEY
+   ```
+
+4. dev の DSQL に表とスキーマを足し（`09_article_sync_states.sql`、`10_auth.sql`）、`blog_api` の GRANT を流し直す（足した表に付けるため）
+
+   ```bash
+   cd tools/dsql-cli
+   bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
+   bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT \
+     --iam-role-arn "$(role_arn BlogAPIWebApiLambdaServiceRole)" \
+     --iam-role-arn "$(role_arn BlogAPIWebFunctionExecutionRole)"
+   ```
+
+5. dev にデプロイする。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
+6. apps/auth の実行ロールを DB ロール `auth_app` に対応付ける。対応付けはロールの中の ID に結び付くので、デプロイでロールができてから流す
+
+   ```bash
+   AUTH_ROLE_ARN=$(aws cloudformation describe-stacks --stack-name ${PREFIX}-st-main \
+     --query "Stacks[0].Outputs[?contains(OutputKey, 'AuthFunctionRoleArn')].OutputValue" --output text)
+   bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --role auth_app --schema auth --iam-role-arn "$AUTH_ROLE_ARN"
+   ```
+
+7. `https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
+8. dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
+9. 「要検証」の残りと、Phase 1〜4 の「確かめる」を dev で確かめる
+
+prd（dev で確かめてから。どれも本番の操作）
+
+1. リリース PR をマージする前に、prd でも上の 4 を流す（`article_sync_states` と `auth` スキーマ。今の prd のコードには影響しない）
+2. prd 用の OAuth App を作り（callback は `https://shuntaka.dev/api/auth/callback/github`）、prd の SSM に上の 3 と同じ 6 つを置く。鍵の組は dev と分ける
+3. `iac/aws/lib/config.ts` の prd の `admin.enabled` を `true` にする PR を出し、tagpr のリリース PR で出す
+4. 上の 6 を prd で流し、7 を `https://shuntaka.dev/admin` で行う。`/admin` の下と `/materials/*` が検索に出ないこと（`X-Robots-Tag` と robots.txt）を確かめる
 
 ## 作業ログ
 
@@ -279,7 +327,7 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 2-4: `/admin`（articles、materials、account のタブ）と `/admin/login` を足した。画面はブラウザでデータを読むだけの静的な殻で、ログインを確かめてから中身を出し、apps/auth に署名付き Cookie を発行させる。期限の少し前と、タブに戻ってきたときに取り直す。ログインはパスキーと GitHub、account の画面ではパスキーの登録と削除、セッションの一覧と終了ができる。Better Auth のクライアントはブラウザでだけ作る（サーバーで描くときはオリジンが決まらない）
 - 計測タグ: ルートの layout は全ページで共通なので、GTM の読み込みの script の先頭と Clarity の初期化で、ブラウザの実際の URL が `/admin` ならやめるようにした。サイトのページから `/admin` へのリンクは置かず、`/admin` からサイトへは全体を読み直す `<a>` で移る。route group で root layout を分ける案は、`not-found` を `global-not-found` に移す必要があり、変更が大きいのでやめた
 - 検索: robots.txt で `/admin` と `/materials/` を断り、`/admin` の HTML に `X-Robots-Tag: noindex, nofollow` と robots の meta を付けた
-- next dev は `/api/auth/*` を apps/auth（既定 `localhost:43004`、`AUTH_URL`）に、`/api/*` は従来どおり blog-api に渡す
+- next dev は `/api/auth/*` を apps/auth（既定 `localhost:43006`、`AUTH_PORT` か `AUTH_URL`）に、`/api/*` は従来どおり blog-api に渡す
 - 手元で確かめた（headless Chrome。apps/auth は手元の PostgreSQL、鍵はメモリで作った）: Cookie なしの `/admin` はログイン画面へ移る。セッションがあれば account を出し、署名付き Cookie が `/api/admin` と `/materials` の 2 つのパスに 4 つずつ付く。ログアウトですべて消える。GTM と Clarity の ID を入れても `/admin` では読まず、`/about` では読む
 - next dev が「instant navigation を確かめられない」と出した。中身はログインを確かめてから出すので、(console) の各ページに `instant = false` を付けた（layout に付けても消えなかった）
 - 4 回目の push は、zsh の `noclobber` で `> push.log` が失敗し、push 自体が走らずに古いログを読んでいた。上書きは `>|` で行う
@@ -311,4 +359,9 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - md の HTML の見出しの前の `#`（記事と同じアンカー）がむき出しだったので、記事と同じ見た目の書式を md の HTML に足した
 - スマホの幅のスクリーンショットで、iframe の中が拡大されて途中で切れたように写った。headless Chrome で端末の倍率（deviceScaleFactor 2）を上書きすると、別のプロセスで描かれる sandbox の iframe にその倍率が伝わらないためで、倍率 1 で撮り直すと正しく出ていた。画面の不具合ではない
 - 一覧は読み直さない（push の後に見たいときは読み込み直す）。多機能にしない方針に合わせた
+- 5-2: 上の「人がやること」に、dev で materials まで動かす順番と prd の順番を書いた。秘密の値はコマンドの中で作ってそのまま SSM に置く形にし、値と許可する利用者は書いていない。GitHub Actions のデプロイロールは、今の権限（CloudFront、Lambda、IAM、S3、SSM）で新しいリソースを作れることを確かめた
+- 開発の文書（`01_development.md`）に、`/admin` を手元で動かす手順と `auth_app` の `grant` を足し、ルートの CLAUDE.md の構成に apps/auth を足した
+- 手順を書いていて、手元のポートがぶつかっているのに気づいた。apps/auth の既定（43004）は docs（Sphinx）の既定と同じで、apps/auth が読む `PORT` は手元の `.env.local` で blog-api のポート（43003）に使っている。apps/auth は `AUTH_PORT`（既定 43006）で待ち受けるようにし、`.config/wt.toml`（worktree ごとの採番）、`bun run port`、ポートの表に足した
+- ルートの `bun run dev`（turbo）は apps/auth の `dev` も起動する。`apps/auth/.env.local` が無い環境では設定が足りずに落ち、turbo がほかの dev サーバーまで止めてしまうので、設定が無ければ起動せずに正常に終わるようにした
+- 4-3 の push も pre-push の cspell で落ちた（5-2 で書いていた openssl のオプション名）。LFS の段（`git lfs pre-push`）が走っているのを見て lint が終わったと思い込み、作業ツリーに書き始めていた。lefthook は lint と LFS の段を並べて走らせる。push の間は、`turbo run lint` が終わるまで作業ツリーに書かない。openssl の語は cspell の辞書に足した
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

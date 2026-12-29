@@ -14,7 +14,7 @@ shuntaka.dev のログイン（Better Auth）。Hono + Better Auth を Node.js 2
 ## Commands
 
 ```bash
-bun run dev         # .env.local を読んで手元で動かす（PORT 既定 43004）
+bun run dev         # .env.local を読んで手元で動かす（AUTH_PORT 既定 43006。.env.local が無ければ起動しない）
 bun run build       # dist/index.mjs
 bun run test        # 単体テスト。AUTH_TEST_DATABASE_URL があれば DB の結合テストも走る
 bun run type-check

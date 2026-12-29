@@ -327,6 +327,22 @@ bun run dev
 DSQL_CLUSTER_ENDPOINT= DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run dev
 ```
 
+### 管理画面（/admin）を手元で動かす
+
+`/admin` は `NEXT_PUBLIC_ADMIN_ENABLED=1` のときだけ出す。ログイン（apps/auth）は `apps/auth/.env.local` を読んで `AUTH_PORT`（既定 43006）で動き、next dev が `/api/auth/*` をそこへ渡す。`.env.local` が無ければ apps/auth は起動しない。設計と dev へ出す手順は [/admin の管理画面](../98_tasks/2026-12-29-admin-article-sync/index.md)。
+
+```bash
+# apps/auth/.env.local（コミットしない）に SITE_URL、BETTER_AUTH_SECRET、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
+# ALLOWED_GITHUB_IDS、DATABASE_URL（auth スキーマを migrate した PostgreSQL）、CDN_COOKIE_KEY_PAIR_ID、CDN_COOKIE_PRIVATE_KEY を置く。
+# GitHub でログインするなら、callback を http://localhost:43000/api/auth/callback/github にした OAuth App を別に作る
+(cd apps/auth && bun run dev)
+
+# blog-api は /api/admin/* の署名付き Cookie を公開鍵で確かめる（無ければ admin の API は 503）。
+# /materials/* は、S3 のバケットと同じ並びのフォルダを返すサーバーを置いたときだけ MATERIALS_URL で渡す
+NEXT_PUBLIC_ADMIN_ENABLED=1 ADMIN_COOKIE_PUBLIC_KEY=<公開鍵の PEM> \
+  MATERIALS_URL=http://127.0.0.1:43007/materials bun run dev
+```
+
 ### Agents SKillsの設定
 
 [microsoft/apm](https://github.com/microsoft/apm) で管理。AIコーディングエージェントはClaude Codeを利用するものとする。
@@ -466,6 +482,7 @@ API_URL=http://localhost:43003
 PORT=43003
 DOCS_PORT=43004
 STORYBOOK_PORT=43005
+AUTH_PORT=43006
 EOF
 
 direnv allow .
@@ -479,6 +496,7 @@ direnv allow .
 | `API_PORT` / `PORT`    | Rust APIポート                   | 43003                    |
 | `DOCS_PORT`            | Sphinxドキュメントポート         | 43004                    |
 | `STORYBOOK_PORT`       | Storybook devポート              | 43005                    |
+| `AUTH_PORT`            | apps/auth（/admin のログイン）   | 43006                    |
 | `NEXT_PUBLIC_SITE_URL` | フロントエンドURL                | `http://localhost:43000` |
 | `API_URL`              | API URL（サーバー側 / rewrites） | `http://localhost:43003` |
 
@@ -490,6 +508,7 @@ bun run port
 # api         http://localhost:14261
 # docs        http://localhost:18224
 # storybook   http://localhost:12372
+# auth        http://localhost:15530
 ```
 
 ブランチ作業は、`wt switch --create`で新しいworktreeを作成する。pre-startフックにより`.env.local`（ポート設定）、`.envrc`、依存関係のインストールが自動で行われる。
@@ -578,6 +597,9 @@ bun run import-mysqldump --endpoint $DSQL_CLUSTER_ENDPOINT --dump ../../backup/t
 
 # DB ロール blog_api を作って app の DML を与え、IAM ロールに対応付ける（流し直せる）
 bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --iam-role-arn <arn> --iam-role-arn <arn>
+
+# apps/auth の DB ロール auth_app には auth スキーマだけを与える（admin を有効にしたステージ）
+bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --role auth_app --schema auth --iam-role-arn <arn>
 
 bun run test
 ```

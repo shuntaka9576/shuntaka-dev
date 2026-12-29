@@ -52,7 +52,7 @@ const nextConfig: NextConfig = {
       // /api/auth/* はログイン (apps/auth)。/api を外さずに渡す。/api/* より先に書く
       {
         source: '/api/auth/:path*',
-        destination: `${process.env.AUTH_URL || 'http://localhost:43004'}/api/auth/:path*`,
+        destination: `${process.env.AUTH_URL || `http://localhost:${process.env.AUTH_PORT || '43006'}`}/api/auth/:path*`,
       },
       {
         source: '/api/:path*',

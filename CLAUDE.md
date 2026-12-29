@@ -45,7 +45,8 @@ secretlint と gitleaks は検出範囲が異なる（Slack Webhook / Anthropic 
 
 ```
 apps/
-├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)
+├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)。/admin の管理画面を含む
+├── auth/         # /admin のログイン (Hono + Better Auth)。CloudFront の /api/auth/* から呼ぶ
 └── blog-api/     # Rust/Axum バックエンドAPI (SQLx, Aurora DSQL [PostgreSQL互換])
 
 packages/
@@ -66,7 +67,7 @@ docs/             # Sphinx ドキュメント (Python/uv)
 
 環境構築、デプロイ手順、ツールの詳細な使い方は `docs/source/01_開発ドキュメント/01_development.md` を参照。
 
-apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。
+apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。apps/auth は `apps/auth/CLAUDE.md`。`/admin` の設計は `docs/source/98_tasks/2026-12-29-admin-article-sync/index.md`。
 
 ## Commands
 
