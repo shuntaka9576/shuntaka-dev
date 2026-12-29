@@ -161,17 +161,18 @@ function handler(event) {
     // materials の応答ヘッダー。HTML などはサイトと同じオリジンで開くので、CSP の sandbox で別のオリジンに
     // 閉じ込める（スクリプトは動くが、サイトの Cookie や API には触れない）。frame-ancestors で
     // /admin の iframe からだけ開けるようにする。検索には載せず、ブラウザには毎回確かめさせる (CloudFront が 304 を返す)
+    // PDF も frame-ancestors で、ほかのサイトの iframe には出させない（/materials の Cookie は SameSite=None）
     const materialsHeaders = (name: string, sandbox: boolean) =>
       new cloudfront.ResponseHeadersPolicy(this, name, {
         securityHeadersBehavior: {
           contentTypeOptions: { override: true },
-          ...(sandbox && {
-            contentSecurityPolicy: {
-              contentSecurityPolicy:
-                "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'",
-              override: true,
-            },
-          }),
+          contentSecurityPolicy: {
+            contentSecurityPolicy: sandbox
+              ? "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'"
+              : "frame-ancestors 'self'",
+            override: true,
+          },
+          frameOptions: { frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN, override: true },
         },
         customHeadersBehavior: {
           customHeaders: [
@@ -215,8 +216,12 @@ function handler(event) {
             responseHeadersPolicy: auth?.headers,
             trustedKeyGroups: [admin.keyGroup],
           },
-          // Chrome は sandbox の文書の PDF を開かないので、PDF だけは sandbox を付けない（スクリプトを持てない形式）
-          '/materials/*.pdf': materialsBehavior(materialsHeaders('MaterialsPdfHeaders', false))!,
+          // Chrome は sandbox の文書の PDF を開かないので、PDF だけは sandbox を付けない（スクリプトを持てない形式）。
+          // パスの型は大文字と小文字を分けるので、.PDF も並べる（blog-api はどちらも application/pdf で置く）
+          ...(() => {
+            const pdf = materialsBehavior(materialsHeaders('MaterialsPdfHeaders', false))!;
+            return { '/materials/*.pdf': pdf, '/materials/*.PDF': pdf };
+          })(),
           '/materials/*': materialsBehavior(materialsHeaders('MaterialsHeaders', true))!,
         }
       : {};

@@ -454,6 +454,7 @@ describe('MainStack', () => {
       const all = behaviors(template);
       const patterns = all.map((b) => b.PathPattern);
       expect(patterns.indexOf('/materials/*.pdf')).toBeLessThan(patterns.indexOf('/materials/*'));
+      expect(patterns.indexOf('/materials/*.PDF')).toBeLessThan(patterns.indexOf('/materials/*'));
       const policies = template.findResources('AWS::CloudFront::ResponseHeadersPolicy');
       const csp = (pattern: string) => {
         const b = all.find((b) => b.PathPattern === pattern) as unknown as {
@@ -464,6 +465,10 @@ describe('MainStack', () => {
         const config =
           policies[b.ResponseHeadersPolicyId.Ref].Properties.ResponseHeadersPolicyConfig;
         expect(config.SecurityHeadersConfig.ContentTypeOptions).toEqual({ Override: true });
+        expect(config.SecurityHeadersConfig.FrameOptions).toEqual({
+          FrameOption: 'SAMEORIGIN',
+          Override: true,
+        });
         expect(config.CustomHeadersConfig.Items).toContainEqual({
           Header: 'X-Robots-Tag',
           Value: 'noindex, nofollow',
@@ -475,7 +480,9 @@ describe('MainStack', () => {
       };
       expect(csp('/materials/*')).toMatch(/^sandbox allow-scripts .*; frame-ancestors 'self'$/);
       expect(csp('/materials/*')).not.toContain('allow-same-origin');
-      expect(csp('/materials/*.pdf')).toBeUndefined();
+      // PDF は sandbox を付けないが、ほかのサイトの iframe には出させない
+      expect(csp('/materials/*.pdf')).toBe("frame-ancestors 'self'");
+      expect(csp('/materials/*.PDF')).toBe("frame-ancestors 'self'");
       // Event Function だけが materials のバケットに書ける
       template.hasResourceProperties('AWS::Lambda::Function', {
         Environment: {
@@ -486,9 +493,28 @@ describe('MainStack', () => {
 
     it('dev では /api/auth/*、/api/admin/*、/materials/* も Basic 認証の後ろに置く', () => {
       const template = makeStack('dev', 'shuntaka.me', {}, true);
-      for (const pattern of ['/api/auth/*', '/api/admin/*', '/materials/*', '/materials/*.pdf']) {
+      for (const pattern of [
+        '/api/auth/*',
+        '/api/admin/*',
+        '/materials/*',
+        '/materials/*.pdf',
+        '/materials/*.PDF',
+      ]) {
         const b = behaviors(template).find((b) => b.PathPattern === pattern)!;
         expect(b.FunctionAssociations).toHaveLength(1);
+      }
+    });
+
+    it('SSM の秘密の値を読む custom resource は、応答をログに書かない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const lookups = Object.values(template.findResources('Custom::AWS')).filter((r) =>
+        JSON.stringify(r.Properties).includes('WithDecryption'),
+      );
+      expect(lookups.length).toBeGreaterThan(0);
+      for (const lookup of lookups) {
+        for (const call of [lookup.Properties.Create, lookup.Properties.Update]) {
+          expect(JSON.parse(call).logApiResponseData).toBe(false);
+        }
       }
     });
 

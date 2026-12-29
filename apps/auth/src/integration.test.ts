@@ -31,27 +31,44 @@ describe.skipIf(!url)('apps/auth on a real database', () => {
   };
   const pool = createPool(config.database);
   const auth = createAuth(config, pool);
-  const app = createApp({ auth, siteUrl: site, cdn: config.cdn });
-  const email = `it-${crypto.randomUUID()}@example.com`;
+  const app = createApp({
+    auth,
+    siteUrl: site,
+    cdn: config.cdn,
+    allowedGithubIds: config.allowedGithubIds,
+  });
+  // 作った利用者のメール。最後にこの接頭辞の行を消す
+  const run = `it-${crypto.randomUUID()}`;
+  const email = `${run}@example.com`;
 
   afterAll(async () => {
-    const { rows } = await pool.query('SELECT id FROM "user" WHERE email = $1', [email]);
+    const { rows } = await pool.query('SELECT id FROM "user" WHERE email LIKE $1', [`${run}%`]);
     for (const { id } of rows) {
       await pool.query('DELETE FROM session WHERE "userId" = $1', [id]);
+      await pool.query('DELETE FROM account WHERE "userId" = $1', [id]);
       await pool.query('DELETE FROM "user" WHERE id = $1', [id]);
     }
     await pool.query(`DELETE FROM verification WHERE "createdAt" > now() - interval '1 hour'`);
     await pool.end();
   });
 
-  async function sessionCookie(): Promise<string> {
+  /** githubId: 紐付ける GitHub のアカウント（無ければ紐付けない） */
+  async function sessionCookie(githubId?: string): Promise<string> {
     // 利用者は GitHub のログイン（許可リスト）でしか作れないので、表に直接入れる
     const userId = crypto.randomUUID();
+    const address = githubId === '1' || !githubId ? email : `${run}-${githubId}@example.com`;
     await pool.query(
       `INSERT INTO "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
        VALUES ($1, 'it', $2, true, now(), now())`,
-      [userId, email],
+      [userId, address],
     );
+    if (githubId) {
+      await pool.query(
+        `INSERT INTO account (id, "accountId", "providerId", "userId", "createdAt", "updatedAt")
+         VALUES ($1, $2, 'github', $3, now(), now())`,
+        [crypto.randomUUID(), githubId, userId],
+      );
+    }
     const ctx = await auth.$context;
     const session = await ctx.internalAdapter.createSession(userId);
     const signature = createHmac('sha256', secret).update(session.token).digest('base64');
@@ -74,8 +91,29 @@ describe.skipIf(!url)('apps/auth on a real database', () => {
     expect(crossSite.status).toBe(403);
   });
 
+  test('a user taken off the allowlist gets no cdn cookies', async () => {
+    const cookie = await sessionCookie('999');
+    const refused = await call('/api/auth/cdn-cookies', {
+      method: 'POST',
+      headers: { cookie, origin: site, 'sec-fetch-site': 'same-origin' },
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.headers.getSetCookie()).toHaveLength(0);
+  });
+
+  test('a sign-out refused by the origin check keeps the cdn cookies', async () => {
+    const cookie = await sessionCookie('2');
+    const refused = await call('/api/auth/sign-out', {
+      method: 'POST',
+      headers: { cookie, origin: 'https://evil.example', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(refused.ok).toBe(false);
+    expect(refused.headers.getSetCookie().some((c) => c.startsWith('CloudFront-'))).toBe(false);
+  });
+
   test('a session gets the cdn cookies, and sign-out clears them', async () => {
-    const cookie = await sessionCookie();
+    const cookie = await sessionCookie('1');
 
     const session = await call('/api/auth/get-session', { headers: { cookie } });
     expect(session.status).toBe(200);

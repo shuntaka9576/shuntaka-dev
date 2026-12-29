@@ -9,7 +9,12 @@ import { createPool } from './db.js';
 
 const config = loadConfig();
 const pool = createPool(config.database);
-const app = createApp({ auth: createAuth(config, pool), siteUrl: config.siteUrl, cdn: config.cdn });
+const app = createApp({
+  auth: createAuth(config, pool),
+  siteUrl: config.siteUrl,
+  cdn: config.cdn,
+  allowedGithubIds: config.allowedGithubIds,
+});
 
 const address =
   process.env.AWS_LAMBDA_HTTP_ENDPOINT ?? `localhost:${process.env.AUTH_PORT ?? '43006'}`;

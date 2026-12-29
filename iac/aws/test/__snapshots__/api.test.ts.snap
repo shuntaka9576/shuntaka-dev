@@ -266,7 +266,7 @@ exports[`MainStack > snapshot 1`] = `
         "BlogAPICloudinaryApiSecretLookupCustomResourcePolicyA1DD3424",
       ],
       "Properties": {
-        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/cloudinary-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/cloudinary-secret"}}",
+        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/cloudinary-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/cloudinary-secret"},"logApiResponseData":false}",
         "InstallLatestAwsSdk": true,
         "ServiceToken": {
           "Fn::GetAtt": [
@@ -274,7 +274,7 @@ exports[`MainStack > snapshot 1`] = `
             "Arn",
           ],
         },
-        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/cloudinary-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/cloudinary-secret"}}",
+        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/cloudinary-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/cloudinary-secret"},"logApiResponseData":false}",
       },
       "Type": "Custom::AWS",
       "UpdateReplacePolicy": "Delete",
@@ -341,7 +341,7 @@ exports[`MainStack > snapshot 1`] = `
         "BlogAPIGhAppSecretLookupCustomResourcePolicyE7E065C5",
       ],
       "Properties": {
-        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-app-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-app-secret"}}",
+        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-app-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-app-secret"},"logApiResponseData":false}",
         "InstallLatestAwsSdk": true,
         "ServiceToken": {
           "Fn::GetAtt": [
@@ -349,7 +349,7 @@ exports[`MainStack > snapshot 1`] = `
             "Arn",
           ],
         },
-        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-app-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-app-secret"}}",
+        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-app-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-app-secret"},"logApiResponseData":false}",
       },
       "Type": "Custom::AWS",
       "UpdateReplacePolicy": "Delete",
@@ -416,7 +416,7 @@ exports[`MainStack > snapshot 1`] = `
         "BlogAPIGhWebhookSecretLookupCustomResourcePolicy51F2BA2D",
       ],
       "Properties": {
-        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-webhook-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-webhook-secret"}}",
+        "Create": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-webhook-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-webhook-secret"},"logApiResponseData":false}",
         "InstallLatestAwsSdk": true,
         "ServiceToken": {
           "Fn::GetAtt": [
@@ -424,7 +424,7 @@ exports[`MainStack > snapshot 1`] = `
             "Arn",
           ],
         },
-        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-webhook-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-webhook-secret"}}",
+        "Update": "{"service":"SSM","action":"GetParameter","parameters":{"Name":"/test/gh-webhook-secret","WithDecryption":true},"physicalResourceId":{"id":"/test/gh-webhook-secret"},"logApiResponseData":false}",
       },
       "Type": "Custom::AWS",
       "UpdateReplacePolicy": "Delete",

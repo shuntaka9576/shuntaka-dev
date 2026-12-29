@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { clientIp, isSameOrigin } from './app.js';
+import { clientIp, hasAllowedGithubAccount, isSameOrigin } from './app.js';
 import { isAllowedGithubUser } from './auth.js';
 import { clearCdnCookies, issueCdnCookies } from './cdn-cookies.js';
 import { loadConfig, normalizePem, parseSiteUrl } from './config.js';
@@ -42,13 +42,37 @@ describe('isAllowedGithubUser', () => {
 });
 
 describe('clientIp', () => {
-  test('uses the last X-Forwarded-For entry (the one CloudFront appended)', () => {
+  test('prefers CloudFront-Viewer-Address and drops the port', () => {
+    const forwarded = { 'x-forwarded-for': '6.6.6.6, 203.0.113.7, 130.176.0.1' };
+    expect(
+      clientIp(new Headers({ ...forwarded, 'cloudfront-viewer-address': '203.0.113.7:46532' })),
+    ).toBe('203.0.113.7');
+    expect(clientIp(new Headers({ 'cloudfront-viewer-address': '2001:db8::1:443' }))).toBe(
+      '2001:db8::1',
+    );
+    expect(clientIp(new Headers({ 'cloudfront-viewer-address': 'nonsense' }))).toBeUndefined();
+  });
+
+  test('falls back to the last X-Forwarded-For entry', () => {
     expect(clientIp(new Headers({ 'x-forwarded-for': '6.6.6.6, 203.0.113.7' }))).toBe(
       '203.0.113.7',
     );
     expect(clientIp(new Headers({ 'x-forwarded-for': '2001:db8::1' }))).toBe('2001:db8::1');
     expect(clientIp(new Headers({ 'x-forwarded-for': 'not an ip' }))).toBeUndefined();
     expect(clientIp(new Headers())).toBeUndefined();
+  });
+});
+
+describe('hasAllowedGithubAccount', () => {
+  test('needs a linked GitHub account that is still on the allowlist', () => {
+    const github = { providerId: 'github', accountId: '123' };
+    expect(hasAllowedGithubAccount([github], ['123'])).toBe(true);
+    // リストから外した利用者
+    expect(hasAllowedGithubAccount([github], ['456'])).toBe(false);
+    expect(hasAllowedGithubAccount([{ providerId: 'other', accountId: '123' }], ['123'])).toBe(
+      false,
+    );
+    expect(hasAllowedGithubAccount([], ['123'])).toBe(false);
   });
 });
 
@@ -72,7 +96,7 @@ describe('issueCdnCookies', () => {
   const now = new Date('2026-12-29T12:00:00Z');
 
   test('signs a policy per scope that CloudFront can verify with the public key', () => {
-    const { setCookies, expiresAt } = issueCdnCookies(config, 'https://shuntaka.dev', now);
+    const { setCookies, expiresAt } = issueCdnCookies(config, 'https://shuntaka.dev', now)!;
     expect(expiresAt.toISOString()).toBe('2026-12-29T13:00:00.000Z');
     for (const [path, resource, sameSite] of [
       ['/api/admin', 'https://shuntaka.dev/api/admin/*', 'Strict'],
@@ -98,8 +122,16 @@ describe('issueCdnCookies', () => {
     }
   });
 
+  test('never outlives the login session', () => {
+    const sessionEnds = new Date('2026-12-29T12:10:00Z');
+    const issued = issueCdnCookies(config, 'https://shuntaka.dev', now, sessionEnds)!;
+    expect(issued.expiresAt.toISOString()).toBe('2026-12-29T12:10:00.000Z');
+    expect(issued.setCookies.every((c) => c.includes('Max-Age=600'))).toBe(true);
+    expect(issueCdnCookies(config, 'https://shuntaka.dev', now, now)).toBeUndefined();
+  });
+
   test('uses Lax without Secure on http://localhost', () => {
-    const { setCookies } = issueCdnCookies(config, 'http://localhost:43000', now);
+    const { setCookies } = issueCdnCookies(config, 'http://localhost:43000', now)!;
     expect(setCookies.every((c) => c.includes('SameSite=Lax') && !c.includes('Secure'))).toBe(true);
   });
 

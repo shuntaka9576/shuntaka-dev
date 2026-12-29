@@ -47,13 +47,22 @@ function serialize(
   return parts.join('; ');
 }
 
-/** 発行する Set-Cookie の値。期限は now から ttlSeconds 後 */
+/**
+ * 発行する Set-Cookie の値。期限は now から ttlSeconds 後で、notAfter（ログインのセッションの期限）を超えない。
+ * 期限までの秒が 1 秒未満なら undefined
+ */
 export function issueCdnCookies(
   config: CdnCookieConfig,
   siteUrl: string,
   now: Date = new Date(),
-): { setCookies: string[]; expiresAt: Date } {
-  const expiresAt = new Date(now.getTime() + config.ttlSeconds * 1000);
+  notAfter?: Date,
+): { setCookies: string[]; expiresAt: Date } | undefined {
+  const ttlEnd = now.getTime() + config.ttlSeconds * 1000;
+  const expiresAt = new Date(notAfter ? Math.min(ttlEnd, notAfter.getTime()) : ttlEnd);
+  const maxAge = Math.floor((expiresAt.getTime() - now.getTime()) / 1000);
+  if (maxAge < 1) {
+    return undefined;
+  }
   const secure = siteUrl.startsWith('https://');
   const setCookies: string[] = [];
   for (const scope of CDN_COOKIE_SCOPES) {
@@ -76,7 +85,7 @@ export function issueCdnCookies(
     for (const name of COOKIE_NAMES) {
       const value = cookies[name];
       if (value !== undefined) {
-        setCookies.push(serialize(name, String(value), scope, config.ttlSeconds, secure));
+        setCookies.push(serialize(name, String(value), scope, maxAge, secure));
       }
     }
   }

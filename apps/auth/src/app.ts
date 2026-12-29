@@ -7,16 +7,38 @@ type AppDeps = {
   auth: Pick<Auth, 'handler' | 'api'>;
   siteUrl: string;
   cdn: CdnCookieConfig | undefined;
+  allowedGithubIds: readonly string[];
 };
 
+const IP = /^[0-9a-fA-F:.]+$/;
+
 /**
- * CloudFront は viewer の IP を X-Forwarded-For の最後に足す。クライアントが送った値はその前に残るので、
- * 最後の 1 つだけを使う。無ければ undefined（Better Auth は IP 無しとして扱う）
+ * viewer の IP。CloudFront が付ける CloudFront-Viewer-Address（`<ip>:<port>`。viewer が送った同じ名前の
+ * ヘッダーは CloudFront が書き換える）を使う。/api/auth/* の origin request policy（AllViewerExceptHostHeader）
+ * が渡す。無いとき（手元の開発）は X-Forwarded-For の最後の 1 つにする。どちらも無ければ undefined
+ * （Better Auth は IP 無しとして扱う）
  */
 export function clientIp(headers: Headers): string | undefined {
-  const forwarded = headers.get('x-forwarded-for');
-  const last = forwarded?.split(',').at(-1)?.trim();
-  return last && /^[0-9a-fA-F:.]+$/.test(last) ? last : undefined;
+  const viewer = headers.get('cloudfront-viewer-address')?.trim();
+  if (viewer) {
+    // IPv6 は `2001:db8::1:443` のように括弧なしで来る。最後の `:` の後ろがポート
+    const ip = viewer.slice(0, viewer.lastIndexOf(':')).replace(/^\[|\]$/g, '');
+    return IP.test(ip) ? ip : undefined;
+  }
+  const last = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
+  return last && IP.test(last) ? last : undefined;
+}
+
+/**
+ * 利用者に、許可リストの GitHub のアカウントが紐付いているか。許可リストは利用者を作るときにしか
+ * Better Auth が確かめないので、リストから外した利用者がパスキーや残ったセッションで入れないよう、
+ * 署名付き Cookie を出すたびに確かめる
+ */
+export function hasAllowedGithubAccount(
+  accounts: readonly { providerId: string; accountId: string }[],
+  allowedGithubIds: readonly string[],
+): boolean {
+  return accounts.some((a) => a.providerId === 'github' && allowedGithubIds.includes(a.accountId));
 }
 
 /** Better Auth に渡す前に、クライアントの IP のヘッダーを入れ直す（クライアントが送った同じ名前の値は捨てる） */
@@ -46,7 +68,7 @@ export function isSameOrigin(headers: Headers, siteUrl: string): boolean {
   return site === null || site === 'same-origin';
 }
 
-export function createApp({ auth, siteUrl, cdn }: AppDeps): Hono {
+export function createApp({ auth, siteUrl, cdn, allowedGithubIds }: AppDeps): Hono {
   const app = new Hono();
 
   app.use('*', async (c, next) => {
@@ -69,7 +91,16 @@ export function createApp({ auth, siteUrl, cdn }: AppDeps): Hono {
     if (!session) {
       return c.json({ error: 'unauthorized' }, 401);
     }
-    const { setCookies, expiresAt } = issueCdnCookies(cdn, siteUrl);
+    const accounts = await auth.api.listUserAccounts({ headers: c.req.raw.headers });
+    if (!hasAllowedGithubAccount(accounts, allowedGithubIds)) {
+      return c.json({ error: 'forbidden' }, 403);
+    }
+    // Cookie はログインのセッションより長く生きさせない
+    const issued = issueCdnCookies(cdn, siteUrl, new Date(), new Date(session.session.expiresAt));
+    if (!issued) {
+      return c.json({ error: 'unauthorized' }, 401);
+    }
+    const { setCookies, expiresAt } = issued;
     for (const cookie of setCookies) {
       c.header('Set-Cookie', cookie, { append: true });
     }
@@ -78,7 +109,12 @@ export function createApp({ auth, siteUrl, cdn }: AppDeps): Hono {
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const response = await auth.handler(withClientIp(c.req.raw));
-    if (c.req.method === 'POST' && c.req.path === '/api/auth/sign-out') {
+    // ログアウトできたときだけ消す（Origin の検査で断られた要求では消さない）
+    if (
+      response.ok &&
+      c.req.method === 'POST' &&
+      c.req.path.replace(/\/+$/, '') === '/api/auth/sign-out'
+    ) {
       // ログアウトで署名付き Cookie も消す（Better Auth の応答は headers を変えられないので作り直す）
       const headers = new Headers(response.headers);
       for (const cookie of clearCdnCookies(siteUrl)) {
