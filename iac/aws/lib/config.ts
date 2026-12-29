@@ -241,9 +241,8 @@ const stageConfig: {
       dir: 'shuntaka-dev/articles',
       imagesDir: 'shuntaka-dev/images',
     },
-    // dev で確かめてから true にする
     admin: {
-      enabled: false,
+      enabled: true,
       materialsDir: 'shuntaka-dev/materials',
     },
   },
