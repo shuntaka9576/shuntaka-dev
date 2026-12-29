@@ -54,6 +54,15 @@ export class BlogAPIConstruct extends Construct {
         /** 公開サイトの distribution ID を入れた SSM パラメータ。差し替えた画像のキャッシュを消すときに読む */
         distributionIdParameterName: string;
       };
+      /**
+       * materials の同期（/admin の materials の画面）。webhook が記事リポジトリの materials を
+       * このバケットの materials/ に揃える。admin を有効にしたステージだけ
+       */
+      materials?: {
+        bucket: s3.IBucket;
+        /** 記事リポジトリの中で materials を置くディレクトリ */
+        dir: string;
+      };
       observability: {
         // OTel resource の service.name。ObservabilityConstruct の dashboard
         // dimension と一致させるため main-stack 側で一元的に決める。
@@ -121,6 +130,11 @@ export class BlogAPIConstruct extends Construct {
         IMAGES_DIR: props.articleImages.dir,
         IMAGES_BUCKET: props.articleImages.bucket.bucketName,
         SITE_DISTRIBUTION_ID_PARAMETER: props.articleImages.distributionIdParameterName,
+        // materials の同期も Event Function でだけ行う
+        ...(props.materials && {
+          MATERIALS_DIR: props.materials.dir,
+          MATERIALS_BUCKET: props.materials.bucket.bucketName,
+        }),
         // 既定の HTTP だと readiness チェックの GET / が起動直後に届き、cold start
         // (apps/blog-api/api/src/request_start.rs) として数えられる。ポートが開いたかだけを見る
         AWS_LWA_READINESS_CHECK_PROTOCOL: 'tcp',
@@ -159,6 +173,25 @@ export class BlogAPIConstruct extends Construct {
         resources: [imagesBucket.bucketArn],
       }),
     );
+    // materials（materials/）と同期の記録（sync/）の読み書きと削除
+    if (props.materials) {
+      const materialsBucket = props.materials.bucket;
+      eventFunction.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+          resources: [
+            materialsBucket.arnForObjects('materials/*'),
+            materialsBucket.arnForObjects('sync/*'),
+          ],
+        }),
+      );
+      eventFunction.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['s3:ListBucket'],
+          resources: [materialsBucket.bucketArn],
+        }),
+      );
+    }
     // 差し替えた画像のキャッシュを消すときに distribution ID を読む
     eventFunction.addToRolePolicy(
       new iam.PolicyStatement({

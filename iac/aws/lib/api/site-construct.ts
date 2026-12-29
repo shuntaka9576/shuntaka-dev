@@ -21,6 +21,7 @@ import { devSiteAuth } from './dev-site-auth.js';
 // /admin を有効にしたステージ (admin を渡したとき) は、/api/* より先に次を評価する
 // - /api/auth/*    → apps/auth (Better Auth) の Web Function。/api は外さない
 // - /api/admin/*   → blog-api の admin の API。CloudFront の署名付き Cookie (key group) が無ければ 403
+// - /materials/*   → materials の S3 バケット（キーはパスと同じ）。同じく署名付き Cookie が要る
 // 同一オリジンにまとめるため、ブラウザから API への CORS は不要
 export class SiteConstruct extends Construct {
   public readonly distribution: cloudfront.Distribution;
@@ -49,6 +50,7 @@ export class SiteConstruct extends Construct {
       admin?: {
         auth: WebFunction;
         keyGroup: cloudfront.IKeyGroup;
+        materialsBucket: s3.IBucket;
       };
     },
   ) {
@@ -155,6 +157,42 @@ function handler(event) {
 
     // /admin の behavior。CloudFront は additionalBehaviors を書いた順に評価するので、/api/* より前に置く
     const admin = props.admin;
+
+    // materials の応答ヘッダー。HTML などはサイトと同じオリジンで開くので、CSP の sandbox で別のオリジンに
+    // 閉じ込める（スクリプトは動くが、サイトの Cookie や API には触れない）。frame-ancestors で
+    // /admin の iframe からだけ開けるようにする。検索には載せず、ブラウザには毎回確かめさせる (CloudFront が 304 を返す)
+    const materialsHeaders = (name: string, sandbox: boolean) =>
+      new cloudfront.ResponseHeadersPolicy(this, name, {
+        securityHeadersBehavior: {
+          contentTypeOptions: { override: true },
+          ...(sandbox && {
+            contentSecurityPolicy: {
+              contentSecurityPolicy:
+                "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'",
+              override: true,
+            },
+          }),
+        },
+        customHeadersBehavior: {
+          customHeaders: [
+            { header: 'X-Robots-Tag', value: 'noindex, nofollow', override: true },
+            { header: 'Cache-Control', value: 'private, no-cache', override: true },
+          ],
+        },
+      });
+    const materialsBehavior = (headers: cloudfront.IResponseHeadersPolicy) =>
+      admin && {
+        ...(auth && { functionAssociations: [auth.web] }),
+        origin: origins.S3BucketOrigin.withOriginAccessControl(admin.materialsBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+        // 署名付き Cookie の確かめはキャッシュの手前で毎回行われるので、CloudFront ではキャッシュする
+        // (Cookie はキャッシュキーに入れない)。差し替えたときは blog-api がそのパスを invalidation する
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: headers,
+        trustedKeyGroups: [admin.keyGroup],
+      };
+
     const adminBehaviors: Record<string, cloudfront.BehaviorOptions> = admin
       ? {
           // ログインの要求は Cookie と本文をそのまま渡し、キャッシュしない。dev は Basic 認証の後ろに置く
@@ -177,6 +215,9 @@ function handler(event) {
             responseHeadersPolicy: auth?.headers,
             trustedKeyGroups: [admin.keyGroup],
           },
+          // Chrome は sandbox の文書の PDF を開かないので、PDF だけは sandbox を付けない（スクリプトを持てない形式）
+          '/materials/*.pdf': materialsBehavior(materialsHeaders('MaterialsPdfHeaders', false))!,
+          '/materials/*': materialsBehavior(materialsHeaders('MaterialsHeaders', true))!,
         }
       : {};
 

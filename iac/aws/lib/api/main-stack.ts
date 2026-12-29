@@ -195,6 +195,18 @@ export class MainStack extends cdk.Stack {
 
     const siteUrl = `https://${props.fqdn}`;
 
+    // materials（/admin で見る、記事リポジトリの資料）。webhook が置き、CloudFront の /materials/* から
+    // 署名付き Cookie のあるブラウザにだけ返す。正本は git にあり、次の push で置き直せる
+    const materialsBucket = props.admin.enabled
+      ? new s3.Bucket(this, 'MaterialsBucket', {
+          blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+          encryption: s3.BucketEncryption.S3_MANAGED,
+          enforceSSL: true,
+          lifecycleRules: [{ abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) }],
+          removalPolicy: cdk.RemovalPolicy.RETAIN,
+        })
+      : undefined;
+
     // /admin のログイン (apps/auth) と、/api/admin/* と /materials/* を守る署名付き Cookie の key group
     const adminAuth = props.admin.enabled
       ? new AdminAuthConstruct(this, 'AdminAuth', {
@@ -228,6 +240,9 @@ export class MainStack extends cdk.Stack {
         dir: props.articles.imagesDir,
         distributionIdParameterName: props.ssmParameters.site.distributionId,
       },
+      ...(materialsBucket && {
+        materials: { bucket: materialsBucket, dir: props.admin.materialsDir },
+      }),
       observability: {
         otelServiceName,
       },
@@ -245,7 +260,12 @@ export class MainStack extends cdk.Stack {
       blogApi: blogApi.webFunction,
       articleImagesBucket,
       distributionIdParameterName: props.ssmParameters.site.distributionId,
-      admin: adminAuth && { auth: adminAuth.webFunction, keyGroup: adminAuth.keyGroup },
+      admin: adminAuth &&
+        materialsBucket && {
+          auth: adminAuth.webFunction,
+          keyGroup: adminAuth.keyGroup,
+          materialsBucket,
+        },
       buildEnv: {
         NEXT_PUBLIC_SITE_URL: siteUrl,
         API_URL: props.web.buildApiUrl,
@@ -259,7 +279,7 @@ export class MainStack extends cdk.Stack {
       },
     });
 
-    // 画像を差し替えた blog-api が、そのパスのキャッシュを消せるようにする。Event Function の
+    // 画像と materials を差し替えた blog-api が、そのパスのキャッシュを消せるようにする。Event Function の
     // 既定のポリシーに入れると、関数が distribution に依存して CloudFormation の参照が循環する
     // (distribution → blog-api の Web Function → Event Function) ため、別のポリシーにする
     new iam.Policy(this, 'ArticleImagesInvalidationPolicy', {

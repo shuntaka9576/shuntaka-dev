@@ -229,8 +229,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 済     | 2026-12-29 14:36 | `b6a7a37`                       |
 | 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済     | 2026-12-29 14:55 | `5025610`                       |
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済     | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
-| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | 次で書く                        |
-| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 未着手 |                  |                                 |
+| 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | `8cfc4f2`                       |
+| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | 次で書く                        |
 | 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 未着手 |                  |                                 |
 | 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 未着手 |                  |                                 |
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |                                 |
@@ -292,4 +292,7 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 記事のプレビューは記事ページの `.article-content` をそのまま使う。目次の幅を引いた幅になっていたので、`/admin` の中だけ枠いっぱいに広げた
 - 手元で確かめた（headless Chrome）: 一覧に下書き、失敗、止まった取り込み（15 分を過ぎた行）が出る。押した記事の本文だけを読み（一覧を読んだ時点では本文の API を呼ばない）、失敗の理由と「前の版」の注記が出る。OGP は small_ogp の記事で小さいカードとサイト共通の画像になる。「失敗」の絞り込みで失敗と止まった行だけが残る。`updated_at` を変えると、次の一覧の読み直しで記事ページを 1 回だけ確かめる
 - やらなかったこと: 見出し行の GitHub へのリンク（画面が記事リポジトリの名前を知らない。必要になったら blog-api が返す）、公開をやめた記事の 404 での確かめ（下書きとして出る）
+- 4-1: materials のバケットと `/materials/*` の behavior を CDK で足した（admin を有効にしたステージだけ）。バケットは記事の画像と分け、Event Function にだけ `materials/` と `sync/` の読み書きを許した。`/materials/*.pdf` を `/materials/*` より先に置き、PDF だけ CSP の sandbox を外した。どちらも署名付き Cookie が要り、`X-Robots-Tag: noindex` と `nosniff` を付ける
+- 最初は CloudFront でキャッシュしない形で書いたが、計画どおりキャッシュして変わったパスだけ invalidation する形に戻した。画像の同期の invalidation をそのまま使え、ブラウザの再検証にも CloudFront が 304 で答えられる。ブラウザには `private, no-cache` を返す
+- cdk-nag が、バケットの接頭辞まで絞った `materials/*` と `sync/*` を IAM5（ワイルドカード）として止めた。記事の画像と同じ理由で抑止を足した
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

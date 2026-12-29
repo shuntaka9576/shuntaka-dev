@@ -105,6 +105,11 @@ export const applyMainStackSuppressions = (stack: cdk.Stack): void => {
       reason:
         'blog-api の Event Function が記事リポジトリの画像 (images/) と同期の記録 (sync/) を読み書きする。キーは記事リポジトリのファイルのパスで決まるため、接頭辞までに絞る。',
     })),
+    ...['materials/*', 'sync/*'].map((prefix) => ({
+      id: `AwsSolutions-IAM5[Resource::<MaterialsBucket6AC7BAB9.Arn>/${prefix}]`,
+      reason:
+        'blog-api の Event Function が記事リポジトリの materials (materials/) と同期の記録 (sync/) を読み書きする。キーは記事リポジトリのファイルのパスで決まるため、接頭辞までに絞る。',
+    })),
     ...['<AWS::Partition>', 'aws'].map((partition) => ({
       id: `AwsSolutions-IAM5[Resource::arn:${partition}:s3:::cdk-hnb659fds-assets-${stack.account}-${stack.region}/*]`,
       reason:

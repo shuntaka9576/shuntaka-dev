@@ -411,9 +411,11 @@ describe('MainStack', () => {
       expect(adminApi.CachePolicyId).toBe(
         cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
       );
-      // /api/admin/* のほかに署名付き Cookie を求める behavior は無い (materials は 4-1 で足す)
-      for (const b of all.filter((b) => !b.PathPattern.startsWith('/api/admin'))) {
-        if (!b.PathPattern.startsWith('/materials')) expect(b.TrustedKeyGroups).toBeUndefined();
+      // 署名付き Cookie を求めるのは /api/admin/* と /materials/* だけ
+      for (const b of all) {
+        const signed =
+          b.PathPattern.startsWith('/api/admin') || b.PathPattern.startsWith('/materials');
+        expect(b.TrustedKeyGroups === undefined).toBe(!signed);
       }
       const auth = all.find((b) => b.PathPattern === '/api/auth/*')!;
       expect(auth.TrustedKeyGroups).toBeUndefined();
@@ -447,9 +449,44 @@ describe('MainStack', () => {
       );
     });
 
-    it('dev では /api/auth/* と /api/admin/* も Basic 認証の後ろに置く', () => {
+    it('materials は署名付き Cookie の後ろに置き、PDF のほかは CSP の sandbox で閉じ込める', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const all = behaviors(template);
+      const patterns = all.map((b) => b.PathPattern);
+      expect(patterns.indexOf('/materials/*.pdf')).toBeLessThan(patterns.indexOf('/materials/*'));
+      const policies = template.findResources('AWS::CloudFront::ResponseHeadersPolicy');
+      const csp = (pattern: string) => {
+        const b = all.find((b) => b.PathPattern === pattern) as unknown as {
+          ResponseHeadersPolicyId: { Ref: string };
+          TrustedKeyGroups: unknown[];
+        };
+        expect(b.TrustedKeyGroups).toHaveLength(1);
+        const config =
+          policies[b.ResponseHeadersPolicyId.Ref].Properties.ResponseHeadersPolicyConfig;
+        expect(config.SecurityHeadersConfig.ContentTypeOptions).toEqual({ Override: true });
+        expect(config.CustomHeadersConfig.Items).toContainEqual({
+          Header: 'X-Robots-Tag',
+          Value: 'noindex, nofollow',
+          Override: true,
+        });
+        return config.SecurityHeadersConfig.ContentSecurityPolicy?.ContentSecurityPolicy as
+          | string
+          | undefined;
+      };
+      expect(csp('/materials/*')).toMatch(/^sandbox allow-scripts .*; frame-ancestors 'self'$/);
+      expect(csp('/materials/*')).not.toContain('allow-same-origin');
+      expect(csp('/materials/*.pdf')).toBeUndefined();
+      // Event Function だけが materials のバケットに書ける
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        Environment: {
+          Variables: Match.objectLike({ MATERIALS_DIR: 'shuntaka-dev/materials' }),
+        },
+      });
+    });
+
+    it('dev では /api/auth/*、/api/admin/*、/materials/* も Basic 認証の後ろに置く', () => {
       const template = makeStack('dev', 'shuntaka.me', {}, true);
-      for (const pattern of ['/api/auth/*', '/api/admin/*']) {
+      for (const pattern of ['/api/auth/*', '/api/admin/*', '/materials/*', '/materials/*.pdf']) {
         const b = behaviors(template).find((b) => b.PathPattern === pattern)!;
         expect(b.FunctionAssociations).toHaveLength(1);
       }
