@@ -71,6 +71,16 @@ interface AppParameter {
     // <imagesDir>/<path> を https://<fqdn>/images/<path> で配信する
     imagesDir: string;
   };
+  // /admin の管理画面（ログイン、記事の状態、materials）。設計は
+  // docs/source/98_tasks/2026-12-29-admin-article-sync/index.md
+  admin: {
+    // apps/auth、/api/auth/* と /api/admin/* と /materials/* の behavior、materials のバケットを作るか。
+    // SSM に秘密の値（ssm.admin）を置いてから true にする。置く前に true にすると main のデプロイが失敗する
+    enabled: boolean;
+    // 記事リポジトリの中で materials を置くディレクトリ。サブディレクトリも含めて materials のバケットに同期し、
+    // <materialsDir>/<path> を https://<fqdn>/materials/<path> で配信する（ログインが要る）
+    materialsDir: string;
+  };
   web: {
     // next build 時のサーバー側 fetch の向き先。既定は CloudFront 経由の https://<fqdn>/api。
     // apex を CloudFront へ切り替える初回デプロイだけは /api がまだ無いため、
@@ -99,6 +109,15 @@ interface AppParameter {
       // 公開サイトの CloudFront の distribution ID。blog-api が記事の画像を差し替えたときに
       // キャッシュを消すために読む
       distributionId: string;
+    };
+    // /admin のログインで使う値。名前だけを決め、値は人が入れる（SecureString と String を混ぜている）
+    admin: {
+      betterAuthSecret: string;
+      githubClientId: string;
+      githubClientSecret: string;
+      allowedGithubIds: string;
+      cdnCookiePublicKey: string;
+      cdnCookiePrivateKey: string;
     };
   };
   lambda: {
@@ -196,6 +215,10 @@ const stageConfig: {
       dir: 'articles',
       imagesDir: 'images',
     },
+    admin: {
+      enabled: true,
+      materialsDir: 'materials',
+    },
   },
   prd: {
     ...commonParameters,
@@ -217,6 +240,11 @@ const stageConfig: {
     articles: {
       dir: 'shuntaka-dev/articles',
       imagesDir: 'shuntaka-dev/images',
+    },
+    // dev で確かめてから true にする
+    admin: {
+      enabled: false,
+      materialsDir: 'shuntaka-dev/materials',
     },
   },
 };
@@ -252,6 +280,14 @@ export const getConfig = (stageName: string): AppParameter => {
       },
       site: {
         distributionId: `/${config.stageName.long}/${config.projectName.long}/site/distribution-id`,
+      },
+      admin: {
+        betterAuthSecret: `/${config.stageName.long}/${config.projectName.long}/admin/better-auth-secret`,
+        githubClientId: `/${config.stageName.long}/${config.projectName.long}/admin/github-client-id`,
+        githubClientSecret: `/${config.stageName.long}/${config.projectName.long}/admin/github-client-secret`,
+        allowedGithubIds: `/${config.stageName.long}/${config.projectName.long}/admin/allowed-github-ids`,
+        cdnCookiePublicKey: `/${config.stageName.long}/${config.projectName.long}/admin/cdn-cookie-public-key`,
+        cdnCookiePrivateKey: `/${config.stageName.long}/${config.projectName.long}/admin/cdn-cookie-private-key`,
       },
     },
     // GitHub Actions の vars.* は未設定だと空文字で渡ってくるため、空文字は未設定として扱う

@@ -3,8 +3,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
-import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
+import { lookupSecureString } from '../ssm-secure.js';
 import { WebFunction } from '../web-function.js';
 import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-function-package.js';
 
@@ -59,45 +59,24 @@ export class BlogAPIConstruct extends Construct {
         // dimension と一致させるため main-stack 側で一元的に決める。
         otelServiceName: string;
       };
+      /**
+       * /api/admin/* の署名付き Cookie を確かめ直す公開鍵 (PEM)。無ければ admin の API は 503 を返す
+       * (CloudFront の key group が先に確かめるが、blog-api だけでも閉じるようにする)
+       */
+      adminCookiePublicKey?: string;
     },
   ) {
     super(scope, id);
 
-    // CFN は Lambda env var に ssm-secure dynamic reference をサポートしないため、
-    // AwsCustomResource (deploy-time に Lambda が GetParameter する) 経由で取り出す。
-    const lookupSecureString = (id: string, parameterName: string): string => {
-      const lookup = new cr.AwsCustomResource(this, id, {
-        onUpdate: {
-          service: 'SSM',
-          action: 'GetParameter',
-          parameters: { Name: parameterName, WithDecryption: true },
-          physicalResourceId: cr.PhysicalResourceId.of(parameterName),
-        },
-        policy: cr.AwsCustomResourcePolicy.fromStatements([
-          new iam.PolicyStatement({
-            actions: ['ssm:GetParameter'],
-            resources: [
-              `arn:aws:ssm:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:parameter${parameterName}`,
-            ],
-          }),
-          new iam.PolicyStatement({
-            actions: ['kms:Decrypt'],
-            resources: [`arn:aws:kms:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:alias/aws/ssm`],
-          }),
-        ]),
-      });
-      return lookup.getResponseField('Parameter.Value');
-    };
+    const lookup = (id: string, parameterName: string) =>
+      lookupSecureString(this, id, parameterName);
 
-    const ghAppSecretPem = lookupSecureString(
-      'GhAppSecretLookup',
-      props.blogApiEnv.githubAppSecretPemKeyName,
-    );
-    const ghWebhookSecret = lookupSecureString(
+    const ghAppSecretPem = lookup('GhAppSecretLookup', props.blogApiEnv.githubAppSecretPemKeyName);
+    const ghWebhookSecret = lookup(
       'GhWebhookSecretLookup',
       props.blogApiEnv.githubWebhookSecretKeyName,
     );
-    const cloudinaryApiSecret = lookupSecureString(
+    const cloudinaryApiSecret = lookup(
       'CloudinaryApiSecretLookup',
       props.blogApiEnv.cloudinaryApiSecretKeyName,
     );
@@ -159,6 +138,7 @@ export class BlogAPIConstruct extends Construct {
         ...apiEnvironment,
         // webhook の実処理を逃がす先
         EVENT_FUNCTION_NAME: eventFunction.functionName,
+        ...(props.adminCookiePublicKey && { ADMIN_COOKIE_PUBLIC_KEY: props.adminCookiePublicKey }),
       },
     });
     eventFunction.grantInvoke(this.webFunction.role);

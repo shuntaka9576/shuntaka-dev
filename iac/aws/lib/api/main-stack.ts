@@ -9,6 +9,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { readCrossRegionParameter } from '../cross-region-ssm.js';
+import { AdminAuthConstruct, type AdminSsmParameters } from './admin-auth-construct.js';
 import { BlogAPIConstruct } from './blog-api-construct.js';
 import { ObservabilityConstruct } from './observability-construct.js';
 import { SiteConstruct } from './site-construct.js';
@@ -36,6 +37,10 @@ export class MainStack extends cdk.Stack {
         dir: string;
         imagesDir: string;
       };
+      admin: {
+        enabled: boolean;
+        materialsDir: string;
+      };
       web: {
         buildApiUrl: string;
         googleTagManagerId?: string;
@@ -55,6 +60,7 @@ export class MainStack extends cdk.Stack {
         site: {
           distributionId: string;
         };
+        admin: AdminSsmParameters;
       };
       lambda: {
         blogApi: {
@@ -187,6 +193,24 @@ export class MainStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
+    const siteUrl = `https://${props.fqdn}`;
+
+    // /admin のログイン (apps/auth) と、/api/admin/* と /materials/* を守る署名付き Cookie の key group
+    const adminAuth = props.admin.enabled
+      ? new AdminAuthConstruct(this, 'AdminAuth', {
+          physicalPrefix,
+          siteUrl,
+          webFunctionCodeBucket,
+          maxEnvironments: props.webFunction.maxEnvironments,
+          dsql: {
+            clusterEndpoint: dsqlClusterEndpoint,
+            clusterArn: dsqlClusterArn,
+            dbRole: 'auth_app',
+          },
+          ssmParameters: props.ssmParameters.admin,
+        })
+      : undefined;
+
     // blog-api: Web Function (HTTP) + Event Function (webhook の実処理)
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
@@ -207,9 +231,9 @@ export class MainStack extends cdk.Stack {
       observability: {
         otelServiceName,
       },
+      adminCookiePublicKey: adminAuth?.publicKeyPem,
     });
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
-    const siteUrl = `https://${props.fqdn}`;
     const site = new SiteConstruct(this, 'Site', {
       physicalPrefix,
       stage: props.stageName.long,
@@ -221,6 +245,7 @@ export class MainStack extends cdk.Stack {
       blogApi: blogApi.webFunction,
       articleImagesBucket,
       distributionIdParameterName: props.ssmParameters.site.distributionId,
+      admin: adminAuth && { auth: adminAuth.webFunction, keyGroup: adminAuth.keyGroup },
       buildEnv: {
         NEXT_PUBLIC_SITE_URL: siteUrl,
         API_URL: props.web.buildApiUrl,
@@ -230,6 +255,7 @@ export class MainStack extends cdk.Stack {
         ...(props.web.clarityProjectId && {
           NEXT_PUBLIC_CLARITY_PROJECT_ID: props.web.clarityProjectId,
         }),
+        ...(adminAuth && { NEXT_PUBLIC_ADMIN_ENABLED: '1' }),
       },
     });
 

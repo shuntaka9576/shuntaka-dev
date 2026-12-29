@@ -223,8 +223,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | `5303154` |
 | 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | `5303154` |
 | 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 済     | 2026-12-29 13:34 | `051d97f` |
-| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | 次で書く  |
-| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 未着手 |                  |           |
+| 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 済     | 2026-12-29 13:35 | `ae70ea3` |
+| 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 済     | 2026-12-29 13:38 | 次で書く  |
 | 2-4 | apps/web の `/admin` の殻、ログイン、`account`。検索と計測タグから外す    | 未着手 |                  |           |
 | 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 未着手 |                  |           |
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 未着手 |                  |           |
@@ -267,4 +267,6 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 結合テストで、サイトの外への callbackURL が通ってしまった。Better Auth は `NODE_ENV=test` のとき、Origin と callbackURL の検査を既定で飛ばす（`isTest()`）。本番では検査されるが、環境で振る舞いが変わらないよう、設定で検査を明示的に有効にした
 - 結合テストで、利用者を Better Auth の内部の関数で作ろうとしたら、許可リストの検査（`validateUserInfo`）に止められた。テストでは表に直接入れる形にした
 - Better Auth の `useSecureCookies` は Cookie の名前に `__Secure-` を足すので、`__Host-` にするために使わず、接頭辞と属性で付けた
+- 2-3: CDK に `AdminAuthConstruct`（apps/auth の Web Function と、署名付き Cookie の公開鍵と key group）を足し、CloudFront に `/api/auth/*` と `/api/admin/*` の behavior を `/api/*` より前に足した。dev ではどちらも Basic 認証の関数の後ろに置く。秘密の値は SSM SecureString をデプロイのときに読み（blog-api と同じ形。読み取りの関数を `lib/ssm-secure.ts` に切り出した）、公開鍵は SSM の String から CloudFormation のパラメータで読む
+- ステージの設定に `admin.enabled` を足し、dev だけ `true` にした。SSM に値が無いまま有効にすると main のデプロイが失敗するので、prd は dev で確かめてから有効にする。無効なステージには何も足さないことをテストで確かめた
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

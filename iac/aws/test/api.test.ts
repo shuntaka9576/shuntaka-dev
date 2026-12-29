@@ -36,6 +36,7 @@ vi.mock('../lib/web-function-package.js', async () => {
     s3deploy.Source.asset(path.join(import.meta.dirname, 'fixtures/web-function'));
   return {
     blogApiWebFunctionCode: fixture,
+    authWebFunctionCode: fixture,
     // DockerImageFunction をモックしているので、イメージは使われない
     blogApiEventFunctionCode: () => undefined,
     webWebFunctionCode: (buildEnv: Record<string, string>) => {
@@ -50,6 +51,7 @@ describe('MainStack', () => {
     stage = 'development',
     fqdn = 'example.com',
     dsql: { backupRetentionDays?: number } = { backupRetentionDays: 35 },
+    adminEnabled = false,
   ) {
     const app = new cdk.App();
     const stack = new MainStack(app, 'TestMainStack', {
@@ -66,6 +68,10 @@ describe('MainStack', () => {
       articles: {
         dir: 'shuntaka-dev/articles',
         imagesDir: 'shuntaka-dev/images',
+      },
+      admin: {
+        enabled: adminEnabled,
+        materialsDir: 'shuntaka-dev/materials',
       },
       web: {
         buildApiUrl: `https://${fqdn}/api`,
@@ -84,6 +90,14 @@ describe('MainStack', () => {
         },
         site: {
           distributionId: '/test/site/distribution-id',
+        },
+        admin: {
+          betterAuthSecret: '/test/admin/better-auth-secret',
+          githubClientId: '/test/admin/github-client-id',
+          githubClientSecret: '/test/admin/github-client-secret',
+          allowedGithubIds: '/test/admin/allowed-github-ids',
+          cdnCookiePublicKey: '/test/admin/cdn-cookie-public-key',
+          cdnCookiePrivateKey: '/test/admin/cdn-cookie-private-key',
         },
       },
       lambda: {
@@ -367,5 +381,84 @@ describe('MainStack', () => {
       /DevWebAuth|site-auth|DEV_WEB_API_PASSWORD|www-authenticate|KeyValueStoreAssociations/,
     );
     expect(() => makeStack('dev', 'shuntaka.dev')).toThrow('Unexpected dev site domain');
+  });
+
+  describe('/admin を有効にしたステージ', () => {
+    const behaviors = (template: Template) => {
+      const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+      return dist.Properties.DistributionConfig.CacheBehaviors as {
+        PathPattern: string;
+        TrustedKeyGroups?: unknown[];
+        AllowedMethods: string[];
+        FunctionAssociations?: unknown[];
+        CachePolicyId: string;
+      }[];
+    };
+
+    it('/api/auth/* と /api/admin/* を /api/* より先に評価する', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const patterns = behaviors(template).map((b) => b.PathPattern);
+      expect(patterns.indexOf('/api/auth/*')).toBeLessThan(patterns.indexOf('/api/*'));
+      expect(patterns.indexOf('/api/admin/*')).toBeLessThan(patterns.indexOf('/api/*'));
+    });
+
+    it('admin の API は署名付き Cookie が無ければ通さず、読むだけにする', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const all = behaviors(template);
+      const adminApi = all.find((b) => b.PathPattern === '/api/admin/*')!;
+      expect(adminApi.TrustedKeyGroups).toHaveLength(1);
+      expect(adminApi.AllowedMethods).toEqual(['GET', 'HEAD']);
+      expect(adminApi.CachePolicyId).toBe(
+        cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
+      );
+      // /api/admin/* のほかに署名付き Cookie を求める behavior は無い (materials は 4-1 で足す)
+      for (const b of all.filter((b) => !b.PathPattern.startsWith('/api/admin'))) {
+        if (!b.PathPattern.startsWith('/materials')) expect(b.TrustedKeyGroups).toBeUndefined();
+      }
+      const auth = all.find((b) => b.PathPattern === '/api/auth/*')!;
+      expect(auth.TrustedKeyGroups).toBeUndefined();
+      expect(auth.CachePolicyId).toBe(
+        cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
+      );
+      template.resourceCountIs('AWS::CloudFront::KeyGroup', 1);
+      template.resourceCountIs('AWS::CloudFront::PublicKey', 1);
+    });
+
+    it('apps/auth は auth_app ロールで DSQL に繋ぎ、秘密の値はテンプレートに入れない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const revisions = Object.values(template.findResources('AWS::Lambda::WebFunctionRevision'));
+      const authRevision = revisions.find((r) => JSON.stringify(r).includes('BETTER_AUTH_SECRET'))!;
+      const env = authRevision.Properties.ServiceConfig.EnvironmentVariables;
+      expect(env.DSQL_DB_USER).toBe('auth_app');
+      expect(env.SITE_URL).toBe('https://shuntaka.dev');
+      expect(env.NODE_ENV).toBe('production');
+      // SecureString はデプロイのときに読む (カスタムリソースの応答を参照する)
+      for (const name of ['BETTER_AUTH_SECRET', 'GITHUB_CLIENT_SECRET', 'CDN_COOKIE_PRIVATE_KEY']) {
+        expect(JSON.stringify(env[name])).toContain('Fn::GetAtt');
+      }
+      const blogApi = revisions.find((r) => JSON.stringify(r).includes('EVENT_FUNCTION_NAME'))!;
+      expect(
+        blogApi.Properties.ServiceConfig.EnvironmentVariables.ADMIN_COOKIE_PUBLIC_KEY,
+      ).toBeDefined();
+      template.resourcePropertiesCountIs(
+        'AWS::Lambda::WebFunctionEndpoint',
+        { AuthType: 'IamAuth' },
+        3,
+      );
+    });
+
+    it('dev では /api/auth/* と /api/admin/* も Basic 認証の後ろに置く', () => {
+      const template = makeStack('dev', 'shuntaka.me', {}, true);
+      for (const pattern of ['/api/auth/*', '/api/admin/*']) {
+        const b = behaviors(template).find((b) => b.PathPattern === pattern)!;
+        expect(b.FunctionAssociations).toHaveLength(1);
+      }
+    });
+
+    it('無効なステージには何も足さない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, false);
+      template.resourceCountIs('AWS::CloudFront::KeyGroup', 0);
+      expect(JSON.stringify(template.toJSON())).not.toContain('ADMIN_COOKIE_PUBLIC_KEY');
+    });
   });
 });

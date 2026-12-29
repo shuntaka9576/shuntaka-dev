@@ -71,6 +71,7 @@ const mainStack = new MainStack(app, `${config.stageName.short}-${config.project
   observability: config.observability,
   dsql: config.dsql,
   articles: config.articles,
+  admin: config.admin,
   web: config.web,
   ssmParameters: config.ssm,
   lambda: config.lambda,
