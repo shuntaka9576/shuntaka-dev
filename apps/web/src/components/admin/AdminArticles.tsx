@@ -45,6 +45,13 @@ export function AdminArticles() {
   confirmedRef.current = confirmed;
 
   // updated_at がまた変わった記事は、確かめ直すまで反映中に戻る
+  const reflectedOf = useCallback(
+    (list: AdminArticleItem[]) =>
+      new Set(
+        list.filter((i) => confirmedRef.current.get(i.slug) === i.updatedAt).map((i) => i.slug),
+      ),
+    [],
+  );
   const reflected = useMemo(
     () =>
       new Set(
@@ -107,13 +114,18 @@ export function AdminArticles() {
       window.clearTimeout(timer);
       if (inFlight || document.visibilityState !== 'visible') return;
       inFlight = true;
+      let list: AdminArticleItem[] | null = null;
       try {
-        await loadList();
+        list = await loadList();
       } finally {
         inFlight = false;
       }
-      if (!stopped)
-        timer = window.setTimeout(() => void tick(), pollIntervalMs(statesRef.current.values()));
+      // 読んだばかりの一覧で間隔を決める（statesRef は次の描画まで前の一覧のまま）
+      const at = Date.now();
+      const current = list
+        ? list.map((item) => displayState(item, at, reflectedOf(list ?? [])))
+        : statesRef.current.values();
+      if (!stopped) timer = window.setTimeout(() => void tick(), pollIntervalMs(current));
     };
     const onVisible = () => {
       if (document.visibilityState === 'visible') void tick();

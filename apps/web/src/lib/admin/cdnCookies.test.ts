@@ -38,8 +38,12 @@ describe('refreshDelayMs', () => {
     expect(refreshDelayMs(after(60), now)).toBe(55 * 60_000);
   });
 
-  test('残りが短ければ半分で取り直し、過ぎていればすぐ取り直す', () => {
+  test('残りが短ければ半分で取り直す', () => {
     expect(refreshDelayMs(after(8), now)).toBe(4 * 60_000);
-    expect(refreshDelayMs(after(-1), now)).toBe(0);
+  });
+
+  test('期限が過ぎて見えても（端末の時計が進んでいる）、30 秒は空ける', () => {
+    expect(refreshDelayMs(after(-1), now)).toBe(30_000);
+    expect(refreshDelayMs(after(0.5), now)).toBe(30_000);
   });
 });

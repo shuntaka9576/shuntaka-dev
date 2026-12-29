@@ -45,8 +45,11 @@ function Card({ article, image, small }: { article: Ogp; image: string; small: b
 // カードの枠はまねで、文字の切り方などの細部は X と違う
 export function AdminOgpPreview({ article }: { article: Ogp }) {
   const og = chooseOgp(article);
-  // thumbnail は /images/... の相対パスで書くので、絶対 URL にして出す（記事ページの JSON-LD と同じ）
-  const image = new URL(og.image, SITE_URL).toString();
+  // thumbnail は /images/... の相対パスで書くので、絶対 URL にして出す（記事ページの JSON-LD と同じ）。
+  // 下書きの frontmatter が URL として読めなければ、そのまま出す（画像が出ないだけにする）
+  const image = URL.canParse(og.image, SITE_URL)
+    ? new URL(og.image, SITE_URL).toString()
+    : og.image;
   const small = og.card === 'summary';
   return (
     <div className="admin-ogp">

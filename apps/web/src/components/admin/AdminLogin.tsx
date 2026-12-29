@@ -17,14 +17,23 @@ export function AdminLogin() {
     if (new URLSearchParams(window.location.search).has('error')) {
       setMessage('ログインできませんでした。');
     }
+    // ログインのサーバー（apps/auth）が答えないときは、ボタンを押す前にそう出す
+    const unreachable = () => setMessage('ログインのサーバーに繋がりません。');
     getAuthClient()
       .getSession()
       .then(
-        ({ data }) => {
-          if (data) window.location.replace(ADMIN_PATH);
-          else setPhase('idle');
+        ({ data, error }) => {
+          if (data) {
+            window.location.replace(ADMIN_PATH);
+            return;
+          }
+          if (error && (!error.status || error.status >= 500)) unreachable();
+          setPhase('idle');
         },
-        () => setPhase('idle'),
+        () => {
+          unreachable();
+          setPhase('idle');
+        },
       );
   }, []);
 

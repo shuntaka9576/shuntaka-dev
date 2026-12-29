@@ -21,10 +21,15 @@ export async function issueCdnCookies(fetchImpl: typeof fetch = fetch): Promise<
   }
 }
 
-/** Cookie を取り直すまでのミリ秒。期限の 5 分前に取り直す。残りが 10 分を切っていれば残りの半分で取り直す */
+/** 取り直しの最短の間隔。端末の時計が進んでいて期限が過ぎて見えても、取り直しを連打しない */
+const MIN_REFRESH_MS = 30_000;
+
+/**
+ * Cookie を取り直すまでのミリ秒。期限の 5 分前に取り直す。残りが 10 分を切っていれば残りの半分で取り直す。
+ * 30 秒より短くはしない
+ */
 export function refreshDelayMs(expiresAt: Date, now: Date = new Date()): number {
   const left = expiresAt.getTime() - now.getTime();
-  if (left <= 0) return 0;
   const margin = 5 * 60_000;
-  return left > 2 * margin ? left - margin : left / 2;
+  return Math.max(MIN_REFRESH_MS, left > 2 * margin ? left - margin : left / 2);
 }
