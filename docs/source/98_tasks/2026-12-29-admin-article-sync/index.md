@@ -175,9 +175,11 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 - 置き場所: materials 用の S3 バケットを新しく作る。記事の画像のバケットとは分け、`/materials/*` からしか読めないようにする
 - 同期: 記事リポジトリに push があったら、Event Function が記事の取り込みの後に揃える（記事の反映を待たせない）
   - 木の blob の SHA と前回の一覧を比べ、変わったファイルだけ取る。リポジトリから消えたファイルは消す
-  - blob が LFS のポインタなら、LFS の batch API（1 回で 100 件まで）で実体の URL をもらって取り、S3 にストリームで上げる（Event Function のメモリに載せない）。LFS のファイルも中身が変わればポインタの SHA が変わるので、見つけ方は同じ
-  - md は、記事と同じ markdown crate で HTML にしたものも置く。ほかの md への相対リンクは HTML のほうへ書き換える
-  - 最後に、一覧（パス、大きさ、commit）を JSON で 1 つ書き、変わったパスだけ invalidation する（記事の画像と同じ）。大きさは、LFS ならポインタに書かれた実体の大きさにする
+  - blob が LFS のポインタなら、LFS の batch API（1 回で 100 件まで）で実体の URL をもらって取り、ポインタの sha256 と大きさに合うか確かめてから S3 に上げる。LFS のファイルも中身が変わればポインタの SHA が変わるので、見つけ方は同じ
+  - 実体はメモリに載せてから上げる。いちばん大きいファイルが 19 MB ほどなので、1 ファイル 100 MB までにして同時に 4 つまで取る（Event Function のメモリは 1 GB）
+  - ドットで始まる名前（`.gitattributes` など）とシンボリックリンクは置かない
+  - md は、記事と同じ markdown crate で HTML にしたものも `<パス>.html`（`notes.md` なら `notes.md.html`）に置く。ほかの md への相対リンクは HTML のほうへ書き換える。外のページは取りに行かない
+  - 最後に、一覧（`/materials/.index.json`。パス、大きさ、同期した push の commit、置けなかったファイルと理由）を書き、変わったパスだけ invalidation する（記事の画像と同じ）。大きさは、LFS なら実体の大きさにする。一覧は push ごとに書き換えるので CloudFront に長く持たせない
   - 画面は一覧を 1 回読んで木を作り、ファイルの中身は押したときに読む。blog-api の API と DB は使わない
 - 配信: shuntaka.dev の CloudFront に `/materials/*` の behavior を足し、CloudFront の署名付き Cookie が無ければ返さない。Cookie はログイン中のブラウザに apps/auth が発行する。期限などの中身はここに書かない
   - 署名の確かめはキャッシュの手前で毎回行われるので、CloudFront のキャッシュは長くしてよい
@@ -230,8 +232,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 3-1 | blog-api の admin API（一覧と詳細）。Cookie が無ければ返さない            | 済     | 2026-12-29 14:55 | `5025610`                       |
 | 3-2 | CloudFront の `/api/admin/*` の behavior                                  | 済     | 2026-12-29 13:38 | `ea6c634`（2-3 と一緒に入れた） |
 | 3-3 | `/admin` の `articles`（一覧と状態、プレビュー、OGP、反映の確かめ）       | 済     | 2026-12-29 15:06 | `8cfc4f2`                       |
-| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | 次で書く                        |
-| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 未着手 |                  |                                 |
+| 4-1 | materials のバケットと、CloudFront の `/materials/*` の behavior          | 済     | 2026-12-29 15:11 | `cadaa27`                       |
+| 4-2 | Event Function の materials の同期（LFS、md の HTML、一覧、invalidation） | 済     | 2026-12-29 15:21 | 次で書く                        |
 | 4-3 | `/admin` の `materials`（フォルダの木と中身）                             | 未着手 |                  |                                 |
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 未着手 |                  |                                 |
 | 5-2 | 人がやることをまとめる                                                    | 未着手 |                  |                                 |
@@ -295,4 +297,10 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 4-1: materials のバケットと `/materials/*` の behavior を CDK で足した（admin を有効にしたステージだけ）。バケットは記事の画像と分け、Event Function にだけ `materials/` と `sync/` の読み書きを許した。`/materials/*.pdf` を `/materials/*` より先に置き、PDF だけ CSP の sandbox を外した。どちらも署名付き Cookie が要り、`X-Robots-Tag: noindex` と `nosniff` を付ける
 - 最初は CloudFront でキャッシュしない形で書いたが、計画どおりキャッシュして変わったパスだけ invalidation する形に戻した。画像の同期の invalidation をそのまま使え、ブラウザの再検証にも CloudFront が 304 で答えられる。ブラウザには `private, no-cache` を返す
 - cdk-nag が、バケットの接頭辞まで絞った `materials/*` と `sync/*` を IAM5（ワイルドカード）として止めた。記事の画像と同じ理由で抑止を足した
+- 4-1 の push は pre-push の cspell で落ちた。push を流している間に書いていた 4-2 のテストの文字列（`\n` の直後の `oid`）を、作業ツリーごと調べたため。push の間は作業ツリーに書きかけを置かないか、置くなら lint を通る形にしておく
+- 4-2: Event Function に materials の同期を足した（`apps/blog-api/api/src/materials_sync.rs`、LFS は `infrastructure/src/github/lfs.rs`）。記事の取り込みと同期の記録の後に走り、失敗しても記事の取り込みは失敗にしない。MATERIALS_BUCKET が無いステージ（prd）では何もしない。invalidation は画像と同じ distribution に送る
+- 計画では LFS の実体を S3 にストリームで上げるつもりだったが、いちばん大きいファイルが 19 MB ほどなので、メモリに載せてから上げる形にした（上の「materials」に書いた）。そのかわり、取った実体がポインタの sha256 と大きさに合うかを確かめる
+- LFS の実体の URL には署名が入るので、ログとエラー、一覧の「置けなかった理由」に出さない（reqwest のエラーから URL を外し、URL を持つ型の Debug も伏せた）。batch API の Basic 認証の token は github.com にだけ送り、実体の URL には batch API が返したヘッダーだけを付ける
+- 一覧の commit は、ファイルごとの最後の commit ではなく同期した push の commit にした。ファイルごとに調べると push ごとに API をファイルの数だけ呼ぶことになる
+- テスト: LFS のポインタの読み取り、batch API の応答の読み分け、sha256 の確かめ、2 回目の push で変わっていない LFS のファイルを取りに行かないこと、消えた md の HTML も消えること、置けなかったファイルが一覧に出て次の push で置かれること
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

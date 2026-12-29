@@ -40,6 +40,16 @@ pub struct ImageSyncDeps {
     pub cdn: Option<Arc<dyn CdnInvalidator>>,
 }
 
+/// materials の同期に使うもの。MATERIALS_BUCKET を渡した Event Function でだけ Some
+#[derive(Clone)]
+pub struct MaterialsSyncDeps {
+    /// 記事リポジトリの中で materials を置くディレクトリ
+    pub materials_dir: String,
+    pub store: Arc<dyn ObjectStore>,
+    /// None なら CloudFront のキャッシュを消さない
+    pub cdn: Option<Arc<dyn CdnInvalidator>>,
+}
+
 #[derive(Clone)]
 pub struct AppRegistry {
     health_check_repository: Arc<dyn HealthCheckRepository>,
@@ -51,6 +61,7 @@ pub struct AppRegistry {
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
     image_sync: Option<ImageSyncDeps>,
+    materials_sync: Option<MaterialsSyncDeps>,
     /// /api/admin/* の署名付き Cookie を確かめる。ADMIN_COOKIE_PUBLIC_KEY が無ければ None（admin の API は 503）
     admin_cookie_verifier: Option<Arc<CloudFrontCookieVerifier>>,
 }
@@ -78,8 +89,14 @@ impl AppRegistry {
             webhook_config,
             event_invoker,
             image_sync,
+            materials_sync: None,
             admin_cookie_verifier: None,
         }
+    }
+
+    pub fn with_materials_sync(mut self, materials_sync: Option<MaterialsSyncDeps>) -> Self {
+        self.materials_sync = materials_sync;
+        self
     }
 
     pub fn with_admin_cookie_verifier(
@@ -120,6 +137,10 @@ impl AppRegistry {
 
     pub fn image_sync(&self) -> Option<&ImageSyncDeps> {
         self.image_sync.as_ref()
+    }
+
+    pub fn materials_sync(&self) -> Option<&MaterialsSyncDeps> {
+        self.materials_sync.as_ref()
     }
 
     pub fn admin_cookie_verifier(&self) -> Option<Arc<CloudFrontCookieVerifier>> {

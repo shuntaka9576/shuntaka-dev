@@ -28,6 +28,8 @@ opentelemetry.workspace = true
 
 [dev-dependencies]
 uuid.workspace = true
+sha2.workspace = true
+hex.workspace = true
 opentelemetry_sdk = { version = "0.32.1", features = ["testing"] }
 tracing-opentelemetry.workspace = true
 tracing-subscriber.workspace = true

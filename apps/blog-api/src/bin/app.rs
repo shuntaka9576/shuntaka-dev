@@ -9,7 +9,7 @@ use infrastructure::cloudfront_cookie::CloudFrontCookieVerifier;
 use infrastructure::images::cdn::{CdnInvalidator, CloudFrontInvalidator};
 use infrastructure::images::store::{ObjectStore, S3ObjectStore};
 use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
-use registry::{AppRegistry, ImageSyncDeps, WebhookConfig};
+use registry::{AppRegistry, ImageSyncDeps, MaterialsSyncDeps, WebhookConfig};
 use std::sync::Arc;
 
 use adapter::database::{ConnectionPool, connect_database_with};
@@ -90,21 +90,31 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|invoker| Arc::new(invoker) as Arc<dyn EventInvoker>);
 
-    // 記事の画像の同期は IMAGES_BUCKET を渡した Event Function (とローカル開発) でだけ行う
-    let image_sync = match app_config.webhook.images {
+    // 記事の画像の同期は IMAGES_BUCKET を渡した Event Function (とローカル開発) でだけ行う。
+    // materials の同期は MATERIALS_BUCKET も渡した Event Function でだけ行い、CloudFront の
+    // invalidation は画像と同じ distribution に送る
+    let (image_sync, materials_sync) = match app_config.webhook.images {
         Some(images) => {
             let sdk_config = infrastructure::aws::load_sdk_config().await;
-            Some(ImageSyncDeps {
+            let cdn = images.distribution_id_parameter.map(|parameter| {
+                Arc::new(CloudFrontInvalidator::new(&sdk_config, parameter))
+                    as Arc<dyn CdnInvalidator>
+            });
+            let materials_sync = app_config.materials.map(|materials| MaterialsSyncDeps {
+                materials_dir: materials.dir,
+                store: Arc::new(S3ObjectStore::new(&sdk_config, materials.bucket))
+                    as Arc<dyn ObjectStore>,
+                cdn: cdn.clone(),
+            });
+            let image_sync = ImageSyncDeps {
                 images_dir: images.dir,
                 store: Arc::new(S3ObjectStore::new(&sdk_config, images.bucket))
                     as Arc<dyn ObjectStore>,
-                cdn: images.distribution_id_parameter.map(|parameter| {
-                    Arc::new(CloudFrontInvalidator::new(&sdk_config, parameter))
-                        as Arc<dyn CdnInvalidator>
-                }),
-            })
+                cdn,
+            };
+            (Some(image_sync), materials_sync)
         }
-        None => None,
+        None => (None, None),
     };
 
     // 公開鍵が読めなければ admin の API だけを止める（公開の API は動かし続ける）
@@ -119,7 +129,8 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
 
     let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync)
         .await
-        .with_admin_cookie_verifier(admin_cookie_verifier);
+        .with_admin_cookie_verifier(admin_cookie_verifier)
+        .with_materials_sync(materials_sync);
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない

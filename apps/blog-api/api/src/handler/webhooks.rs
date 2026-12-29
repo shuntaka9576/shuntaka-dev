@@ -3,6 +3,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use chrono::{DateTime, Utc};
 use futures::future::join_all;
+use infrastructure::github::lfs::LfsClient;
 use infrastructure::github::{GitHubAppClient, GitHubAppClientImpl, PushEvent};
 use infrastructure::webhook::verify_signature;
 use kernel::model::article::{Slug, UserId};
@@ -18,6 +19,7 @@ use utoipa::ToSchema;
 
 use crate::error::AppError;
 use crate::image_sync::{GitHubImageSource, ImageSyncReport, manifest_key, sync_images};
+use crate::materials_sync::{GitHubMaterialSource, sync_materials};
 use crate::sync_state::{
     ArticleOutcome, PushContext, article_slug, plan_sync_states, pushed_article_slugs, sync_result,
 };
@@ -469,6 +471,20 @@ async fn import_articles(
 
     record_sync_states(registry, push, &outcomes).await;
 
+    // materials は記事の後に揃える。記事の反映を待たせず、失敗しても記事の取り込みは失敗にしない
+    if let Some(branch) = extract_branch_name(&push_event.git_ref) {
+        sync_repository_materials(
+            registry,
+            &github_client,
+            owner,
+            &push_event.repository.name,
+            &branch,
+            &access_token,
+            &push.commit_sha,
+        )
+        .await;
+    }
+
     Ok(WebhookResponse {
         status: "success".to_string(),
         message: None,
@@ -588,6 +604,55 @@ async fn record_sync_states(
         deleted = plan.deletes.len(),
         "recorded the article sync states"
     );
+}
+
+/// 記事リポジトリの materials を S3 に揃える。MATERIALS_BUCKET が無いステージでは何もしない
+async fn sync_repository_materials(
+    registry: &AppRegistry,
+    github_client: &GitHubAppClientImpl,
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    access_token: &str,
+    commit: &str,
+) {
+    let Some(deps) = registry.materials_sync() else {
+        return;
+    };
+    let lfs = LfsClient::new();
+    let source = GitHubMaterialSource {
+        client: github_client,
+        lfs: &lfs,
+        owner,
+        repo,
+        branch,
+        token: access_token,
+        materials_dir: &deps.materials_dir,
+    };
+    match sync_materials(
+        &source,
+        deps.store.as_ref(),
+        deps.cdn.as_deref(),
+        &crate::materials_sync::manifest_key(owner, repo),
+        commit,
+        Utc::now(),
+    )
+    .await
+    {
+        Ok(report) => {
+            for (path, reason) in &report.failed {
+                warn!("Materials sync error: path={}, error={}", path, reason);
+            }
+            info!(
+                "Materials sync complete: uploaded={}, deleted={}, unchanged={}, failed={}",
+                report.uploaded.len(),
+                report.deleted.len(),
+                report.unchanged,
+                report.failed.len()
+            );
+        }
+        Err(e) => error!("Materials sync failed: {:#}", e),
+    }
 }
 
 /// 記事リポジトリの画像を S3 に揃える。失敗しても記事の同期は続ける (次の push でやり直す)

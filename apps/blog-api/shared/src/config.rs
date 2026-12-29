@@ -6,6 +6,28 @@ pub struct AppConfig {
     pub webhook: WebhookConfig,
     /// /api/admin/* の署名付き Cookie を確かめる公開鍵（PEM）。無ければ admin の API は 503 を返す
     pub admin_cookie_public_key: Option<String>,
+    /// materials の同期。MATERIALS_BUCKET が無ければ None（materials は同期しない）
+    pub materials: Option<MaterialsConfig>,
+}
+
+/// 記事リポジトリの materials を S3 に同期する設定（admin を有効にしたステージの Event Function）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaterialsConfig {
+    /// 記事リポジトリの中で materials を置くディレクトリ。未設定なら materials
+    pub dir: String,
+    pub bucket: String,
+}
+
+impl MaterialsConfig {
+    fn from_vars(dir: Option<String>, bucket: Option<String>) -> Option<Self> {
+        let non_empty = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
+        Some(Self {
+            bucket: non_empty(bucket)?,
+            dir: non_empty(dir)
+                .map(|d| d.trim_matches('/').to_string())
+                .unwrap_or_else(|| "materials".to_string()),
+        })
+    }
 }
 
 impl AppConfig {
@@ -46,11 +68,17 @@ impl AppConfig {
             .ok()
             .filter(|v| !v.trim().is_empty());
 
+        let materials = MaterialsConfig::from_vars(
+            std::env::var("MATERIALS_DIR").ok(),
+            std::env::var("MATERIALS_BUCKET").ok(),
+        );
+
         Ok(Self {
             database,
             server,
             webhook,
             admin_cookie_public_key,
+            materials,
         })
     }
 }
@@ -166,6 +194,25 @@ mod tests {
 
     fn s(v: &str) -> Option<String> {
         Some(v.to_string())
+    }
+
+    #[test]
+    fn materials_need_a_bucket() {
+        assert_eq!(MaterialsConfig::from_vars(s("materials"), None), None);
+        assert_eq!(MaterialsConfig::from_vars(s("materials"), s(" ")), None);
+        assert_eq!(
+            MaterialsConfig::from_vars(None, s("bucket")),
+            Some(MaterialsConfig {
+                dir: "materials".to_string(),
+                bucket: "bucket".to_string()
+            })
+        );
+        assert_eq!(
+            MaterialsConfig::from_vars(s("shuntaka-dev/materials/"), s("bucket"))
+                .unwrap()
+                .dir,
+            "shuntaka-dev/materials"
+        );
     }
 
     #[test]

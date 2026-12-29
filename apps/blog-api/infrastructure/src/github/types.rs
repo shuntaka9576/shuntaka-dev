@@ -84,6 +84,9 @@ pub struct GitTreeEntry {
     pub sha: String,
     /// blob のときだけ入る
     pub size: Option<u64>,
+    /// 100644 (ファイル)、100755 (実行できるファイル)、120000 (シンボリックリンク) など
+    #[serde(default)]
+    pub mode: String,
 }
 
 /// Access token response from GitHub App
