@@ -16,10 +16,11 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{DateTime, SecondsFormat, Utc};
 use futures::StreamExt;
+use infrastructure::error::ObjectStoreError;
 use infrastructure::github::GitHubAppClient;
 use infrastructure::github::lfs::{self, LfsClient, LfsDownload, LfsPointer};
 use infrastructure::images::cdn::CdnInvalidator;
-use infrastructure::images::store::ObjectStore;
+use infrastructure::images::store::{ObjectStore, PutCondition};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -149,6 +150,10 @@ pub fn is_listed_path(path: &str) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub files: BTreeMap<String, ManifestEntry>,
+    /// 置き換えたのに CloudFront の invalidation が通っていないパス。次の同期でもう一度 invalidation する
+    /// (CloudFront は 1 年キャッシュするので、取りこぼすと古い版が出続ける)
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub pending_invalidation: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +165,112 @@ pub struct ManifestEntry {
 /// マニフェストのキー。`materials/` の外に置くので CloudFront からは見えない
 pub fn manifest_key(owner: &str, repo: &str) -> String {
     format!("sync/{owner}/{repo}/materials.json")
+}
+
+/// 同じリポジトリの同期を 1 本ずつにするロックのキー
+pub fn lock_key(owner: &str, repo: &str) -> String {
+    format!("sync/{owner}/{repo}/materials.lock")
+}
+
+/// ロックの長さと待ち方
+#[derive(Debug, Clone)]
+pub struct LockSettings {
+    /// 持ち主が消せずに死んだときに、取って代われるまでの長さ。Event Function の時間切れ（15 分）にする。
+    /// ロックは関数が動き出してから取るので、持ち主はこの長さが過ぎる前に必ず終わっている
+    pub lease: chrono::Duration,
+    /// 先の同期が終わるのを待つ長さ。過ぎたら、この push の同期は諦める（次の push で揃う）
+    pub wait: std::time::Duration,
+    pub poll: std::time::Duration,
+}
+
+impl Default for LockSettings {
+    fn default() -> Self {
+        Self {
+            lease: chrono::Duration::minutes(15),
+            wait: std::time::Duration::from_secs(10 * 60),
+            poll: std::time::Duration::from_secs(3),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Lease {
+    expires_at: DateTime<Utc>,
+}
+
+/// 続けて push されると Event Function が同時に走る。同期が重なると、古い木の一覧で上げたファイルが
+/// 新しいものを上書きしたり、マニフェストの書き込みが片方を消したりするので、S3 の条件付きの書き込みで
+/// リポジトリごとに 1 本ずつにする。f は、ロックを取ってから一覧を読む
+pub async fn with_lock<T, F, Fut>(
+    store: &dyn ObjectStore,
+    key: &str,
+    settings: &LockSettings,
+    f: F,
+) -> anyhow::Result<T>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<T>>,
+{
+    acquire_lock(store, key, settings).await?;
+    let result = f().await;
+    if let Err(e) = store.delete(&[key.to_string()]).await {
+        // 消せなくても、lease が過ぎれば次の同期が取って代わる
+        warn!(error = %e, "failed to release the materials sync lock");
+    }
+    result
+}
+
+async fn acquire_lock(
+    store: &dyn ObjectStore,
+    key: &str,
+    settings: &LockSettings,
+) -> anyhow::Result<()> {
+    let deadline = tokio::time::Instant::now() + settings.wait;
+    loop {
+        let lease = Bytes::from(serde_json::to_vec(&Lease {
+            expires_at: Utc::now() + settings.lease,
+        })?);
+        match store
+            .put_if(
+                key,
+                lease.clone(),
+                "application/json",
+                &PutCondition::Absent,
+            )
+            .await
+        {
+            Ok(()) => return Ok(()),
+            Err(ObjectStoreError::PreconditionFailed) => {}
+            Err(e) => return Err(e).context("failed to take the materials sync lock"),
+        }
+        // 持ち主の lease が過ぎていれば（消せずに死んだ）、その版を条件に取って代わる
+        if let Some((body, etag)) = store
+            .get_with_etag(key)
+            .await
+            .context("failed to read the materials sync lock")?
+        {
+            let expired = serde_json::from_slice::<Lease>(&body)
+                .map_or(true, |held| held.expires_at <= Utc::now());
+            if expired {
+                match store
+                    .put_if(key, lease, "application/json", &PutCondition::Matches(etag))
+                    .await
+                {
+                    Ok(()) => {
+                        warn!("took over an expired materials sync lock");
+                        return Ok(());
+                    }
+                    Err(ObjectStoreError::PreconditionFailed) => {}
+                    Err(e) => return Err(e).context("failed to take the materials sync lock"),
+                }
+            }
+        }
+        if tokio::time::Instant::now() >= deadline {
+            bail!("another materials sync is still running; the next push will sync the materials");
+        }
+        tokio::time::sleep(settings.poll).await;
+    }
 }
 
 /// 画面が読む一覧 (`materials/.index.json`)
@@ -355,10 +466,19 @@ pub async fn sync_materials(
 
     let mut report = MaterialsSyncReport::default();
     let wanted: BTreeSet<String> = files.iter().map(|f| f.path.clone()).collect();
+    // md の HTML を置くパス。リポジトリに同じ名前のファイルがあっても、HTML を優先してそのファイルは置かない
+    let generated: BTreeMap<String, String> = files
+        .iter()
+        .filter(|f| is_markdown(&f.path))
+        .map(|f| (html_path(&f.path), f.path.clone()))
+        .collect();
     let mut small = Vec::new();
     let mut jobs = Vec::new();
     for file in files {
-        if previous.files.get(&file.path).map(|e| &e.sha) == Some(&file.sha) {
+        if let Some(markdown) = generated.get(&file.path) {
+            let reason = format!("the HTML made from {markdown} uses this path; rename the file");
+            report.failed.push((file.path, reason));
+        } else if previous.files.get(&file.path).map(|e| &e.sha) == Some(&file.sha) {
             report.unchanged += 1;
         } else if file.size < lfs::MAX_POINTER_BYTES {
             small.push(file);
@@ -442,6 +562,10 @@ pub async fn sync_materials(
             .await;
 
     let mut next = previous.clone();
+    // HTML に譲ったファイルは、マニフェストから外す（キーは HTML のものなので消さない）
+    for path in generated.keys() {
+        next.files.remove(path);
+    }
     for (file, result) in uploads {
         match result {
             Ok(size) => {
@@ -466,11 +590,15 @@ pub async fn sync_materials(
         .cloned()
         .collect();
     if !removed.is_empty() {
+        // md の HTML のキーは、リポジトリの同じ名前のファイルが今持っていれば消さない。
+        // 消えたファイルのキーも、今は md の HTML が使っていれば消さない
         let keys: Vec<String> = removed
             .iter()
             .flat_map(|path| {
-                let html = is_markdown(path).then(|| object_key(&html_path(path)));
-                std::iter::once(object_key(path)).chain(html)
+                let own = (!generated.contains_key(path)).then(|| object_key(path));
+                let html = (is_markdown(path) && !wanted.contains(&html_path(path)))
+                    .then(|| object_key(&html_path(path)));
+                own.into_iter().chain(html)
             })
             .collect();
         match store.delete(&keys).await {
@@ -489,6 +617,35 @@ pub async fn sync_materials(
         }
     }
     report.failed.sort();
+
+    // 置き換えたパスと、前の同期で invalidation が通らなかったパスを invalidation する。
+    // 通らなければマニフェストに残し、次の同期でもう一度行う
+    let mut pending: BTreeSet<String> = previous
+        .pending_invalidation
+        .iter()
+        .chain(report.uploaded.iter())
+        .chain(report.deleted.iter())
+        .cloned()
+        .collect();
+    if let Some(cdn) = cdn
+        && !pending.is_empty()
+    {
+        let paths = invalidation_paths(pending.iter().map(String::as_str));
+        match cdn.invalidate(&paths).await {
+            Ok(()) => {
+                info!(paths = ?paths, "invalidated materials paths on CloudFront");
+                pending.clear();
+            }
+            Err(e) => warn!(
+                error = %e,
+                paths = ?paths,
+                "failed to invalidate materials paths; retrying on the next sync"
+            ),
+        }
+    } else {
+        pending.clear();
+    }
+    next.pending_invalidation = pending;
 
     if next != previous {
         let body =
@@ -516,22 +673,6 @@ pub async fn sync_materials(
         )
         .await
         .context("failed to write the materials index")?;
-
-    let touched = report
-        .uploaded
-        .iter()
-        .chain(report.deleted.iter())
-        .map(String::as_str);
-    let paths = invalidation_paths(touched);
-    if let Some(cdn) = cdn
-        && !paths.is_empty()
-    {
-        match cdn.invalidate(&paths).await {
-            Ok(()) => info!(paths = ?paths, "invalidated materials paths on CloudFront"),
-            // ファイルは置けているので失敗にはしない。次の invalidation かキャッシュの期限で直る
-            Err(e) => warn!(error = %e, paths = ?paths, "failed to invalidate materials paths"),
-        }
-    }
 
     Ok(report)
 }
@@ -743,17 +884,54 @@ mod tests {
             }
             Ok(())
         }
+        async fn get_with_etag(
+            &self,
+            key: &str,
+        ) -> Result<Option<(Bytes, String)>, ObjectStoreError> {
+            Ok(self
+                .objects
+                .lock()
+                .unwrap()
+                .get(key)
+                .map(|o| (o.0.clone(), hex::encode(Sha256::digest(&o.0)))))
+        }
+        async fn put_if(
+            &self,
+            key: &str,
+            body: Bytes,
+            content_type: &str,
+            condition: &PutCondition,
+        ) -> Result<(), ObjectStoreError> {
+            let mut objects = self.objects.lock().unwrap();
+            let current = objects.get(key).map(|o| hex::encode(Sha256::digest(&o.0)));
+            let ok = match condition {
+                PutCondition::Absent => current.is_none(),
+                PutCondition::Matches(etag) => current.as_ref() == Some(etag),
+            };
+            if !ok {
+                return Err(ObjectStoreError::PreconditionFailed);
+            }
+            objects.insert(
+                key.to_string(),
+                (body, content_type.to_string(), "no-store".to_string()),
+            );
+            Ok(())
+        }
     }
 
     #[derive(Default)]
     struct FakeCdn {
         calls: Mutex<Vec<Vec<String>>>,
+        fail: std::sync::atomic::AtomicBool,
     }
 
     #[async_trait]
     impl CdnInvalidator for FakeCdn {
         async fn invalidate(&self, paths: &[String]) -> Result<(), CdnInvalidationError> {
             self.calls.lock().unwrap().push(paths.to_vec());
+            if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(CdnInvalidationError::Sdk("throttled".to_string()));
+            }
             Ok(())
         }
     }
@@ -913,6 +1091,131 @@ mod tests {
         let report = run(&source, &store, &cdn).await;
         assert_eq!(report.uploaded, vec!["paper/missing.pdf"]);
         assert!(store.index().failed.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failed_invalidation_is_retried_on_the_next_sync() {
+        let store = FakeStore::default();
+        let cdn = FakeCdn::default();
+        let first = FakeSource::default().file("paper/a.pdf", "s1", b"%PDF-1");
+        run(&first, &store, &cdn).await;
+
+        // 差し替えた版の invalidation が通らない
+        cdn.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let second = FakeSource::default().file("paper/a.pdf", "s2", b"%PDF-2");
+        run(&second, &store, &cdn).await;
+
+        // 次の同期では a.pdf は変わっていないが、もう一度 invalidation する
+        cdn.fail.store(false, std::sync::atomic::Ordering::SeqCst);
+        let third = FakeSource::default()
+            .file("paper/a.pdf", "s2", b"%PDF-2")
+            .file("top.txt", "s3", b"memo");
+        let report = run(&third, &store, &cdn).await;
+        assert_eq!(report.uploaded, vec!["top.txt"]);
+        let calls = cdn.calls.lock().unwrap().clone();
+        assert_eq!(
+            calls.last().unwrap(),
+            &vec![
+                "/materials/paper/*".to_string(),
+                "/materials/top.txt*".to_string()
+            ]
+        );
+        // 通ったら残さない
+        let manifest: Manifest =
+            serde_json::from_slice(&store.object(&manifest_key("o", "r")).0).unwrap();
+        assert!(manifest.pending_invalidation.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_html_of_a_markdown_file_wins_over_a_file_with_the_same_path() {
+        let store = FakeStore::default();
+        let cdn = FakeCdn::default();
+        // export した HTML を md の隣に置いている
+        let first = FakeSource::default()
+            .file("paper/notes.md", "s1", b"# Notes")
+            .file("paper/notes.md.html", "s2", b"<p>exported</p>");
+        let report = run(&first, &store, &cdn).await;
+        assert_eq!(report.uploaded, vec!["paper/notes.md"]);
+        assert_eq!(report.failed[0].0, "paper/notes.md.html");
+        let html = store.object("materials/paper/notes.md.html").0;
+        assert!(String::from_utf8_lossy(&html).contains("<h1"));
+        let index = store.index();
+        assert_eq!(index.files.len(), 1);
+        assert_eq!(index.files[0].html.as_deref(), Some("paper/notes.md.html"));
+
+        // md を消すと、リポジトリの HTML がそのパスに置かれ、md の HTML として消されない
+        let second = FakeSource::default().file("paper/notes.md.html", "s2", b"<p>exported</p>");
+        let report = run(&second, &store, &cdn).await;
+        assert_eq!(report.uploaded, vec!["paper/notes.md.html"]);
+        assert_eq!(report.deleted, vec!["paper/notes.md"]);
+        assert_eq!(
+            store.object("materials/paper/notes.md.html").0.as_ref(),
+            b"<p>exported</p>"
+        );
+        assert!(
+            !store
+                .keys()
+                .contains(&"materials/paper/notes.md".to_string())
+        );
+    }
+
+    #[tokio::test]
+    async fn lfs_files_with_the_same_content_are_all_uploaded() {
+        let store = FakeStore::default();
+        let cdn = FakeCdn::default();
+        let source = FakeSource::default()
+            .lfs_file("a/logo.pdf", "s1", PDF)
+            .lfs_file("b/logo.pdf", "s1", PDF);
+        let report = run(&source, &store, &cdn).await;
+        assert!(report.failed.is_empty(), "{:?}", report.failed);
+        assert_eq!(report.uploaded, vec!["a/logo.pdf", "b/logo.pdf"]);
+    }
+
+    fn quick_lock() -> LockSettings {
+        LockSettings {
+            lease: chrono::Duration::minutes(15),
+            wait: std::time::Duration::from_millis(50),
+            poll: std::time::Duration::from_millis(10),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_lock_runs_one_sync_at_a_time_and_is_released() {
+        let store = FakeStore::default();
+        let key = lock_key("o", "r");
+        let held = with_lock(&store, &key, &quick_lock(), || async {
+            // 持っている間は、ほかの同期は待って諦める
+            let other = with_lock(&store, &key, &quick_lock(), || async { Ok(()) }).await;
+            assert!(other.unwrap_err().to_string().contains("still running"));
+            Ok(1)
+        })
+        .await
+        .unwrap();
+        assert_eq!(held, 1);
+        assert!(!store.keys().contains(&key));
+        // 失敗した同期も、ロックは返す
+        let failed: anyhow::Result<()> =
+            with_lock(&store, &key, &quick_lock(), || async { bail!("boom") }).await;
+        assert!(failed.is_err());
+        assert!(!store.keys().contains(&key));
+    }
+
+    #[tokio::test]
+    async fn an_expired_lock_is_taken_over() {
+        let store = FakeStore::default();
+        let key = lock_key("o", "r");
+        let stale = serde_json::to_vec(&Lease {
+            expires_at: now() - chrono::Duration::minutes(1),
+        })
+        .unwrap();
+        store
+            .put(&key, Bytes::from(stale), "application/json", "no-store")
+            .await
+            .unwrap();
+        let ran = with_lock(&store, &key, &quick_lock(), || async { Ok(true) })
+            .await
+            .unwrap();
+        assert!(ran);
     }
 
     #[tokio::test]

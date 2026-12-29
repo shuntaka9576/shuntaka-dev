@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 
 use crate::error::AppError;
 use crate::image_sync::{GitHubImageSource, ImageSyncReport, manifest_key, sync_images};
-use crate::materials_sync::{GitHubMaterialSource, sync_materials};
+use crate::materials_sync::{GitHubMaterialSource, LockSettings, sync_materials, with_lock};
 use crate::sync_state::{
     ArticleOutcome, PushContext, article_slug, plan_sync_states, pushed_article_slugs, sync_result,
 };
@@ -191,7 +191,16 @@ pub async fn handle_github_webhook(
     );
 
     let received_at = Utc::now();
-    record_received(&registry, &push_event, received_at).await;
+    // GitHub の配信は 10 秒で切れる。記録が遅いときは諦めて取り込みを先に進める（取り込みの結果は後で書く）
+    let marked_user = tokio::time::timeout(
+        RECORD_RECEIVED_TIMEOUT,
+        record_received(&registry, &push_event, received_at),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        warn!("timed out marking the pushed articles as importing");
+        None
+    });
 
     // GitHub の webhook 配信タイムアウトは 10 秒固定のため、全記事スキャンを伴う
     // 実処理は Event Function への Event invoke に逃がして即座に 200 を返す。
@@ -206,9 +215,20 @@ pub async fn handle_github_webhook(
             let payload = serde_json::to_vec(&envelope)
                 .map_err(|e| AppError::internal("Failed to serialize envelope", e))?;
 
-            invoker.invoke_async(payload).await.map_err(|e| {
-                AppError::internal("Failed to invoke event function for async processing", e)
-            })?;
+            if let Err(e) = invoker.invoke_async(payload).await {
+                let error =
+                    AppError::internal("Failed to invoke event function for async processing", e);
+                // 取り込みが走らないので、importing にした記事を failed にする
+                if let Some(user_id) = marked_user
+                    && let Err(record_error) = registry
+                        .article_sync_states_repository()
+                        .fail_importing(&user_id, received_at, &describe(&error))
+                        .await
+                {
+                    warn!(error = %record_error, "failed to mark the importing articles as failed");
+                }
+                return Err(error);
+            }
 
             info!(
                 "Queued push event for async processing: ref={}, repo={}",
@@ -230,15 +250,19 @@ pub async fn handle_github_webhook(
     }
 }
 
-/// 受付で、push に載った記事を importing にする（/admin に早く出すため）。失敗しても受付は止めない
+/// 受付で importing を書くのに使える時間。GitHub の配信の期限（10 秒）より十分短くする
+const RECORD_RECEIVED_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// 受付で、push に載った記事を importing にする（/admin に早く出すため）。失敗しても受付は止めない。
+/// importing にした利用者を返す
 async fn record_received(
     registry: &AppRegistry,
     push_event: &PushEvent,
     received_at: DateTime<Utc>,
-) {
+) -> Option<UserId> {
     let slugs = pushed_article_slugs(&registry.webhook_config().articles_dir, &push_event.commits);
     if slugs.is_empty() {
-        return;
+        return None;
     }
     let user_id = match registry
         .users_repository()
@@ -246,18 +270,22 @@ async fn record_received(
         .await
     {
         Ok(Some(user_id)) => user_id,
-        Ok(None) => return,
+        Ok(None) => return None,
         Err(e) => {
             warn!(error = %e, "failed to find the user to record the received articles");
-            return;
+            return None;
         }
     };
-    if let Err(e) = registry
+    match registry
         .article_sync_states_repository()
         .mark_importing(&user_id, &slugs, &push_event.after, received_at)
         .await
     {
-        warn!(error = %e, "failed to mark the pushed articles as importing");
+        Ok(()) => Some(user_id),
+        Err(e) => {
+            warn!(error = %e, "failed to mark the pushed articles as importing");
+            None
+        }
     }
 }
 
@@ -299,7 +327,10 @@ pub async fn handle_lambda_events(
         push_event.git_ref, push_event.repository.full_name
     );
 
-    let received_at = envelope.received_at.unwrap_or_else(Utc::now);
+    // received_at は署名の外にある。先の時刻を書かれると、後の push の行が古いとして捨てられ続けるので、
+    // 今より先の値は今にする
+    let now = Utc::now();
+    let received_at = envelope.received_at.map_or(now, |at| at.min(now));
     process_push_event(&registry, push_event, received_at)
         .await
         .map(Json)
@@ -629,16 +660,25 @@ async fn sync_repository_materials(
         token: access_token,
         materials_dir: &deps.materials_dir,
     };
-    match sync_materials(
-        &source,
+    // 続けて push されたときは、先の同期が終わってから今の木で揃える
+    let manifest_key = crate::materials_sync::manifest_key(owner, repo);
+    let result = with_lock(
         deps.store.as_ref(),
-        deps.cdn.as_deref(),
-        &crate::materials_sync::manifest_key(owner, repo),
-        commit,
-        Utc::now(),
+        &crate::materials_sync::lock_key(owner, repo),
+        &LockSettings::default(),
+        || {
+            sync_materials(
+                &source,
+                deps.store.as_ref(),
+                deps.cdn.as_deref(),
+                &manifest_key,
+                commit,
+                Utc::now(),
+            )
+        },
     )
-    .await
-    {
+    .await;
+    match result {
         Ok(report) => {
             for (path, reason) in &report.failed {
                 warn!("Materials sync error: path={}, error={}", path, reason);

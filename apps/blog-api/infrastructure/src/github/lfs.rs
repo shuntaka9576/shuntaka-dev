@@ -5,10 +5,11 @@
 //! 実体を取る URL とヘッダーが返る。GitHub App の installation token は `x-access-token` の
 //! Basic 認証で batch API に使える（actions/checkout の LFS と同じ）。
 use std::collections::HashMap;
+use std::time::Duration;
 
 use base64::Engine;
 use bytes::{Bytes, BytesMut};
-use reqwest::Client;
+use reqwest::{Client, redirect};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -119,12 +120,13 @@ struct BatchObjectError {
     message: String,
 }
 
-/// batch API の応答を oid ごとの結果にする。応答に無い oid は Err にする
+/// batch API の応答を oid ごとの結果にする。応答に無い oid は Err にする。
+/// 中身が同じファイル（同じ oid）が複数あっても、同じ結果を返す
 fn downloads_from_response(
     pointers: &[LfsPointer],
     response: BatchResponse,
 ) -> HashMap<String, Result<LfsDownload, String>> {
-    let mut by_oid: HashMap<String, Result<LfsDownload, String>> = response
+    let by_oid: HashMap<String, Result<LfsDownload, String>> = response
         .objects
         .into_iter()
         .map(|object| {
@@ -149,7 +151,8 @@ fn downloads_from_response(
         .iter()
         .map(|pointer| {
             let result = by_oid
-                .remove(&pointer.oid)
+                .get(&pointer.oid)
+                .cloned()
                 .unwrap_or_else(|| Err("the LFS server did not answer for this object".into()));
             (pointer.oid.clone(), result)
         })
@@ -184,9 +187,24 @@ impl Default for LfsClient {
 
 impl LfsClient {
     pub fn new() -> Self {
-        Self {
-            http_client: Client::new(),
-        }
+        // 止まった接続で Event Function を 15 分止めないよう、接続と読み取りに期限を付ける
+        // (読み取りの期限はチャンクの間隔に掛かるので、大きなファイルでも途中で切れない)。
+        // 実体の URL は GitHub の応答から来るが、リダイレクトでも https の外には出ない
+        let http_client = Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(60))
+            .redirect(redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5 {
+                    attempt.error("too many redirects")
+                } else if attempt.url().scheme() != "https" {
+                    attempt.error("redirected outside https")
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()
+            .expect("the LFS HTTP client settings are valid");
+        Self { http_client }
     }
 
     /// oid ごとに実体を取る URL をもらう。pointers は BATCH_SIZE 件までにする
@@ -200,11 +218,14 @@ impl LfsClient {
         if pointers.is_empty() {
             return Ok(HashMap::new());
         }
+        // 同じ oid は 1 回だけ尋ねる
+        let mut asked = std::collections::HashSet::new();
         let body = BatchRequest {
             operation: "download",
             transfers: ["basic"],
             objects: pointers
                 .iter()
+                .filter(|p| asked.insert(p.oid.as_str()))
                 .map(|p| BatchObjectRequest {
                     oid: &p.oid,
                     size: p.size,
@@ -359,6 +380,29 @@ mod tests {
         );
         assert!(result[&missing].is_err());
         assert!(result[&insecure].as_ref().unwrap_err().contains("https"));
+    }
+
+    #[test]
+    fn files_with_the_same_content_share_one_answer() {
+        // a/logo.png と b/logo.png のように中身が同じなら、ポインタの oid も同じ
+        let pointers = vec![
+            LfsPointer {
+                oid: OID.to_string(),
+                size: 1,
+            };
+            2
+        ];
+        let response: BatchResponse = serde_json::from_value(serde_json::json!({
+            "objects": [
+                {"oid": OID, "size": 1, "actions": {"download": {"href": "https://media.example/obj"}}}
+            ]
+        }))
+        .unwrap();
+        let result = downloads_from_response(&pointers, response);
+        assert_eq!(
+            result[OID].as_ref().unwrap().href,
+            "https://media.example/obj"
+        );
     }
 
     #[test]

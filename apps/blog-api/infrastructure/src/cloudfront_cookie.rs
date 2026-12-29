@@ -90,9 +90,10 @@ fn decode_cloudfront_base64(value: &str) -> Option<Vec<u8>> {
 }
 
 impl CloudFrontCookieVerifier {
-    /// 公開鍵（`-----BEGIN PUBLIC KEY-----` の PEM）から作る
+    /// 公開鍵（`-----BEGIN PUBLIC KEY-----` の PEM）から作る。改行を `\n` と書いた 1 行の PEM も読む
     pub fn from_public_key_pem(pem: &str) -> Result<Self, anyhow::Error> {
         let body: String = pem
+            .replace("\\n", "\n")
             .lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.starts_with("-----"))
@@ -120,16 +121,13 @@ impl CloudFrontCookieVerifier {
         let signature =
             Signature::try_from(signature.as_slice()).map_err(|_| CookieError::Malformed)?;
 
-        // Hash-Algorithm が無ければ SHA1（CloudFront の既定）
-        let verified =
-            match cookie(HASH_ALGORITHM_COOKIE) {
-                None | Some("SHA1") => VerifyingKey::<sha1::Sha1>::new(self.key.clone())
-                    .verify(&policy_json, &signature),
-                Some("SHA256") => VerifyingKey::<sha2::Sha256>::new(self.key.clone())
-                    .verify(&policy_json, &signature),
-                Some(_) => return Err(CookieError::Malformed),
-            };
-        verified.map_err(|_| CookieError::BadSignature)?;
+        // apps/auth は SHA256 でしか署名しない。Hash-Algorithm の無い Cookie（CloudFront の既定の SHA1）は受け付けない
+        if cookie(HASH_ALGORITHM_COOKIE) != Some("SHA256") {
+            return Err(CookieError::Malformed);
+        }
+        VerifyingKey::<sha2::Sha256>::new(self.key.clone())
+            .verify(&policy_json, &signature)
+            .map_err(|_| CookieError::BadSignature)?;
 
         let policy: Policy =
             serde_json::from_slice(&policy_json).map_err(|_| CookieError::Malformed)?;
@@ -230,14 +228,9 @@ mod tests {
         algorithm: Option<&str>,
         signer: &PrivateKey,
     ) -> HashMap<String, String> {
-        let signature = match algorithm {
-            Some("SHA256") => SigningKey::<sha2::Sha256>::new(signer.clone())
-                .sign(policy.as_bytes())
-                .to_vec(),
-            _ => SigningKey::<sha1::Sha1>::new(signer.clone())
-                .sign(policy.as_bytes())
-                .to_vec(),
-        };
+        let signature = SigningKey::<sha2::Sha256>::new(signer.clone())
+            .sign(policy.as_bytes())
+            .to_vec();
         let mut map = HashMap::from([
             (
                 POLICY_COOKIE.to_string(),
@@ -267,7 +260,7 @@ mod tests {
     const SITE: &str = "https://shuntaka.dev/api/admin/*";
 
     #[test]
-    fn accepts_sha256_and_sha1_signatures() {
+    fn accepts_only_sha256_signatures() {
         let expires = now().timestamp() + 600;
         assert_eq!(
             verify(&cookies(&policy(SITE, expires), Some("SHA256"), key())),
@@ -275,12 +268,15 @@ mod tests {
         );
         assert_eq!(
             verify(&cookies(&policy(SITE, expires), None, key())),
-            Ok(())
+            Err(CookieError::Malformed)
         );
-        assert_eq!(
-            verify(&cookies(&policy(SITE, expires), Some("SHA1"), key())),
-            Ok(())
-        );
+    }
+
+    #[test]
+    fn reads_a_one_line_pem_with_escaped_newlines() {
+        let one_line = public_pem(key()).trim_end().replace('\n', "\\n");
+        assert!(!one_line.contains('\n'));
+        assert!(CloudFrontCookieVerifier::from_public_key_pem(&one_line).is_ok());
     }
 
     #[test]
@@ -329,7 +325,7 @@ mod tests {
             key(),
         );
         map.insert(HASH_ALGORITHM_COOKIE.to_string(), "SHA1".to_string());
-        assert_eq!(verify(&map), Err(CookieError::BadSignature));
+        assert_eq!(verify(&map), Err(CookieError::Malformed));
         map.insert(HASH_ALGORITHM_COOKIE.to_string(), "MD5".to_string());
         assert_eq!(verify(&map), Err(CookieError::Malformed));
     }
@@ -355,7 +351,7 @@ mod tests {
         }
         let local = cookies(
             &policy("http://localhost:43000/api/admin/*", expires),
-            None,
+            Some("SHA256"),
             key(),
         );
         assert_eq!(verify(&local), Ok(()));

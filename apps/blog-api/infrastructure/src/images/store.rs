@@ -9,6 +9,15 @@ use crate::observability::observe_external_request;
 /// DeleteObjects が 1 回で受け付けるキーの上限
 const DELETE_BATCH: usize = 1000;
 
+/// 条件付きの書き込みの条件
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PutCondition {
+    /// キーが無いときだけ置く
+    Absent,
+    /// 今のオブジェクトの ETag がこれのときだけ置き換える
+    Matches(String),
+}
+
 /// 画像のバケットへの読み書き。テストでは HashMap の実装に差し替える
 #[async_trait]
 pub trait ObjectStore: Send + Sync {
@@ -24,6 +33,22 @@ pub trait ObjectStore: Send + Sync {
     ) -> Result<(), ObjectStoreError>;
 
     async fn delete(&self, keys: &[String]) -> Result<(), ObjectStoreError>;
+
+    /// get と同じ。条件付きの書き込みに使う ETag も返す
+    async fn get_with_etag(&self, _key: &str) -> Result<Option<(Bytes, String)>, ObjectStoreError> {
+        Err(ObjectStoreError::Unsupported)
+    }
+
+    /// 条件が合うときだけ置く。合わなければ PreconditionFailed。キャッシュはさせない
+    async fn put_if(
+        &self,
+        _key: &str,
+        _body: Bytes,
+        _content_type: &str,
+        _condition: &PutCondition,
+    ) -> Result<(), ObjectStoreError> {
+        Err(ObjectStoreError::Unsupported)
+    }
 }
 
 pub struct S3ObjectStore {
@@ -87,6 +112,71 @@ impl ObjectStore for S3ObjectStore {
                 .await
                 .map_err(|e| ObjectStoreError::Sdk(format!("{e:?}")))?;
             Ok(())
+        })
+        .await
+    }
+
+    async fn get_with_etag(&self, key: &str) -> Result<Option<(Bytes, String)>, ObjectStoreError> {
+        observe_external_request("s3", "get_object", "GET", "{bucket}/{key}", async {
+            let output = match self
+                .client
+                .get_object()
+                .bucket(&self.bucket)
+                .key(key)
+                .send()
+                .await
+            {
+                Ok(output) => output,
+                Err(e) if e.as_service_error().is_some_and(|e| e.is_no_such_key()) => {
+                    return Ok(None);
+                }
+                Err(e) => return Err(ObjectStoreError::Sdk(format!("{e:?}"))),
+            };
+            let etag = output
+                .e_tag()
+                .ok_or_else(|| ObjectStoreError::Sdk("S3 returned no ETag".to_string()))?
+                .to_string();
+            let body = output
+                .body
+                .collect()
+                .await
+                .map_err(|e| ObjectStoreError::Sdk(e.to_string()))?;
+            Ok(Some((body.into_bytes(), etag)))
+        })
+        .await
+    }
+
+    async fn put_if(
+        &self,
+        key: &str,
+        body: Bytes,
+        content_type: &str,
+        condition: &PutCondition,
+    ) -> Result<(), ObjectStoreError> {
+        observe_external_request("s3", "put_object", "PUT", "{bucket}/{key}", async {
+            let request = self
+                .client
+                .put_object()
+                .bucket(&self.bucket)
+                .key(key)
+                .content_type(content_type)
+                .cache_control("no-store")
+                .body(ByteStream::from(body));
+            let request = match condition {
+                PutCondition::Absent => request.if_none_match("*"),
+                PutCondition::Matches(etag) => request.if_match(etag),
+            };
+            match request.send().await {
+                Ok(_) => Ok(()),
+                // 412: 条件が合わない。409: 同じキーへの条件付きの書き込みが重なった
+                Err(e)
+                    if e.raw_response()
+                        .is_some_and(|r| matches!(r.status().as_u16(), 409 | 412)) =>
+                {
+                    Err(ObjectStoreError::PreconditionFailed)
+                }
+                Err(e) => Err(ObjectStoreError::Sdk(format!("{e:?}"))),
+            }
         })
         .await
     }

@@ -13,6 +13,10 @@ use kernel::model::article::UserId;
 use kernel::model::article_sync_state::{ArticleSyncState, SyncResult, SyncState};
 use kernel::repository::articles::UpsertResult;
 
+/// 前の push が importing にした行を、取り込み中とみなす長さ。Event Function の時間切れ（15 分）を過ぎた
+/// importing は、その取り込みがもう終わらないので、後の push が書き換えてよい
+const IMPORTING_EXPIRES_AFTER: chrono::Duration = chrono::Duration::minutes(15);
+
 /// どの push の取り込みか
 #[derive(Debug, Clone)]
 pub struct PushContext {
@@ -111,6 +115,14 @@ pub fn plan_sync_states(
                 // この push で importing にした記事と、失敗・削除から戻った記事は imported にする
                 let Some(previous) = previous else { continue };
                 if previous.state == SyncState::Imported && previous.received_at != push.received_at
+                {
+                    continue;
+                }
+                // 前の push の取り込みがまだ走っている記事。DB はもうその取り込みで変わっているので、ここでは
+                // 変わらないと見える。unchanged で上書きすると、前の取り込みの updated が古い行として捨てられる
+                if previous.state == SyncState::Importing
+                    && previous.received_at < push.received_at
+                    && push.received_at - previous.received_at < IMPORTING_EXPIRES_AFTER
                 {
                     continue;
                 }
@@ -312,6 +324,33 @@ mod tests {
         assert_eq!(broken.error.as_deref(), Some("bad frontmatter"));
         assert_eq!(broken.received_at, at(10));
         assert_eq!(broken.imported_at, Some(at(11)));
+    }
+
+    #[test]
+    fn leaves_an_article_that_an_earlier_push_is_still_importing() {
+        let user = UserId::new(Uuid::new_v4());
+        let unchanged = ArticleOutcome::Imported(SyncResult::Unchanged);
+        let outcomes = BTreeMap::from([
+            ("running".to_string(), unchanged.clone()),
+            ("stuck".to_string(), unchanged),
+        ]);
+        let rows = vec![
+            // 9 分の push の取り込みがまだ走っている。その取り込みが updated を書く
+            existing(&user, "running", SyncState::Importing, 9),
+            // 時間切れを過ぎた importing は、この push で直す
+            existing(&user, "stuck", SyncState::Importing, -10),
+        ];
+        let articles: BTreeSet<String> =
+            ["running", "stuck"].iter().map(|s| s.to_string()).collect();
+        let plan = plan_sync_states(&push(&user), &outcomes, &rows, &articles, at(11));
+        assert_eq!(
+            summary(&plan),
+            vec![(
+                "stuck".into(),
+                SyncState::Imported,
+                Some(SyncResult::Unchanged)
+            )]
+        );
     }
 
     #[test]
