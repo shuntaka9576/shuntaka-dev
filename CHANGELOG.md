@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.1229.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1229.0...2026.1229.1) - 2026-12-29
+
+- fix: enable admin in production by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/985
+- docs: record AwsCustomResource provider log retention follow-up by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/984
+
 ## [2026.1229.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1228.8...2026.1229.0) - 2026-12-29
 
 - fix: cross-build shuntaka CLI for aarch64-apple-darwin on macos-26-intel by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/981
