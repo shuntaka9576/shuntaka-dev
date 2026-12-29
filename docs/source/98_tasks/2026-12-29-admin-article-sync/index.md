@@ -241,7 +241,8 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                          |
 | 5-3 | クロスレビュー（agy と Claude のサブエージェント）の指摘を直す            | 済                               | 2026-12-29 16:56 | `21fd0a9` `9dca753` `d714901` と次 |
 | 5-4 | DSQL の DB ロールと GRANT、IAM ロールとの対応付けを CDK に移す            | 済（dev にデプロイ済み）         | 2026-12-29 18:45 | `b616b9c`                          |
-| 5-5 | 「人がやること」に prd の手順を足す                                       | 済                               | 2026-12-29 19:40 | 次のコミットで書く                 |
+| 5-5 | 「人がやること」に prd の手順を足す                                       | 済                               | 2026-12-29 19:40 | `86c37b3`                          |
+| 5-6 | prd の準備（migrate、対応付けの確認、`cdk diff`、PR #983）                | 済（マージは利用者の判断）       | 2026-12-29 20:00 | 次のコミットで書く                 |
 
 ### 人がやること
 
@@ -300,16 +301,16 @@ dev と違うところ。
 | スタック、`STAGE_NAME`、`PREFIX` | `d-st-main`、`dev`、`d`                                     | `p-st-main`、`prd`、`p`                                                                                                                                                              |
 | 出し方                           | `feat/admin` を GitHub Actions の Deploy で手動実行した     | main にマージし、tagpr のリリース PR をマージすると `deploy-prd`（stack all）が動く。GitHub の prd の環境に承認の待ちは無い                                                          |
 | 記事リポジトリと materials       | articles-v2 の `materials/`。サンプルの 4 ファイル          | article リポジトリの `shuntaka-dev/materials/`（`.gitattributes` は資料のフォルダごと）。数百のファイルと、数百 MB の LFS がある                                                     |
-| DB                               | 移行したデータ。articles-v2 に無い記事が `removed` になった | 本番のデータ。`blog_api` の対応付けは、CDK に移す前の dsql-cli の `grant`（DSQL への移行、`87e119d`）で付けたはず。中身は準備の 3 で読む                                             |
+| DB                               | 移行したデータ。articles-v2 に無い記事が `removed` になった | 本番のデータ。`blog_api` の対応付けは、CDK に移す前の dsql-cli の `grant`（DSQL への移行、`87e119d`）で付けたもの。準備の 3 で読み、`p-st-main` の 2 つの実行ロールだけだった        |
 | `admin.enabled`                  | true                                                        | false。下のリリース 2 で true にする                                                                                                                                                 |
 
 順番。admin を有効にするまでを 2 回のリリースに分ける。1 回目で blog-api と DB の権限の変更を、2 回目で admin を出す。失敗したときに、どちらの変更が原因かを分けるため。
 
 準備（リリース 1 の前）
 
-1. `feat/admin` の PR を main にマージする。main への push で dev にも出る（dev は同じ版）。tagpr のリリース PR に入るので、そのリリース PR はまだマージしない
-2. prd の AWS にログインし、`STAGE_NAME=prd` と `PREFIX=p` を置く。prd の DSQL に表とスキーマを足す（dev の 4 と同じ `migrate`。`09_article_sync_states.sql` と `10_auth_schema.sql` から `17_auth_indexes.sql`）。今の prd のコードはこれらの表を使わないので、影響しない。流していないと、リリースのデプロイは custom resource で失敗して元に戻る
-3. prd の `blog_api` の対応付けを、読むだけで確かめる。`p-st-main` の 2 つの実行ロール（`BlogAPIWebApiLambdaServiceRole…` と `BlogAPIWebFunctionExecutionRole…`）以外があれば、リリース 1 のデプロイで外れる（custom resource は、スタックの実行ロールだけにする）
+1. （2026-12-29 PR #983 を作った。マージは利用者の判断）`feat/admin` の PR を main にマージする。main への push で dev にも出る（dev は同じ版）。tagpr のリリース PR に入るので、そのリリース PR はまだマージしない
+2. （2026-12-29 済）prd の AWS にログインし、`STAGE_NAME=prd` と `PREFIX=p` を置く。prd の DSQL に表とスキーマを足す（dev の 4 と同じ `migrate`。`09_article_sync_states.sql` と `10_auth_schema.sql` から `17_auth_indexes.sql`）。今の prd のコードはこれらの表を使わないので、影響しない。流していないと、リリースのデプロイは custom resource で失敗して元に戻る
+3. （2026-12-29 済。2 つの実行ロールだけだった）prd の `blog_api` の対応付けを、読むだけで確かめる。`p-st-main` の 2 つの実行ロール（`BlogAPIWebApiLambdaServiceRole…` と `BlogAPIWebFunctionExecutionRole…`）以外があれば、リリース 1 のデプロイで外れる（custom resource は、スタックの実行ロールだけにする）
 
    ```bash
    HOST=$(aws ssm get-parameter --name /prd/shuntaka/dsql/cluster-endpoint --query Parameter.Value --output text)
@@ -347,7 +348,7 @@ prd で、まだ確かめていないこと。
 - 初めての同期の大きさ。dev は 4 ファイルだったが、prd は数百のファイルと数百 MB の LFS を 1 回の Event Function（15 分、1024 MB）で取ってくる。1 ファイルの上限（100 MB）は超えない。同時に取るのは 4 ファイルまで。時間が足りないと、manifest を書く前に終わるので、次の push で最初からやり直しになる。GitHub の LFS の帯域も、最初の同期で使う
 - prd では `/api/auth/*` が Basic 認証の後ろに無い。Better Auth の rate limit と、クライアントの IP（`CloudFront-Viewer-Address`）の読み取りは、dev でも確かめていない（要検証）
 - iPhone の Safari での、materials の HTML と md の中の図（要検証）
-- 実際の DSQL での `AWS IAM REVOKE`。dev では外す対応付けが無く、流れていない。prd の 3 で外れるものが無ければ、prd でも流れない
+- 実際の DSQL での `AWS IAM REVOKE`。dev では外す対応付けが無く、流れていない。prd も準備の 3 で外れるものが無かったので、リリース 1 では流れない
 - custom resource の削除とロールバック。実際の環境ではまだ起きていない（削除では何もしない設計）
 - prd の DB にあって article リポジトリに無い記事の数（12 で「削除」と出る数）
 
@@ -467,3 +468,9 @@ prd で、まだ確かめていないこと。
 - 利用者が dev でブラウザから確かめた。GitHub でログインでき（apps/auth が `auth_app` で DSQL に繋がった）、パスキーを足し、`/admin/materials` でサンプルを開けた。パスキーは GitHub でログインしたあと `account` で足すもので、ログイン画面のパスキーのボタンは、まだ 1 つも無いと使えない（利用者が最初そこで迷った）
 - dev で materials が動くところまで（このブランチのゴール）を終えた。残りは、SSM の値を読む custom resource の dev のロググループの削除（auto mode の確認で止まり、利用者の判断待ち）と、prd の手順
 - 5-5: 「人がやること」に prd の手順を足した（dev の手順は記録として残した）。今の設定（`config.ts` の prd、tagpr の `deploy-prd`、GitHub の prd の環境に承認が無いこと）と、dev の結果から書いた。admin を出すまでを 2 回のリリースに分けた。1 回目は blog-api と DSQL の権限、2 回目は admin。prd の materials は数百のファイルと数百 MB の LFS があり、初めての同期が 15 分に収まるかは確かめていない。「要検証」のうち、LFS の batch API と dev の LFS の PDF を確かめ済みにした。AWS と DB には触れていない
+- 5-6: 利用者の「本番進めて」で、prd の準備を進めた。
+  - prd の DSQL を読んだ（SELECT だけ）。`blog_api` の対応付けは `p-st-main` の 2 つの実行ロールだけで、リリース 1 で外れるものは無い。`auth_app`、`article_sync_states`、`auth` スキーマは無かった
+  - prd に `migrate` を流した。17 ファイルとも成功（dsl はすべて `IF NOT EXISTS` で、既存の表は変わらない）。読み返すと `app` に 6 表、`auth` に 6 表、`auth` のインデックスが 14、記事は 144 件のまま
+  - prd の `cdk diff` を取った。apps/web のビルドに秘密の値が要るので、アプリを直接動かし（`CDK_CONTEXT_JSON` で `aws:cdk:bundling-stacks` を空にし、`CDK_DEFAULT_ACCOUNT` を渡す）、`cdk diff --method=template --exclusively --ignore-errors` で比べた。最初は既定の方式で流してしまい、global-dns のテンプレートを bootstrap のバケットに 1 つ上げたところで落ちた（スタックは変わらない）。`--ignore-errors` は、手元に CI の環境変数が無いときの placeholder の注記を越えるため
+  - 差分。足すのは DsqlAccess（ロググループ、実行ロール、Lambda、`blog_api` の custom resource）で、IAM は `dsql:DbConnectAdmin`（prd のクラスタ）とロググループへの書き込み。SSM を読む 3 つの custom resource に `logApiResponseData:false` が付く。blog-api の Event Function と Web Function、apps/web はコードが変わる。admin のリソースは無い。58 のリソースはバンドルを省いたためのメタデータの差だけ。SSM の参照先と Lambda の環境変数（GitHub App、Cloudinary）の差は、手元に CI の値が無いための placeholder で、本当の差ではない
+  - `feat/admin` から main への PR #983 を作った。マージと、tagpr のリリース PR のマージ（prd へのデプロイ）は、利用者の判断を待つ
