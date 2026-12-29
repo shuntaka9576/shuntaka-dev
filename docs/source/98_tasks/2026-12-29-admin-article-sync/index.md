@@ -218,10 +218,10 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | --- | ------------------------------------------------------------------------- | ------ | ---------------- | --------- |
 | 0-1 | ブランチを作り、計画の文書とモックをコミットする                          | 済     | 2026-12-29 12:56 | `4d6fe40` |
 | 0-2 | このチェックリストを足し、sandbox の iframe の Cookie を確かめる          | 済     | 2026-12-29 13:05 | `8e4ed95` |
-| 1-1 | `article_sync_states` の DDL                                              | 済     | 2026-12-29 13:25 | 次で書く  |
-| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | 次で書く  |
-| 1-3 | 受付（Web Function）で `importing` を書く                                 | 未着手 |                  |           |
-| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 未着手 |                  |           |
+| 1-1 | `article_sync_states` の DDL                                              | 済     | 2026-12-29 13:25 | `adabdcc` |
+| 1-2 | 記録のリポジトリ（kernel / adapter）と、DB を使う結合テスト               | 済     | 2026-12-29 13:25 | `adabdcc` |
+| 1-3 | 受付（Web Function）で `importing` を書く                                 | 済     | 2026-12-29 13:25 | 次で書く  |
+| 1-4 | 取り込み（Event Function）で `imported` / `failed` / `removed` を書く     | 済     | 2026-12-29 13:25 | 次で書く  |
 | 2-1 | `auth` スキーマの DDL と、apps/auth 用の DB ロール（`dsql-cli grant`）    | 未着手 |                  |           |
 | 2-2 | apps/auth（Hono + Better Auth）。ログイン、ログアウト、署名付き Cookie    | 未着手 |                  |           |
 | 2-3 | apps/auth を CDK で置く（Web Function、`/api/auth/*`、SSM）               | 未着手 |                  |           |
@@ -259,4 +259,5 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 - 1-1、1-2: `09_article_sync_states.sql` と、記録のリポジトリ（`ArticleSyncStatesRepository`）を足した。書き込みはどれも、表の行の `received_at` が新しければ何もしない（`ON CONFLICT DO UPDATE ... WHERE`）。1 文ずつ DSQL の競合（40001）でやり直す。結合テストは手元の PostgreSQL 14（scratchpad に `initdb` したもの）に `dsql-cli migrate` を流して通した。dev の DSQL ではまだ流していない（AWS の認証が要るので人の作業に回す）
 - 最初、SELECT の SQL を `format!` で組んだら sqlx 0.9 の `SqlSafeStr`（静的な文字列しか受け付けない）で通らなかった。利用者で絞る版と全件の版を定数で 2 つ持つ形にした
 - ER 図（`05_db/er.html`）と、データベースの文書の表の一覧に `article_sync_states` を足した
+- 1-3、1-4: 受付で payload の `commits[]` の記事（足した・変えた・消したもの）を `importing` にし、Event Function への封筒に受付の時刻（`received_at`）を足した。取り込みは記事ごとの結果を集めてから、書く行を `plan_sync_states` で決める（変わる行だけを書く。全記事を毎回書くと記事の数だけ書き込みが増えるため）。リポジトリに無く `articles` にある記事は `removed`、どちらにも無い記事の行は消す。取り込みごと止まったら、この push の `importing` をまとめて `failed` にする。判定は単体テストで確かめた。実際の push で確かめるのは dev に出してから
 - admin の API も、`/materials/*` と同じ署名付き Cookie で守ることにした。CloudFront の `/api/admin/*` の behavior で確かめ、blog-api でも確かめ直す。blog-api に Better Auth の秘密の値と `auth` スキーマの読み取りを渡さずに済み、「特定のパスは Cookie が無ければ返さない」の 1 つの仕組みで揃う。Cookie は apps/auth が、Better Auth のセッションを確かめてから発行する

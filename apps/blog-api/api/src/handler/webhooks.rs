@@ -1,21 +1,26 @@
 use axum::{Json, body::Bytes, extract::State, http::HeaderMap};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use chrono::{DateTime, Utc};
 use futures::future::join_all;
 use infrastructure::github::{GitHubAppClient, GitHubAppClientImpl, PushEvent};
 use infrastructure::webhook::verify_signature;
-use kernel::model::article::Slug;
+use kernel::model::article::{Slug, UserId};
 use kernel::model::frontmatter::ArticleFrontmatter;
 use kernel::repository::articles::UpsertArticleInput;
 use markdown::convert_markdown_to_html;
 use registry::AppRegistry;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 use tracing::{error, info, warn};
 use utoipa::ToSchema;
 
 use crate::error::AppError;
 use crate::image_sync::{GitHubImageSource, ImageSyncReport, manifest_key, sync_images};
+use crate::sync_state::{
+    ArticleOutcome, PushContext, article_slug, plan_sync_states, pushed_article_slugs, sync_result,
+};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct WebhookResponse {
@@ -60,12 +65,10 @@ impl From<&ImageSyncReport> for ImageSyncSummary {
 pub struct GithubPushEnvelope {
     pub signature: String,
     pub body_b64: String,
-}
-
-#[derive(Debug)]
-struct ArticleProcessError {
-    slug: String,
-    error: String,
+    /// Web Function が受け付けた時刻。記事の取り込みの状態（article_sync_states）を、後の push の
+    /// 行を前の push で上書きしないよう比べるのに使う。無ければ Event Function が受け取った時刻にする
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub received_at: Option<DateTime<Utc>>,
 }
 
 fn extract_branch_name(git_ref: &str) -> Option<String> {
@@ -185,6 +188,9 @@ pub async fn handle_github_webhook(
         push_event.git_ref, push_event.repository.full_name
     );
 
+    let received_at = Utc::now();
+    record_received(&registry, &push_event, received_at).await;
+
     // GitHub の webhook 配信タイムアウトは 10 秒固定のため、全記事スキャンを伴う
     // 実処理は Event Function への Event invoke に逃がして即座に 200 を返す。
     // ローカル開発 (Lambda 外) では invoker が無いので従来どおりインラインで処理する。
@@ -193,6 +199,7 @@ pub async fn handle_github_webhook(
             let envelope = GithubPushEnvelope {
                 signature: signature.to_string(),
                 body_b64: BASE64.encode(&body),
+                received_at: Some(received_at),
             };
             let payload = serde_json::to_vec(&envelope)
                 .map_err(|e| AppError::internal("Failed to serialize envelope", e))?;
@@ -215,7 +222,40 @@ pub async fn handle_github_webhook(
                 images: None,
             }))
         }
-        None => process_push_event(&registry, push_event).await.map(Json),
+        None => process_push_event(&registry, push_event, received_at)
+            .await
+            .map(Json),
+    }
+}
+
+/// 受付で、push に載った記事を importing にする（/admin に早く出すため）。失敗しても受付は止めない
+async fn record_received(
+    registry: &AppRegistry,
+    push_event: &PushEvent,
+    received_at: DateTime<Utc>,
+) {
+    let slugs = pushed_article_slugs(&registry.webhook_config().articles_dir, &push_event.commits);
+    if slugs.is_empty() {
+        return;
+    }
+    let user_id = match registry
+        .users_repository()
+        .find_by_installation_id(push_event.installation.id)
+        .await
+    {
+        Ok(Some(user_id)) => user_id,
+        Ok(None) => return,
+        Err(e) => {
+            warn!(error = %e, "failed to find the user to record the received articles");
+            return;
+        }
+    };
+    if let Err(e) = registry
+        .article_sync_states_repository()
+        .mark_importing(&user_id, &slugs, &push_event.after, received_at)
+        .await
+    {
+        warn!(error = %e, "failed to mark the pushed articles as importing");
     }
 }
 
@@ -257,14 +297,67 @@ pub async fn handle_lambda_events(
         push_event.git_ref, push_event.repository.full_name
     );
 
-    process_push_event(&registry, push_event).await.map(Json)
+    let received_at = envelope.received_at.unwrap_or_else(Utc::now);
+    process_push_event(&registry, push_event, received_at)
+        .await
+        .map(Json)
 }
 
 /// push イベントの実処理。articles ディレクトリの全 markdown を取得して upsert する。
 /// GitHub の配信タイムアウトを気にしなくてよい経路 (Event Function / ローカル) で呼ばれる。
+/// 記事ごとの結果は article_sync_states に書く (/admin の articles の画面が読む)
 async fn process_push_event(
     registry: &AppRegistry,
     push_event: PushEvent,
+    received_at: DateTime<Utc>,
+) -> Result<WebhookResponse, AppError> {
+    // Resolve user_id from installation_id
+    let user_id = registry
+        .users_repository()
+        .find_by_installation_id(push_event.installation.id)
+        .await
+        .map_err(|e| AppError::internal("Failed to find user by installation_id", e))?
+        .ok_or_else(|| {
+            error!(
+                "User not found for installation_id: {}",
+                push_event.installation.id
+            );
+            AppError::not_found("User not found")
+        })?;
+    let push = PushContext {
+        user_id,
+        commit_sha: push_event.after.clone(),
+        received_at,
+    };
+
+    match import_articles(registry, &push_event, &push).await {
+        Ok(response) => Ok(response),
+        Err(e) => {
+            // 取り込みごと止まったら、この push で importing にした記事をまとめて failed にする
+            if let Err(record_error) = registry
+                .article_sync_states_repository()
+                .fail_importing(&push.user_id, push.received_at, &describe(&e))
+                .await
+            {
+                warn!(error = %record_error, "failed to mark the importing articles as failed");
+            }
+            Err(e)
+        }
+    }
+}
+
+/// 取り込みごと止まった理由。/admin にだけ出す
+fn describe(error: &AppError) -> String {
+    match &error.source {
+        Some(source) => format!("{}: {source:#}", error.message),
+        None => error.message.clone(),
+    }
+}
+
+async fn import_articles(
+    registry: &AppRegistry,
+    push_event: &PushEvent,
+    push: &PushContext,
 ) -> Result<WebhookResponse, AppError> {
     let config = registry.webhook_config();
 
@@ -329,159 +422,52 @@ async fn process_push_event(
     });
     let fetch_results = join_all(fetch_futures).await;
 
-    // Resolve user_id from installation_id
-    let user_id = registry
-        .users_repository()
-        .find_by_installation_id(push_event.installation.id)
-        .await
-        .map_err(|e| AppError::internal("Failed to find user by installation_id", e))?
-        .ok_or_else(|| {
-            error!(
-                "User not found for installation_id: {}",
-                push_event.installation.id
-            );
-            AppError::not_found("User not found")
-        })?;
-
-    // Process each article
-    let mut processed = 0;
-    let mut succeeded = 0;
-    let mut failed = 0;
-    let mut errors: Vec<ArticleProcessError> = vec![];
+    let mut outcomes: BTreeMap<String, ArticleOutcome> = BTreeMap::new();
     for (file_path, fetch_result) in file_paths.iter().zip(fetch_results) {
-        processed += 1;
-
-        match fetch_result {
+        let slug = article_slug(&config.articles_dir, file_path).unwrap_or_else(|| {
+            file_path
+                .rsplit('/')
+                .next()
+                .unwrap_or(file_path)
+                .trim_end_matches(".md")
+                .to_string()
+        });
+        let outcome = match fetch_result {
             Ok(file_content) => {
-                // Decode base64 content
-                let markdown = match github_client.decode_content(&file_content) {
-                    Ok(content) => content,
-                    Err(e) => {
-                        failed += 1;
-                        errors.push(ArticleProcessError {
-                            slug: file_content.name.clone(),
-                            error: format!("Failed to decode content: {e}"),
-                        });
-                        continue;
-                    }
-                };
-
-                // Parse frontmatter
-                let (frontmatter, content) = match ArticleFrontmatter::parse(&markdown) {
-                    Ok(result) => result,
-                    Err(e) => {
-                        failed += 1;
-                        errors.push(ArticleProcessError {
-                            slug: file_content.name.clone(),
-                            error: format!("Failed to parse frontmatter: {e}"),
-                        });
-                        continue;
-                    }
-                };
-
-                // Extract slug from filename
-                let slug = file_content.name.trim_end_matches(".md").to_string();
-
-                // content が変わった場合と新規作成時のみ HTML を再生成する。
-                // それ以外は None を渡して既存の content_html を維持する。
-                // 既存レコードの埋め戻しは tools/content-html-backfill で行う
-                // （webhook 経由だと UPDATE で updated_at が更新されてしまうため）
-                let existing = match registry
-                    .articles_repository()
-                    .find_by_user_id_and_slug(&user_id, &slug)
-                    .await
+                match import_article(
+                    registry,
+                    &github_client,
+                    &push.user_id,
+                    &slug,
+                    &file_content,
+                )
+                .await
                 {
-                    Ok(existing) => existing,
-                    Err(e) => {
-                        failed += 1;
-                        errors.push(ArticleProcessError {
-                            slug,
-                            error: format!("Database error: {e}"),
-                        });
-                        continue;
-                    }
-                };
-
-                let needs_html = match &existing {
-                    Some(article) => article.content.as_str() != content,
-                    None => true,
-                };
-
-                let content_html = if needs_html {
-                    // OGP リンクカードや GitHub 埋め込みで同期 HTTP フェッチが走るため
-                    // blocking スレッドで実行して tokio ワーカーを塞がない
-                    let markdown_content = content.clone();
-                    match tokio::task::spawn_blocking(move || {
-                        convert_markdown_to_html(&markdown_content)
-                    })
-                    .await
-                    {
-                        Ok(html) => Some(html),
-                        Err(e) => {
-                            failed += 1;
-                            errors.push(ArticleProcessError {
-                                slug,
-                                error: format!("Failed to convert markdown: {e}"),
-                            });
-                            continue;
-                        }
-                    }
-                } else {
-                    None
-                };
-
-                // Build upsert input
-                let input = UpsertArticleInput {
-                    user_id: user_id.clone(),
-                    slug: Slug::new(slug.clone()),
-                    title: frontmatter.title,
-                    content,
-                    content_html,
-                    description: frontmatter.description,
-                    thumbnail: frontmatter.thumbnail,
-                    small_ogp: frontmatter.small_ogp,
-                    should_publish: frontmatter.publish,
-                    tags: frontmatter.tags,
-                };
-
-                // Upsert article
-                match registry.articles_repository().upsert_article(input).await {
-                    Ok(result) => {
-                        info!("Article upserted: slug={}, result={:?}", slug, result);
-                        succeeded += 1;
-                    }
-                    Err(e) => {
-                        error!("Failed to upsert article: slug={}, error={}", slug, e);
-                        failed += 1;
-                        errors.push(ArticleProcessError {
-                            slug,
-                            error: format!("Database error: {e}"),
-                        });
-                    }
+                    Ok(result) => ArticleOutcome::Imported(sync_result(&result)),
+                    Err(error) => ArticleOutcome::Failed(error),
                 }
             }
-            Err(e) => {
-                failed += 1;
-                errors.push(ArticleProcessError {
-                    slug: file_path.clone(),
-                    error: format!("Failed to fetch content: {e}"),
-                });
-            }
+            Err(e) => ArticleOutcome::Failed(format!("Failed to fetch content: {e}")),
+        };
+        if let ArticleOutcome::Failed(error) = &outcome {
+            warn!("Article processing error: slug={}, error={}", slug, error);
         }
+        outcomes.insert(slug, outcome);
     }
 
-    // Log errors if any
-    for err in &errors {
-        warn!(
-            "Article processing error: slug={}, error={}",
-            err.slug, err.error
-        );
-    }
+    let processed = outcomes.len();
+    let failed = outcomes
+        .values()
+        .filter(|o| matches!(o, ArticleOutcome::Failed(_)))
+        .count();
+    let succeeded = processed - failed;
 
     info!(
         "Webhook processing complete: processed={}, succeeded={}, failed={}",
         processed, succeeded, failed
     );
+
+    record_sync_states(registry, push, &outcomes).await;
 
     Ok(WebhookResponse {
         status: "success".to_string(),
@@ -491,6 +477,117 @@ async fn process_push_event(
         failed: Some(failed),
         images,
     })
+}
+
+/// 記事 1 本を取り込む。失敗したときは理由を返す (article_sync_states の error に入る)
+async fn import_article(
+    registry: &AppRegistry,
+    github_client: &GitHubAppClientImpl,
+    user_id: &UserId,
+    slug: &str,
+    file_content: &infrastructure::github::GitHubFileContent,
+) -> Result<kernel::repository::articles::UpsertResult, String> {
+    let markdown = github_client
+        .decode_content(file_content)
+        .map_err(|e| format!("Failed to decode content: {e}"))?;
+
+    let (frontmatter, content) = ArticleFrontmatter::parse(&markdown)
+        .map_err(|e| format!("Failed to parse frontmatter: {e}"))?;
+
+    // content が変わった場合と新規作成時のみ HTML を再生成する。
+    // それ以外は None を渡して既存の content_html を維持する。
+    // 既存レコードの埋め戻しは tools/content-html-backfill で行う
+    // （webhook 経由だと UPDATE で updated_at が更新されてしまうため）
+    let existing = registry
+        .articles_repository()
+        .find_by_user_id_and_slug(user_id, slug)
+        .await
+        .map_err(|e| format!("Database error: {e}"))?;
+
+    let needs_html = match &existing {
+        Some(article) => article.content.as_str() != content,
+        None => true,
+    };
+
+    let content_html = if needs_html {
+        // OGP リンクカードや GitHub 埋め込みで同期 HTTP フェッチが走るため
+        // blocking スレッドで実行して tokio ワーカーを塞がない
+        let markdown_content = content.clone();
+        let html = tokio::task::spawn_blocking(move || convert_markdown_to_html(&markdown_content))
+            .await
+            .map_err(|e| format!("Failed to convert markdown: {e}"))?;
+        Some(html)
+    } else {
+        None
+    };
+
+    let input = UpsertArticleInput {
+        user_id: user_id.clone(),
+        slug: Slug::new(slug.to_string()),
+        title: frontmatter.title,
+        content,
+        content_html,
+        description: frontmatter.description,
+        thumbnail: frontmatter.thumbnail,
+        small_ogp: frontmatter.small_ogp,
+        should_publish: frontmatter.publish,
+        tags: frontmatter.tags,
+    };
+
+    match registry.articles_repository().upsert_article(input).await {
+        Ok(result) => {
+            info!("Article upserted: slug={}, result={:?}", slug, result);
+            Ok(result)
+        }
+        Err(e) => {
+            error!("Failed to upsert article: slug={}, error={}", slug, e);
+            Err(format!("Database error: {e}"))
+        }
+    }
+}
+
+/// 記事ごとの取り込みの結果と、リポジトリから消えた記事を article_sync_states に書く。
+/// 失敗しても取り込みは成功のままにする (警告のログだけ)
+async fn record_sync_states(
+    registry: &AppRegistry,
+    push: &PushContext,
+    outcomes: &BTreeMap<String, ArticleOutcome>,
+) {
+    let repo = registry.article_sync_states_repository();
+    let existing = match repo.list_by_user(&push.user_id).await {
+        Ok(rows) => rows,
+        Err(e) => {
+            warn!(error = %e, "failed to read the article sync states");
+            return;
+        }
+    };
+    let article_slugs: BTreeSet<String> = match registry
+        .articles_repository()
+        .list_slugs(&push.user_id)
+        .await
+    {
+        Ok(slugs) => slugs.into_iter().collect(),
+        Err(e) => {
+            warn!(error = %e, "failed to list the article slugs");
+            return;
+        }
+    };
+    let plan = plan_sync_states(push, outcomes, &existing, &article_slugs, Utc::now());
+    if let Err(e) = repo.upsert(&plan.upserts).await {
+        warn!(error = %e, "failed to write the article sync states");
+    }
+    if !plan.deletes.is_empty()
+        && let Err(e) = repo
+            .delete(&push.user_id, &plan.deletes, push.received_at)
+            .await
+    {
+        warn!(error = %e, "failed to delete the article sync states");
+    }
+    info!(
+        written = plan.upserts.len(),
+        deleted = plan.deletes.len(),
+        "recorded the article sync states"
+    );
 }
 
 /// 記事リポジトリの画像を S3 に揃える。失敗しても記事の同期は続ける (次の push でやり直す)
