@@ -31,8 +31,8 @@ export class BlogAPIConstruct extends Construct {
         clusterEndpoint: string;
         clusterArn: string;
         /**
-         * 接続に使う DB ロール。IAM ロールとの対応付け (AWS IAM GRANT) は DB 側で
-         * tools/dsql-cli の grant が行う。CDK はクラスタへの dsql:DbConnect だけを許可する
+         * 接続に使う DB ロール。ロールと権限、IAM ロールとの対応付け (AWS IAM GRANT) は
+         * main スタックの DsqlAccessConstruct が持つ。ここではクラスタへの dsql:DbConnect だけを許可する
          */
         dbRole: string;
       };

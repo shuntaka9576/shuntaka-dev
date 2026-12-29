@@ -4,7 +4,6 @@ import type pg from 'pg';
 import { connect, isPostgresUrl, targetLabel } from './connection.js';
 import { convertJsonlToSql } from './convert.js';
 import { exportTables } from './export.js';
-import { setupRole } from './grant.js';
 import { DEFAULT_TABLES, importMysqldump } from './import.js';
 import { dropSchema, runMigrations } from './migrate.js';
 
@@ -93,29 +92,6 @@ program
         dumpPath: options.dump,
         schema: options.schema,
         tables: splitList(String(options.tables)),
-      }),
-    );
-  });
-
-program
-  .command('grant')
-  .description('Create the application role, grant DML on the schema, and map it to IAM roles')
-  .option(...endpointOption)
-  .option('--role <name>', 'Database role name', 'blog_api')
-  .option('--schema <name>', 'Schema name', 'app')
-  .option(
-    '--iam-role-arn <arn>',
-    'IAM role ARN to map (repeatable)',
-    (value: string, previous: string[]) => [...previous, value],
-    [] as string[],
-  )
-  .action(async (options) => {
-    await withClient(options.endpoint, 'Grant', (client, endpoint) =>
-      setupRole(client, {
-        role: options.role,
-        schema: options.schema,
-        iamRoleArns: options.iamRoleArn,
-        isDsql: !isPostgresUrl(endpoint),
       }),
     );
   });

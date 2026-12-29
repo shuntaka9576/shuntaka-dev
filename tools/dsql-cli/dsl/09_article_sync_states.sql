@@ -2,7 +2,7 @@
 -- 受付（Web Function）が push の payload に載った記事を importing にし、取り込み（Event Function）が
 -- imported / failed / removed に進める。取り込みに失敗した新しい記事は articles に行が無いので、別の表にする。
 -- received_at は受付の時刻。前の push の取り込みが後から終わっても、後の push の行を上書きしないよう比べてから書く。
--- 表を足したら、blog_api の GRANT（ON ALL TABLES は流した時点の表にしか付かない）を dsql-cli grant で流し直す。
+-- 表を足したら、デプロイの前に migrate を流す。GRANT は CDK の custom resource が、dsl の表が増えたのを見て流し直す。
 CREATE TABLE IF NOT EXISTS app.article_sync_states (
   user_id UUID NOT NULL,
   slug VARCHAR(255) NOT NULL,

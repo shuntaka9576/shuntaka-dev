@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 - 前の push の取り込みが後から終わっても、後の push の行を上書きしないよう、`received_at` を比べてから書く
 - 記録に失敗しても取り込みは止めない（警告のログだけ）
 - タイトル、公開か下書きか、今の `updated_at` は、読むときに `articles` と slug で突き合わせる
-- `blog_api` の GRANT は `ON ALL TABLES` で、流した時点の表にしか付かない。表を足したら、dev と prd で `dsql-cli migrate` の後に `grant` を流し直す
+- DB ロール（`blog_api`、`auth_app`）の作成、GRANT、実行ロールとの対応付けは、main スタックの custom resource（`DsqlAccessConstruct`）がデプロイのたびに揃える（5-4。最初は `dsql-cli grant` を手で流す設計だった）。`ON ALL TABLES` は流した時点の表にしか付かないが、custom resource は dsl の表の一覧を入力に持つので、表を足すと次のデプロイで流し直す。表を足したら、デプロイの前に dev と prd で `dsql-cli migrate` を流す（流していなければデプロイが失敗して戻る）
 
 ### API（blog-api）
 
@@ -217,7 +217,7 @@ CREATE TABLE IF NOT EXISTS app.article_sync_states (
 
 ## 実装（`feat/admin` ブランチ）
 
-Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごとにコミットして push し、そのコミットをこの表に書く（コミットは自分のハッシュを持てないので、次のコミットで書き足す）。人の作業（SSM への秘密の値の登録、dev の DB への `migrate` と `grant`、OAuth App の作成、デプロイ）は最後にまとめて、下の「人がやること」に書く。
+Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごとにコミットして push し、そのコミットをこの表に書く（コミットは自分のハッシュを持てないので、次のコミットで書き足す）。人の作業（SSM への秘密の値の登録、dev の DB への `migrate`、OAuth App の作成、デプロイ）は最後にまとめて、下の「人がやること」に書く。
 
 | #   | 項目                                                                      | 状態                             | 終わった日時     | コミット                           |
 | --- | ------------------------------------------------------------------------- | -------------------------------- | ---------------- | ---------------------------------- |
@@ -240,14 +240,15 @@ Phase 1〜4 を 1 つのブランチで実装する。終わった項目ごと�
 | 5-1 | 全体の確認（テスト、lint、型、`cdk synth`、ビルド、ブラウザ）             | 済（`cdk synth` は人の作業の後） | 2026-12-29 15:56 | `dd43fa8`                          |
 | 5-2 | 人がやることをまとめる                                                    | 済                               | 2026-12-29 15:43 | `dab40a4`                          |
 | 5-3 | クロスレビュー（agy と Claude のサブエージェント）の指摘を直す            | 済                               | 2026-12-29 16:56 | `21fd0a9` `9dca753` `d714901` と次 |
+| 5-4 | DSQL の DB ロールと GRANT、IAM ロールとの対応付けを CDK に移す            | 済（push とデプロイは承認待ち）  | 2026-12-29 18:30 | 次のコミットで書く                 |
 
 ### 人がやること
 
-dev で materials まで動かす手順。上から順に行う。秘密の値と許可する利用者は SSM にだけ置き、ここにもリポジトリにも書かない。コマンドの `role_arn` と `DSQL_CLUSTER_ENDPOINT` は[環境構築](../../01_開発ドキュメント/01_development.md)の「DB セットアップ」と同じもの。
+dev で materials まで動かす手順。上から順に行う。秘密の値と許可する利用者は SSM にだけ置き、ここにもリポジトリにも書かない。コマンドの `DSQL_CLUSTER_ENDPOINT` は[環境構築](../../01_開発ドキュメント/01_development.md)の「DB セットアップ」と同じもの。DB の GRANT は手で流さない（5-4。デプロイで custom resource が流す）。
 
 1. dev の AWS にログインし、`STAGE_NAME=dev` と `PREFIX=d` を置く
-2. dev 用の GitHub の OAuth App を作る（GitHub Settings → Developer settings → OAuth Apps）。Homepage URL は `https://<dev の fqdn>`、Authorization callback URL は `https://<dev の fqdn>/api/auth/callback/github`。Client secret を作る
-3. SSM に 6 つの値を置く。名前は `iac/aws/lib/config.ts` の `ssm.admin`。秘密の値は作ってそのまま置き、画面にもファイルにも残さない
+2. （2026-12-29 済）dev 用の GitHub の OAuth App を作る（GitHub Settings → Developer settings → OAuth Apps）。Homepage URL は `https://<dev の fqdn>`、Authorization callback URL は `https://<dev の fqdn>/api/auth/callback/github`。Client secret を作る
+3. （2026-12-29 済）SSM に 6 つの値を置く。名前は `iac/aws/lib/config.ts` の `ssm.admin`。秘密の値は作ってそのまま置き、画面にもファイルにも残さない
 
    ```bash
    P=/${STAGE_NAME}/shuntaka/admin
@@ -263,17 +264,14 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
    unset KEY
    ```
 
-4. dev の DSQL に表とスキーマを足し（`09_article_sync_states.sql` と、`10_auth_schema.sql` から `17_auth_indexes.sql`）、`blog_api` の GRANT を流し直す（足した表に付けるため）
+4. （2026-12-29 済）dev の DSQL に表とスキーマを足す（`09_article_sync_states.sql` と、`10_auth_schema.sql` から `17_auth_indexes.sql`）。デプロイの前に流す。custom resource は dsl の表がそろっていないとデプロイを止める
 
    ```bash
    cd tools/dsql-cli
    bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
-   bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT \
-     --iam-role-arn "$(role_arn BlogAPIWebApiLambdaServiceRole)" \
-     --iam-role-arn "$(role_arn BlogAPIWebFunctionExecutionRole)"
    ```
 
-5. dev にデプロイする。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
+5. dev にデプロイする。このデプロイで、custom resource が `blog_api` の GRANT を流し直し（足した表に付ける）、`auth_app` を作って `auth` の表を与え、apps/auth の実行ロールに対応付ける。admin で繋ぐ権限（`dsql:DbConnectAdmin`）を持つ Lambda が増えるので、出す前に `cdk diff` で IAM の変更を見る。手元からこのブランチを出すなら `bunx dotenv -- cdk deploy -c stageName=dev d-st-main --require-approval never`（`iac/aws` で）。PR を main にマージしても dev に出るが、そのときは prd のリリース PR にも入るので、先に下の prd の 1 を済ませる。GitHub Actions のデプロイロールは今の権限で足りる（CloudFront、Lambda、IAM、S3、SSM）
    デプロイの後、SSM の値を読む custom resource の Lambda のロググループを消す。このブランチより前の版は、復号した値（GitHub App の鍵、webhook の秘密、Cloudinary の秘密）をそこに書いていた（5-3）。値は画面に出さずに消す。消すまでの間に、ほかの人が読めた心配があれば、それらの秘密を作り直す
 
    ```bash
@@ -281,13 +279,7 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
      --query 'logGroups[].logGroupName' --output text); do aws logs delete-log-group --log-group-name "$g"; done
    ```
 
-6. apps/auth の実行ロールを DB ロール `auth_app` に対応付ける。対応付けはロールの中の ID に結び付くので、デプロイでロールができてから流す
-
-   ```bash
-   AUTH_ROLE_ARN=$(aws cloudformation describe-stacks --stack-name ${PREFIX}-st-main \
-     --query "Stacks[0].Outputs[?contains(OutputKey, 'AuthFunctionRoleArn')].OutputValue" --output text)
-   bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --role auth_app --schema auth --iam-role-arn "$AUTH_ROLE_ARN"
-   ```
+6. custom resource の結果を見る。CloudFormation で `DsqlAccessBlogApiAccess…` と `DsqlAccessAuthAppAccess…` が成功していること。流した SQL は、その Lambda のロググループ（`/aws/lambda/${PREFIX}-st-main-DsqlAccessHandler…`）に出る（認証トークンは出さない）。手で GRANT は流さない
 
 7. `https://<dev の fqdn>/admin` を開き、GitHub でログインする。`account` でパスキーを足し、ログアウトしてパスキーでログインし直す
 8. dev の webhook が届く記事リポジトリに `materials/` を足す。LFS は `materials/` の下だけに効かせる（本番の記事リポジトリの `.gitattributes` と同じ）。push すると Event Function が materials を置くので、`/admin/materials` で開く。2 回目の push で、変わっていない LFS のファイルを取りに行かないこと（Event Function のログの `unchanged`）を確かめる
@@ -295,10 +287,10 @@ dev で materials まで動かす手順。上から順に行う。秘密の値�
 
 prd（dev で確かめてから。どれも本番の操作）
 
-1. リリース PR をマージする前に、prd でも上の 4 を流す（`article_sync_states` と `auth` スキーマ。今の prd のコードには影響しない）
+1. リリース PR をマージする前に、prd でも上の 4 の `migrate` を流す（`article_sync_states` と `auth` スキーマ。今の prd のコードには影響しない）。流していないと、リリースのデプロイは custom resource で失敗して元に戻る。リリースのデプロイで、custom resource が prd の `blog_api` の GRANT を流し直す（admin を有効にする前は `auth_app` は作らない）
 2. prd 用の OAuth App を作り（callback は `https://shuntaka.dev/api/auth/callback/github`）、prd の SSM に上の 3 と同じ 6 つを置く。鍵の組は dev と分ける
 3. `iac/aws/lib/config.ts` の prd の `admin.enabled` を `true` にする PR を出し、tagpr のリリース PR で出す
-4. 上の 6 を prd で流し、7 を `https://shuntaka.dev/admin` で行う。`/admin` の下と `/materials/*` が検索に出ないこと（`X-Robots-Tag` と robots.txt）を確かめる
+4. 3 のデプロイで custom resource が `auth_app` を作って対応付ける。上の 6 で結果を見て、7 を `https://shuntaka.dev/admin` で行う。`/admin` の下と `/materials/*` が検索に出ないこと（`X-Robots-Tag` と robots.txt）を確かめる
 5. このブランチが prd に出たら、上の 5 の後のロググループの削除を prd（`PREFIX=p`）でも行う。admin を有効にする前でも、既存の秘密の値はそこに書かれていた
 
 ## 作業ログ
@@ -398,3 +390,13 @@ prd（dev で確かめてから。どれも本番の操作）
 - 5-3 の修正を、手元で動かして確かめた。別の worktree の next dev（43100、`/admin` を有効）、blog-api（43103、手元の PostgreSQL）、apps/auth（43104。テスト用の利用者とセッションを表に直接作る）、偽の materials の配信（43107）を立て、headless Chrome で開いた。取り込み中の記事があると一覧を最初から 3 秒おきに読み直す（直す前は最初の 1 回が 15 秒後）。署名付き Cookie の `Max-Age` が、Cookie の期限とセッションの残りの短いほうになる。OGP のタブが URL として読めない thumbnail でも落ちない。ログアウトで 8 つの署名付き Cookie が消える。許可リストから外した利用者は Cookie を出してもらえず、admin の API を 1 度も呼ばない。apps/auth を止めると、ログイン画面に「ログインのサーバーに繋がりません」と出る
 - 許可リストから外した利用者に出る文言が「Cookie を発行できませんでした」だけで理由が分からなかったので、「このアカウントは、記事と materials を読むことを許されていません」にした
 - 利用者が dev の「人がやること」の 2（OAuth App）、3（SSM の 6 つ）、4 の `migrate`（17 ファイル）を済ませた。残りは 4 の `blog_api` の `grant`、5 のデプロイ、6 の `auth_app` の `grant`、7 以降
+- 5-4: 利用者の方針で、DSQL の権限を手の `dsql-cli grant` から CDK に移した。手で GRANT はしない（一時的にも）。main スタックに `DsqlAccessConstruct` を置き、DB ロールごとに custom resource（`Custom::DsqlRoleAccess`）を作る。`blog_api` は blog-api の 2 つの実行ロール、`auth_app` は apps/auth の実行ロール（admin を有効にしたステージだけ）に対応付ける。custom resource の Lambda だけがクラスタに admin で繋ぐ（`dsql:DbConnectAdmin`）。関数の実行ロールは今までどおり `dsql:DbConnect` だけ
+- custom resource がすること。スキーマと、dsl の `CREATE TABLE` から読んだ表がそろっているかを確かめ、無ければ何も変えずに失敗する（デプロイは元に戻る）。ロールが無ければ `CREATE ROLE ... WITH LOGIN`。`GRANT USAGE ON SCHEMA` と、表の SELECT / INSERT / UPDATE / DELETE（`ON ALL TABLES`）。IAM ロールとの対応付けは、スタックの実行ロールだけにする。先に付けてから、ほかの対応付けを外す。同じ ARN でロール ID が変わったら（同じ名前で作り直したら）外して付け直す
+- 削除（Delete）では何もしない。作成の失敗やロールバックでも Delete が来るので、そこで対応付けを外すと、前から動いている関数が DB に繋げなくなる（prd の `blog_api` で起きうる）。消えたロールへの対応付けは、次の作成・更新で外れる
+- 入力は CloudFormation から来るが、Lambda はアカウントの中から直接も呼べる。ロールとスキーマの組は `blog_api`/`app` と `auth_app`/`auth` だけ。IAM ロールは、名前がスタック名で始まるもの（このスタックが作ったもの）だけ。繋ぐクラスタは Lambda の環境変数のものだけ。応答は AWS の https の宛先にだけ返す
+- `ALTER DEFAULT PRIVILEGES` は使わない。DSQL のリリースノートでは 2026-04-24 から使えるが、手元では DSQL で確かめられない。custom resource の入力に dsl の表の一覧を入れたので、表を足すと次のデプロイで `ON ALL TABLES` が流れ直す
+- DDL（`migrate`）は CDK に入れず、デプロイの前に人が流すままにした。DDL はロールバックで戻らない、`CREATE INDEX ASYNC` の完了を待つと長くなりうる、失敗すると main スタック全体が戻る、のため。流し忘れは custom resource が止める。新しいステージの最初のデプロイだけはクラスタがまだ無いので、`-c dsqlAccess=skip` で custom resource を外し、`migrate` の後に付けずにデプロイし直す
+- `dsql-cli grant`（`src/grant.ts`）を消し、文書（環境構築、データベース、運用、CLAUDE.md、dsl のコメント）と「人がやること」の 4〜6 と prd の 1、4 を直した。apps/auth の `AuthFunctionRoleArn` の出力（手で GRANT するためのもの）も消した
+- 確かめたこと。custom resource の単体テスト（偽の DB で、作成、2 回目は何も変えない、付けてから外す、作り直したロールの付け直し、`migrate` の前は何も変えない、Delete は DB に触らない、40001 のやり直し、入力の拒否）。手元の PostgreSQL 16 で、実際の SQL を流して、`blog_api` は `app` だけ、`auth_app` は `auth` だけに読み書きの権限が付くこと（`AWS IAM GRANT` と `sys.iam_pg_role_mappings` は PostgreSQL に無いので、そこだけ記録で代えた）。CDK のテスト（cdk-nag を含む）。スナップショットの差分は足した 5 つのリソースだけ。dev の synth を AWS に触れずに流した（アカウント ID と、秘密でない設定は仮の値）。custom resource の Lambda は esbuild でまとまり、Node で読み込めた。synth は apps/web のビルドが Secrets Manager の値を読むところで止まったので、asset を作らずに synth し直してエラーが無いことと、今の HEAD との差分（足した 6 つのリソースと、消した出力と、asset のハッシュ）を確かめた
+- 失敗したこと。Lambda の `Code.fromAsset` に `extraHash` は渡せなかった（`FileSystem.fingerprint` で作ったハッシュを CUSTOM で渡した）。dev の synth の出力先を消してから作ろうとして、`rm -rf` が止められた（新しいディレクトリに出し直した）
+- まだ確かめていないこと。実際の DSQL での `AWS IAM REVOKE` と、実行ロールの名前がスタック名で始まること。違っていれば custom resource が繋ぐ前に失敗し、デプロイは元に戻る

@@ -503,9 +503,13 @@
     "genpkey",
     "pkeyopt",
     "pubout",
-    "SAMEORIGIN"
+    "SAMEORIGIN",
+    "AROA",
+    "nspname",
+    "schemaname",
+    "tablename"
   ],
   "flagWords": [],
   "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"],
-  "ignoreRegExpList": ["`[0-9a-f]{7,40}`"]
+  "ignoreRegExpList": ["`[0-9a-f]{7,40}`", "AROA[A-Z0-9]{16,}"]
 }

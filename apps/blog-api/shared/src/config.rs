@@ -97,7 +97,7 @@ pub enum DatabaseConfig {
     Postgres { url: String },
 }
 
-/// Lambda が使う DB のロール。tools/dsql-cli の grant が作り、app スキーマの表に読み書きの権限を持つ
+/// Lambda が使う DB のロール。main スタックの custom resource（iac/aws の DsqlAccessConstruct）が作り、app スキーマの表に読み書きの権限を持つ
 const DEFAULT_DSQL_USER: &str = "blog_api";
 
 impl DatabaseConfig {

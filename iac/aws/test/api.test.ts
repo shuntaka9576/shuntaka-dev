@@ -52,8 +52,9 @@ describe('MainStack', () => {
     fqdn = 'example.com',
     dsql: { backupRetentionDays?: number } = { backupRetentionDays: 35 },
     adminEnabled = false,
+    context: Record<string, string> = {},
   ) {
-    const app = new cdk.App();
+    const app = new cdk.App({ context });
     const stack = new MainStack(app, 'TestMainStack', {
       projectName: { long: 'test-project', short: 'tp' },
       stageName: { long: stage, short: 'dev' },
@@ -176,21 +177,29 @@ describe('MainStack', () => {
       ServiceConfig: { EnvironmentVariables: Match.objectLike(blogApiEnv) },
     });
 
-    // Event Function と Web Function の実行ロールの 2 つに、クラスタへの dsql:DbConnect だけを許す
-    const dbConnectPolicies = Object.values(template.findResources('AWS::IAM::Policy')).filter(
-      (policy) => JSON.stringify(policy).includes('dsql:'),
+    // Event Function と Web Function の実行ロールの 2 つに、クラスタへの dsql:DbConnect だけを許す。
+    // admin で繋ぐ dsql:DbConnectAdmin は、DB ロールと権限を揃える custom resource の Lambda だけが持つ
+    const dsqlStatements = Object.entries(template.findResources('AWS::IAM::Policy')).flatMap(
+      ([id, policy]) =>
+        policy.Properties.PolicyDocument.Statement.filter(
+          (statement: { Action: string | string[] }) =>
+            JSON.stringify(statement.Action).includes('dsql:'),
+        ).map((statement: { Action: string | string[]; Resource: unknown }) => ({
+          policy: id.replace(/[0-9A-F]{8}$/, ''),
+          action: statement.Action,
+          resource: JSON.stringify(statement.Resource),
+        })),
     );
-    expect(dbConnectPolicies).toHaveLength(2);
-    for (const policy of dbConnectPolicies) {
-      const statements = policy.Properties.PolicyDocument.Statement.filter(
-        (statement: { Action: string | string[] }) =>
-          JSON.stringify(statement.Action).includes('dsql:'),
-      );
-      expect(statements).toHaveLength(1);
-      expect(statements[0].Action).toBe('dsql:DbConnect');
-      expect(JSON.stringify(statements[0].Resource)).toContain(':cluster/');
-    }
-    expect(json).not.toContain('dsql:DbConnectAdmin');
+    expect(
+      dsqlStatements
+        .map(({ policy, action }) => [policy, action])
+        .sort((a, b) => a.join(' ').localeCompare(b.join(' '))),
+    ).toEqual([
+      ['BlogAPIWebApiLambdaServiceRoleDefaultPolicy', 'dsql:DbConnect'],
+      ['BlogAPIWebFunctionExecutionRoleDefaultPolicy', 'dsql:DbConnect'],
+      ['DsqlAccessHandlerRoleDefaultPolicy', 'dsql:DbConnectAdmin'],
+    ]);
+    for (const { resource } of dsqlStatements) expect(resource).toContain(':cluster/');
 
     template.hasResource('AWS::DSQL::Cluster', {
       Properties: { DeletionProtectionEnabled: true },
@@ -383,6 +392,56 @@ describe('MainStack', () => {
     expect(() => makeStack('dev', 'shuntaka.dev')).toThrow('Unexpected dev site domain');
   });
 
+  it('DSQL の DB ロールと権限、IAM ロールとの対応付けは custom resource が持つ', () => {
+    const template = makeStack();
+    const roleRef = (prefix: RegExp) => ({
+      Arn: { 'Fn::GetAtt': [expect.stringMatching(prefix), 'Arn'] },
+      RoleId: { 'Fn::GetAtt': [expect.stringMatching(prefix), 'RoleId'] },
+    });
+    const access = Object.values(template.findResources('Custom::DsqlRoleAccess'));
+    expect(access.map((resource) => resource.Properties)).toEqual([
+      {
+        ServiceToken: { 'Fn::GetAtt': [expect.stringMatching(/^DsqlAccessHandler/), 'Arn'] },
+        Version: '1',
+        ClusterEndpoint: expect.anything(),
+        DbRole: 'blog_api',
+        Schema: 'app',
+        IamRoles: [
+          roleRef(/^BlogAPIWebFunctionExecutionRole/),
+          roleRef(/^BlogAPIWebApiLambdaServiceRole/),
+        ],
+        Tables: [
+          'article_sync_states',
+          'articles',
+          'articles_tags',
+          'tag_article_counts',
+          'tags',
+          'users',
+        ],
+      },
+    ]);
+
+    // 対応付けてよいのは、このスタックが作った IAM ロールだけ
+    const [handler] = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { Description: Match.stringLikeRegexp('DSQL database roles') },
+      }),
+    );
+    expect(handler.Properties.Runtime).toBe('nodejs24.x');
+    expect(
+      JSON.stringify(handler.Properties.Environment.Variables.ALLOWED_ROLE_ARN_PREFIX),
+    ).toContain(':iam::123456789012:role/TestMainStack-');
+    expect(handler.Properties.Environment.Variables.CLUSTER_ENDPOINT).toEqual(
+      access[0]?.Properties.ClusterEndpoint,
+    );
+  });
+
+  it('新しいステージの最初のデプロイでは、DSQL の権限の custom resource を外せる', () => {
+    const template = makeStack('development', 'example.com', {}, false, { dsqlAccess: 'skip' });
+    template.resourceCountIs('Custom::DsqlRoleAccess', 0);
+    expect(JSON.stringify(template.toJSON())).not.toContain('dsql:DbConnectAdmin');
+  });
+
   describe('/admin を有効にしたステージ', () => {
     const behaviors = (template: Template) => {
       const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
@@ -516,6 +575,40 @@ describe('MainStack', () => {
           expect(JSON.parse(call).logApiResponseData).toBe(false);
         }
       }
+    });
+
+    it('apps/auth の実行ロールを auth_app に対応付け、auth スキーマだけを読み書きさせる', () => {
+      const template = makeStack('dev', 'shuntaka.me', {}, true);
+      const access = Object.values(template.findResources('Custom::DsqlRoleAccess')).map(
+        (resource) => resource.Properties,
+      );
+      expect(access.map((p) => [p.DbRole, p.Schema])).toEqual([
+        ['blog_api', 'app'],
+        ['auth_app', 'auth'],
+      ]);
+      const auth = access.find((p) => p.DbRole === 'auth_app');
+      expect(auth.IamRoles).toEqual([
+        {
+          Arn: {
+            'Fn::GetAtt': [expect.stringMatching(/^AdminAuthWebFunctionExecutionRole/), 'Arn'],
+          },
+          RoleId: {
+            'Fn::GetAtt': [expect.stringMatching(/^AdminAuthWebFunctionExecutionRole/), 'RoleId'],
+          },
+        },
+      ]);
+      expect(auth.Tables).toEqual([
+        'account',
+        'passkey',
+        'rateLimit',
+        'session',
+        'user',
+        'verification',
+      ]);
+      // 手で GRANT するための出力は無い
+      expect(Object.keys(template.toJSON().Outputs ?? {})).not.toContainEqual(
+        expect.stringMatching(/AuthFunctionRoleArn/),
+      );
     });
 
     it('無効なステージには何も足さない', () => {

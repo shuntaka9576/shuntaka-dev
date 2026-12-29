@@ -11,6 +11,7 @@ import type { Construct } from 'constructs';
 import { readCrossRegionParameter } from '../cross-region-ssm.js';
 import { AdminAuthConstruct, type AdminSsmParameters } from './admin-auth-construct.js';
 import { BlogAPIConstruct } from './blog-api-construct.js';
+import { DsqlAccessConstruct } from './dsql-access-construct.js';
 import { ObservabilityConstruct } from './observability-construct.js';
 import { SiteConstruct } from './site-construct.js';
 
@@ -248,6 +249,23 @@ export class MainStack extends cdk.Stack {
       },
       adminCookiePublicKey: adminAuth?.publicKeyPem,
     });
+
+    // DSQL の DB ロールと、スキーマと表の権限、関数の実行ロールとの対応付け。手で GRANT はしない。
+    // 表を作る DDL（tools/dsql-cli の migrate）はデプロイの前に流す。表が足りなければデプロイは失敗して戻る。
+    // 新しいステージの最初のデプロイだけは、クラスタがまだ無く migrate を先に流せないので、
+    // -c dsqlAccess=skip で外す（migrate のあと、付けずにデプロイし直す）
+    if (this.node.tryGetContext('dsqlAccess') !== 'skip') {
+      new DsqlAccessConstruct(this, 'DsqlAccess', {
+        clusterEndpoint: dsqlClusterEndpoint,
+        clusterArn: dsqlClusterArn,
+        roles: [
+          { dbRole: 'blog_api', iamRoles: [blogApi.webFunction.role, blogApi.eventFunctionRole] },
+          ...(adminAuth
+            ? [{ dbRole: 'auth_app' as const, iamRoles: [adminAuth.webFunction.role] }]
+            : []),
+        ],
+      });
+    }
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
     const site = new SiteConstruct(this, 'Site', {
       physicalPrefix,

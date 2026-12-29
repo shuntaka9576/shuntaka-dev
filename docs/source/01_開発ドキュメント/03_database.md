@@ -8,9 +8,11 @@ Aurora DSQL（PostgreSQL 16 互換）を stage ごとに 1 クラスタ置き、
 
 - 認証は IAM。パスワードの代わりに、15 分で切れる認証トークンを使う。blog-api は `aurora-dsql-sqlx-connector` がトークンを作り、12 分ごとに作り直す。Lambda が凍結している間はこのタイマーが進まないので、リクエストの入口でも、10 分を過ぎたトークンを作り直す（`ConnectionPool::refresh_token_if_stale`）。トークンが要るのは接続を張るときだけで、張ってある接続は期限を過ぎても使える
 - blog-api の 2 つの関数（Web Function と Event Function）は、DB ロール `blog_api` で繋ぐ。`blog_api` には `app` の USAGE と、表の SELECT / INSERT / UPDATE / DELETE だけを与える（DDL と TRUNCATE はできない）
-- `blog_api` と IAM ロールの対応付け（`AWS IAM GRANT`）は `dsql-cli grant` が行う。CDK は実行ロールに、クラスタへの `dsql:DbConnect` だけを許す。対応付けは IAM ロールの中の ID に結び付くので、実行ロールを作り直したら `grant` を流し直す
+- DB ロール（`blog_api`、`auth_app`）の作成、スキーマと表の GRANT、IAM ロールとの対応付け（`AWS IAM GRANT`）は、main スタックの custom resource（`iac/aws/lib/api/dsql-access-construct.ts`）がデプロイのたびに揃える。手で GRANT はしない。関数の実行ロールには、クラスタへの `dsql:DbConnect` だけを許す。admin で繋ぐ `dsql:DbConnectAdmin` は、この custom resource の Lambda だけが持つ
+- custom resource は、ロールに対応付ける IAM ロールを、そのスタックの実行ロールだけにする（ほかの対応付けは外す）。実行ロールを作り直すと ARN とロール ID が変わるので、次のデプロイで付け直される。スタックから外したとき（admin を無効にしたときなど）は何もしない。作成の失敗やロールバックでも同じ要求が来るため、そこで外すと動いている関数が繋げなくなる
+- 表を足したら、デプロイの前に `dsql-cli migrate` を流す。custom resource は `dsl/` の `CREATE TABLE` から、あるはずの表を読む。1 つでも無ければ何も変えずに失敗し、デプロイは元に戻る。表が増えると custom resource の入力が変わるので、`ON ALL TABLES` の GRANT も流し直される
 - `/admin` のログイン（apps/auth）は DB ロール `auth_app` で繋ぐ。`auth_app` には `auth` スキーマだけを与え、`blog_api` には `auth` を与えない（セッションの token を blog-api から読めないようにする）。admin を有効にしたステージだけ
-- 開発機からは `admin` で繋ぐ（`dsql:DbConnectAdmin`。DDL と移行もこれで行う）
+- 開発機からは `admin` で繋ぐ（`dsql:DbConnectAdmin`。DDL と移行もこれで行う。GRANT は流さない）
 - 接続時に `search_path` を `app` にするので、SQL にスキーマ名は書かない
 
 ## DSQL の制約

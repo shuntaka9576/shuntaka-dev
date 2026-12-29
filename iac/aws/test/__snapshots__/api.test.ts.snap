@@ -1296,6 +1296,209 @@ exports[`MainStack > snapshot 1`] = `
       },
       "Type": "AWS::IAM::Role",
     },
+    "DsqlAccessBlogApiAccess5A3942D0": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "ClusterEndpoint": {
+          "Fn::Join": [
+            "",
+            [
+              {
+                "Fn::GetAtt": [
+                  "DsqlCluster",
+                  "Identifier",
+                ],
+              },
+              ".dsql.ap-northeast-1.on.aws",
+            ],
+          ],
+        },
+        "DbRole": "blog_api",
+        "IamRoles": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "BlogAPIWebFunctionExecutionRole014CD9FF",
+                "Arn",
+              ],
+            },
+            "RoleId": {
+              "Fn::GetAtt": [
+                "BlogAPIWebFunctionExecutionRole014CD9FF",
+                "RoleId",
+              ],
+            },
+          },
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "BlogAPIWebApiLambdaServiceRole5C77D6FD",
+                "Arn",
+              ],
+            },
+            "RoleId": {
+              "Fn::GetAtt": [
+                "BlogAPIWebApiLambdaServiceRole5C77D6FD",
+                "RoleId",
+              ],
+            },
+          },
+        ],
+        "Schema": "app",
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "DsqlAccessHandler556361D2",
+            "Arn",
+          ],
+        },
+        "Tables": [
+          "article_sync_states",
+          "articles",
+          "articles_tags",
+          "tag_article_counts",
+          "tags",
+          "users",
+        ],
+        "Version": "1",
+      },
+      "Type": "Custom::DsqlRoleAccess",
+      "UpdateReplacePolicy": "Delete",
+    },
+    "DsqlAccessHandler556361D2": {
+      "DependsOn": [
+        "DsqlAccessHandlerRoleDefaultPolicy48A425B0",
+        "DsqlAccessHandlerRoleE5236D03",
+      ],
+      "Properties": {
+        "Architectures": [
+          "arm64",
+        ],
+        "Code": {
+          "S3Bucket": "cdk-hnb659fds-assets-123456789012-ap-northeast-1",
+          "S3Key": "1b40cb7dd3b4761fa648887d030e228cd72f2c99464ebce47579e3e288647fef.zip",
+        },
+        "Description": "Custom resource: DSQL database roles, grants and IAM role mappings",
+        "Environment": {
+          "Variables": {
+            "ALLOWED_ROLE_ARN_PREFIX": {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:",
+                  {
+                    "Ref": "AWS::Partition",
+                  },
+                  ":iam::123456789012:role/TestMainStack-",
+                ],
+              ],
+            },
+            "CLUSTER_ENDPOINT": {
+              "Fn::Join": [
+                "",
+                [
+                  {
+                    "Fn::GetAtt": [
+                      "DsqlCluster",
+                      "Identifier",
+                    ],
+                  },
+                  ".dsql.ap-northeast-1.on.aws",
+                ],
+              ],
+            },
+          },
+        },
+        "Handler": "index.handler",
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "DsqlAccessLogs3F2E9215",
+          },
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "DsqlAccessHandlerRoleE5236D03",
+            "Arn",
+          ],
+        },
+        "Runtime": "nodejs24.x",
+        "Timeout": 300,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "DsqlAccessHandlerRoleDefaultPolicy48A425B0": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "logs:CreateLogStream",
+                "logs:PutLogEvents",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DsqlAccessLogs3F2E9215",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "dsql:DbConnectAdmin",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:dsql:ap-northeast-1:123456789012:cluster/",
+                    {
+                      "Fn::GetAtt": [
+                        "DsqlCluster",
+                        "Identifier",
+                      ],
+                    },
+                  ],
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "DsqlAccessHandlerRoleDefaultPolicy48A425B0",
+        "Roles": [
+          {
+            "Ref": "DsqlAccessHandlerRoleE5236D03",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
+    "DsqlAccessHandlerRoleE5236D03": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com",
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Description": "Grants the DSQL database roles and maps them to IAM roles (admin)",
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "DsqlAccessLogs3F2E9215": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "RetentionInDays": 30,
+      },
+      "Type": "AWS::Logs::LogGroup",
+      "UpdateReplacePolicy": "Delete",
+    },
     "DsqlBackupPlan5FDC5718": {
       "Properties": {
         "BackupPlan": {

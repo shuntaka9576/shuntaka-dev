@@ -1,4 +1,3 @@
-import * as cdk from 'aws-cdk-lib';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
@@ -93,18 +92,13 @@ export class AdminAuthConstruct extends Construct {
       },
     });
 
-    // DSQL の認証トークンを作れるようにする。auth スキーマだけを読み書きする DB ロールとの対応付けは
-    // tools/dsql-cli の grant が行う（--role auth_app --schema auth）
+    // DSQL の認証トークンを作れるようにする。auth スキーマだけを読み書きする DB ロールと、
+    // この実行ロールとの対応付けは、main スタックの DsqlAccessConstruct が持つ
     this.webFunction.role.addToPolicy(
       new iam.PolicyStatement({
         actions: ['dsql:DbConnect'],
         resources: [props.dsql.clusterArn],
       }),
     );
-
-    new cdk.CfnOutput(this, 'AuthFunctionRoleArn', {
-      value: this.webFunction.role.roleArn,
-      description: 'dsql-cli grant --role auth_app --schema auth --iam-role-arn <this>',
-    });
   }
 }
