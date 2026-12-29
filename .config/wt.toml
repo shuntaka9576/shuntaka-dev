@@ -10,6 +10,7 @@ API_URL=http://localhost:{{ ('api-' ~ branch) | hash_port }}
 PORT={{ ('api-' ~ branch) | hash_port }}
 DOCS_PORT={{ ('docs-' ~ branch) | hash_port }}
 STORYBOOK_PORT={{ ('storybook-' ~ branch) | hash_port }}
+AUTH_PORT={{ ('auth-' ~ branch) | hash_port }}
 ENVEOF
 """
 envrc = "direnv allow ."
@@ -20,6 +21,7 @@ install = "bun install"
 kill-web = "lsof -ti :{{ ('web-' ~ branch) | hash_port }} -sTCP:LISTEN | xargs kill 2>/dev/null || true"
 kill-api = "lsof -ti :{{ ('api-' ~ branch) | hash_port }} -sTCP:LISTEN | xargs kill 2>/dev/null || true"
 kill-storybook = "lsof -ti :{{ ('storybook-' ~ branch) | hash_port }} -sTCP:LISTEN | xargs kill 2>/dev/null || true"
+kill-auth = "lsof -ti :{{ ('auth-' ~ branch) | hash_port }} -sTCP:LISTEN | xargs kill 2>/dev/null || true"
 
 [list]
 url = "http://localhost:{{ ('web-' ~ branch) | hash_port }}"

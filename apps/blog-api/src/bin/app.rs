@@ -1,13 +1,15 @@
 use api::observability::observe_request;
 use api::request_start::{mark_ready, mark_started, record_request_start};
+use api::route::admin::build_admin_routers;
 use api::route::build_swagger_router;
 use api::route::health::build_health_check_routers;
 use api::route::users_articles::build_users_articles_routers;
 use api::route::webhooks::build_webhooks_routers;
+use infrastructure::cloudfront_cookie::CloudFrontCookieVerifier;
 use infrastructure::images::cdn::{CdnInvalidator, CloudFrontInvalidator};
 use infrastructure::images::store::{ObjectStore, S3ObjectStore};
 use infrastructure::lambda::{EventInvoker, LambdaEventInvoker};
-use registry::{AppRegistry, ImageSyncDeps, WebhookConfig};
+use registry::{AppRegistry, ImageSyncDeps, MaterialsSyncDeps, WebhookConfig};
 use std::sync::Arc;
 
 use adapter::database::{ConnectionPool, connect_database_with};
@@ -88,24 +90,47 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .await
         .map(|invoker| Arc::new(invoker) as Arc<dyn EventInvoker>);
 
-    // 記事の画像の同期は IMAGES_BUCKET を渡した Event Function (とローカル開発) でだけ行う
-    let image_sync = match app_config.webhook.images {
+    // 記事の画像の同期は IMAGES_BUCKET を渡した Event Function (とローカル開発) でだけ行う。
+    // materials の同期は MATERIALS_BUCKET も渡した Event Function でだけ行い、CloudFront の
+    // invalidation は画像と同じ distribution に送る
+    let (image_sync, materials_sync) = match app_config.webhook.images {
         Some(images) => {
             let sdk_config = infrastructure::aws::load_sdk_config().await;
-            Some(ImageSyncDeps {
+            let cdn = images.distribution_id_parameter.map(|parameter| {
+                Arc::new(CloudFrontInvalidator::new(&sdk_config, parameter))
+                    as Arc<dyn CdnInvalidator>
+            });
+            let materials_sync = app_config.materials.map(|materials| MaterialsSyncDeps {
+                materials_dir: materials.dir,
+                store: Arc::new(S3ObjectStore::new(&sdk_config, materials.bucket))
+                    as Arc<dyn ObjectStore>,
+                cdn: cdn.clone(),
+            });
+            let image_sync = ImageSyncDeps {
                 images_dir: images.dir,
                 store: Arc::new(S3ObjectStore::new(&sdk_config, images.bucket))
                     as Arc<dyn ObjectStore>,
-                cdn: images.distribution_id_parameter.map(|parameter| {
-                    Arc::new(CloudFrontInvalidator::new(&sdk_config, parameter))
-                        as Arc<dyn CdnInvalidator>
-                }),
-            })
+                cdn,
+            };
+            (Some(image_sync), materials_sync)
         }
-        None => None,
+        None => (None, None),
     };
 
-    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync).await;
+    // 公開鍵が読めなければ admin の API だけを止める（公開の API は動かし続ける）
+    let admin_cookie_verifier = app_config
+        .admin_cookie_public_key
+        .as_deref()
+        .and_then(|pem| {
+            CloudFrontCookieVerifier::from_public_key_pem(pem)
+                .inspect_err(|e| tracing::error!(error = %e, "ADMIN_COOKIE_PUBLIC_KEY is invalid"))
+                .ok()
+        });
+
+    let registry = AppRegistry::new(pool.clone(), webhook_config, event_invoker, image_sync)
+        .await
+        .with_admin_cookie_verifier(admin_cookie_verifier)
+        .with_materials_sync(materials_sync);
 
     // ブラウザからは CloudFront の同一オリジン (/api/*)、ローカル開発は next dev の rewrites 経由で
     // 呼ばれるため CORS ヘッダーは付けない
@@ -113,6 +138,7 @@ async fn bootstrap(telemetry: Option<Telemetry>) -> Result<()> {
         .merge(build_health_check_routers())
         .merge(build_users_articles_routers())
         .merge(build_webhooks_routers())
+        .merge(build_admin_routers(registry.clone()))
         .merge(build_swagger_router())
         // route_layer なので MatchedPath (app.route) が取れる。
         .route_layer(axum::middleware::from_fn(observe_request))

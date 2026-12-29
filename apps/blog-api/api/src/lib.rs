@@ -1,9 +1,11 @@
 pub mod error;
 pub mod handler;
 pub mod image_sync;
+pub mod materials_sync;
 pub mod observability;
 pub mod request_start;
 pub mod route;
+pub mod sync_state;
 
 use utoipa::OpenApi;
 

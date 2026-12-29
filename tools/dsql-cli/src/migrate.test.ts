@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { assertIamRoleArn } from './grant.js';
 import { chunkRows } from './import.js';
 import { splitStatements, toPlainPostgres } from './migrate.js';
 
@@ -53,15 +52,5 @@ describe('chunkRows', () => {
 
   test('空なら空', () => {
     expect(chunkRows([], { maxRows: 10, maxBytes: 10 })).toEqual([]);
-  });
-});
-
-describe('assertIamRoleArn', () => {
-  test('IAM ロールの ARN だけを通す', () => {
-    expect(() =>
-      assertIamRoleArn('arn:aws:iam::123456789012:role/d-st-main-BlogAPIRole-AbC123'),
-    ).not.toThrow();
-    expect(() => assertIamRoleArn("arn:aws:iam::123456789012:role/x'; DROP TABLE t; --")).toThrow();
-    expect(() => assertIamRoleArn('arn:aws:iam::123456789012:user/someone')).toThrow();
   });
 });

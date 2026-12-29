@@ -75,6 +75,8 @@ bytes = "1.12.2"
 tower-http = { version = "0.7.0", features = ["trace", "compression-gzip"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+# CloudFront の署名付き Cookie を確かめる (jsonwebtoken の rust_crypto が既に使っている版)
+rsa = "0.10.0"
 reqwest = { version = "0.13.4", features = ["json", "rustls"] }
 base64 = "0.22.1"
 regex = "1.13.0"

@@ -233,30 +233,22 @@ bunx dotenv -- cdk deploy \
 
 apex の A / AAAA レコードは main stack が CloudFront への alias として作る。GitHub App の Webhook URL は `https://<fqdn>/api/webhooks/github` に向ける。
 
-DB セットアップ（Aurora DSQL）。クラスタは main stack が作る。スキーマ（`app`）を作り、blog-api の 2 つの関数の実行ロールを DB ロール `blog_api` に対応付ける。スキーマとロールの詳細は [データベース](03_database.md)、TiDB のダンプからの移行は [TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md) を参照。
+DB セットアップ（Aurora DSQL）。クラスタは main stack が作る。スキーマ（`app`、`auth`）と表は `dsql-cli migrate` で作る。DB ロール（`blog_api`、`auth_app`）の作成、GRANT、関数の実行ロールとの対応付けは main stack の custom resource がデプロイのたびに揃えるので、手では流さない。スキーマとロールの詳細は [データベース](03_database.md)、TiDB のダンプからの移行は [TiDB → DSQL 移行](../98_tasks/2026-12-26-tidb-to-dsql-migration/index.md) を参照。
 
 ```bash
 export STAGE_NAME=""
-export PREFIX=${STAGE_NAME:0:1}
 export DSQL_CLUSTER_ENDPOINT=$(aws ssm get-parameter \
   --name "/${STAGE_NAME}/shuntaka/dsql/cluster-endpoint" \
   --query "Parameter.Value" --output text)
 
-role_arn() {
-  local name=$(aws cloudformation describe-stack-resources --stack-name "${PREFIX}-st-main" \
-    --query "StackResources[?ResourceType=='AWS::IAM::Role' && starts_with(LogicalResourceId, '$1')].PhysicalResourceId" \
-    --output text)
-  aws iam get-role --role-name "$name" --query Role.Arn --output text
-}
-
+# main stack をデプロイする前に流す。custom resource は dsl/ にある表がそろっていないとデプロイを止める
 cd tools/dsql-cli
 bun run migrate --endpoint $DSQL_CLUSTER_ENDPOINT
-bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT \
-  --iam-role-arn "$(role_arn BlogAPIWebApiLambdaServiceRole)" \
-  --iam-role-arn "$(role_arn BlogAPIWebFunctionExecutionRole)"
 ```
 
-実行ロールを作り直したとき（スタックの作り直しなど）は、`grant` を流し直す。対応付けは IAM ロールの中の ID に結び付くため、同じ名前で作り直しても古い対応付けは効かない。
+表を足したときも、デプロイの前に `migrate` を流す。表が増えると custom resource の入力が変わり、次のデプロイで GRANT が流し直される。
+
+新しいステージで main stack を初めて作るときは、クラスタがまだ無いので `migrate` を先に流せない。最初の 1 回だけ `-c dsqlAccess=skip` を付けてデプロイし（custom resource を作らない）、`migrate` を流してから、付けずにデプロイし直す。
 
 users テーブルに installation_id を登録する。GitHub App をリポジトリにインストールしたあと、[psql接続（DSQL）](#psql接続dsql) で繋いで実行する。
 
@@ -325,6 +317,23 @@ bun run dev
 
 ```bash
 DSQL_CLUSTER_ENDPOINT= DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres bun run dev
+```
+
+### 管理画面（/admin）を手元で動かす
+
+`/admin` は `NEXT_PUBLIC_ADMIN_ENABLED=1` のときだけ出す（無ければ prd と同じく 404）。`apps/web/.env.local` に書くか起動のコマンドに付け、next dev を起動し直す（`NEXT_PUBLIC_` は起動のときに読む）。ログイン（apps/auth）は `apps/auth/.env.local` を読んで `AUTH_PORT`（既定 43006）で動き、next dev が `/api/auth/*` をそこへ渡す。`.env.local` が無ければ apps/auth は起動しない。設計と dev へ出す手順は [/admin の管理画面](../98_tasks/2026-12-29-admin-article-sync/index.md)。
+
+```bash
+# apps/auth/.env.local（コミットしない）に SITE_URL、BETTER_AUTH_SECRET、GITHUB_CLIENT_ID、GITHUB_CLIENT_SECRET、
+# ALLOWED_GITHUB_IDS、DATABASE_URL（auth スキーマを migrate した PostgreSQL）、CDN_COOKIE_KEY_PAIR_ID、CDN_COOKIE_PRIVATE_KEY を置く。
+# GitHub でログインするなら、callback を http://localhost:43000/api/auth/callback/github にした OAuth App を別に作る
+(cd apps/auth && bun run dev)
+# apps/auth が居なければ、ログイン画面に「ログインのサーバーに繋がりません」と出る
+
+# blog-api は /api/admin/* の署名付き Cookie を公開鍵で確かめる（無ければ admin の API は 503）。
+# /materials/* は、S3 のバケットと同じ並びのフォルダを返すサーバーを置いたときだけ MATERIALS_URL で渡す
+NEXT_PUBLIC_ADMIN_ENABLED=1 ADMIN_COOKIE_PUBLIC_KEY=<公開鍵の PEM> \
+  MATERIALS_URL=http://127.0.0.1:43007/materials bun run dev
 ```
 
 ### Agents SKillsの設定
@@ -466,6 +475,7 @@ API_URL=http://localhost:43003
 PORT=43003
 DOCS_PORT=43004
 STORYBOOK_PORT=43005
+AUTH_PORT=43006
 EOF
 
 direnv allow .
@@ -479,6 +489,7 @@ direnv allow .
 | `API_PORT` / `PORT`    | Rust APIポート                   | 43003                    |
 | `DOCS_PORT`            | Sphinxドキュメントポート         | 43004                    |
 | `STORYBOOK_PORT`       | Storybook devポート              | 43005                    |
+| `AUTH_PORT`            | apps/auth（/admin のログイン）   | 43006                    |
 | `NEXT_PUBLIC_SITE_URL` | フロントエンドURL                | `http://localhost:43000` |
 | `API_URL`              | API URL（サーバー側 / rewrites） | `http://localhost:43003` |
 
@@ -490,6 +501,7 @@ bun run port
 # api         http://localhost:14261
 # docs        http://localhost:18224
 # storybook   http://localhost:12372
+# auth        http://localhost:15530
 ```
 
 ブランチ作業は、`wt switch --create`で新しいworktreeを作成する。pre-startフックにより`.env.local`（ポート設定）、`.envrc`、依存関係のインストールが自動で行われる。
@@ -576,8 +588,7 @@ bun run drop --endpoint $DSQL_CLUSTER_ENDPOINT --yes
 # 旧 TiDB の mysqldump（s3://p-st-lab-assets/backup/tidb/20261225/）を空の表に入れ、tag_article_counts を集計し直し、行数を照合する
 bun run import-mysqldump --endpoint $DSQL_CLUSTER_ENDPOINT --dump ../../backup/tidb-20261225/blog_dev-20261225-150635.sql
 
-# DB ロール blog_api を作って app の DML を与え、IAM ロールに対応付ける（流し直せる）
-bun run grant --endpoint $DSQL_CLUSTER_ENDPOINT --iam-role-arn <arn> --iam-role-arn <arn>
+# DB ロールと GRANT、IAM ロールとの対応付けは CDK の custom resource が持つ（手で流さない）
 
 bun run test
 ```

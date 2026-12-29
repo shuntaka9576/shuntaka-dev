@@ -3,16 +3,18 @@ use std::sync::Arc;
 use adapter::{
     database::ConnectionPool,
     repository::{
-        articles::ArticlesRepositoryImpl, health::HealthCheckRepositoryImpl,
-        users::UsersRepositoryImpl, users_articles::UsersArticlesRepositoryImpl,
+        article_sync_states::ArticleSyncStatesRepositoryImpl, articles::ArticlesRepositoryImpl,
+        health::HealthCheckRepositoryImpl, users::UsersRepositoryImpl,
+        users_articles::UsersArticlesRepositoryImpl,
     },
 };
+use infrastructure::cloudfront_cookie::CloudFrontCookieVerifier;
 use infrastructure::images::cdn::CdnInvalidator;
 use infrastructure::images::store::ObjectStore;
 use infrastructure::lambda::EventInvoker;
 use kernel::repository::{
-    articles::ArticlesRepository, health::HealthCheckRepository, users::UsersRepository,
-    users_articles::UsersArticlesRepository,
+    article_sync_states::ArticleSyncStatesRepository, articles::ArticlesRepository,
+    health::HealthCheckRepository, users::UsersRepository, users_articles::UsersArticlesRepository,
 };
 
 /// Configuration for webhook processing
@@ -38,16 +40,30 @@ pub struct ImageSyncDeps {
     pub cdn: Option<Arc<dyn CdnInvalidator>>,
 }
 
+/// materials の同期に使うもの。MATERIALS_BUCKET を渡した Event Function でだけ Some
+#[derive(Clone)]
+pub struct MaterialsSyncDeps {
+    /// 記事リポジトリの中で materials を置くディレクトリ
+    pub materials_dir: String,
+    pub store: Arc<dyn ObjectStore>,
+    /// None なら CloudFront のキャッシュを消さない
+    pub cdn: Option<Arc<dyn CdnInvalidator>>,
+}
+
 #[derive(Clone)]
 pub struct AppRegistry {
     health_check_repository: Arc<dyn HealthCheckRepository>,
     users_articles_repository: Arc<dyn UsersArticlesRepository>,
     articles_repository: Arc<dyn ArticlesRepository>,
     users_repository: Arc<dyn UsersRepository>,
+    article_sync_states_repository: Arc<dyn ArticleSyncStatesRepository>,
     webhook_config: WebhookConfig,
     /// Web Function でのみ Some。webhook の実処理を Event Function への Event invoke に逃がすために使う。
     event_invoker: Option<Arc<dyn EventInvoker>>,
     image_sync: Option<ImageSyncDeps>,
+    materials_sync: Option<MaterialsSyncDeps>,
+    /// /api/admin/* の署名付き Cookie を確かめる。ADMIN_COOKIE_PUBLIC_KEY が無ければ None（admin の API は 503）
+    admin_cookie_verifier: Option<Arc<CloudFrontCookieVerifier>>,
 }
 
 impl AppRegistry {
@@ -61,16 +77,34 @@ impl AppRegistry {
         let users_articles_repository = Arc::new(UsersArticlesRepositoryImpl::new(pool.clone()));
         let articles_repository = Arc::new(ArticlesRepositoryImpl::new(pool.clone()));
         let users_repository = Arc::new(UsersRepositoryImpl::new(pool.clone()));
+        let article_sync_states_repository =
+            Arc::new(ArticleSyncStatesRepositoryImpl::new(pool.clone()));
 
         Self {
             health_check_repository,
             users_articles_repository,
             articles_repository,
             users_repository,
+            article_sync_states_repository,
             webhook_config,
             event_invoker,
             image_sync,
+            materials_sync: None,
+            admin_cookie_verifier: None,
         }
+    }
+
+    pub fn with_materials_sync(mut self, materials_sync: Option<MaterialsSyncDeps>) -> Self {
+        self.materials_sync = materials_sync;
+        self
+    }
+
+    pub fn with_admin_cookie_verifier(
+        mut self,
+        verifier: Option<CloudFrontCookieVerifier>,
+    ) -> Self {
+        self.admin_cookie_verifier = verifier.map(Arc::new);
+        self
     }
 
     pub fn health_check_repository(&self) -> Arc<dyn HealthCheckRepository> {
@@ -89,6 +123,10 @@ impl AppRegistry {
         self.users_repository.clone()
     }
 
+    pub fn article_sync_states_repository(&self) -> Arc<dyn ArticleSyncStatesRepository> {
+        self.article_sync_states_repository.clone()
+    }
+
     pub fn webhook_config(&self) -> &WebhookConfig {
         &self.webhook_config
     }
@@ -99,5 +137,13 @@ impl AppRegistry {
 
     pub fn image_sync(&self) -> Option<&ImageSyncDeps> {
         self.image_sync.as_ref()
+    }
+
+    pub fn materials_sync(&self) -> Option<&MaterialsSyncDeps> {
+        self.materials_sync.as_ref()
+    }
+
+    pub fn admin_cookie_verifier(&self) -> Option<Arc<CloudFrontCookieVerifier>> {
+        self.admin_cookie_verifier.clone()
     }
 }

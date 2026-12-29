@@ -1,4 +1,5 @@
 pub mod aws;
+pub mod cloudfront_cookie;
 pub mod cloudinary;
 pub mod error;
 pub mod github;

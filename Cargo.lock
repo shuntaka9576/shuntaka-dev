@@ -69,6 +69,7 @@ dependencies = [
  "bytes",
  "chrono",
  "futures",
+ "hex",
  "infrastructure",
  "kernel",
  "markdown",
@@ -78,6 +79,7 @@ dependencies = [
  "registry",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "shared",
  "tokio",
  "tower",
@@ -87,6 +89,7 @@ dependencies = [
  "urlencoding",
  "utoipa",
  "utoipa-swagger-ui",
+ "uuid",
 ]
 
 [[package]]
@@ -2278,7 +2281,9 @@ dependencies = [
  "img-parts",
  "jsonwebtoken",
  "reqwest",
+ "rsa",
  "serde",
+ "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.1",
  "thiserror",

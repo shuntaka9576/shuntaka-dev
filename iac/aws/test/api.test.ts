@@ -36,6 +36,7 @@ vi.mock('../lib/web-function-package.js', async () => {
     s3deploy.Source.asset(path.join(import.meta.dirname, 'fixtures/web-function'));
   return {
     blogApiWebFunctionCode: fixture,
+    authWebFunctionCode: fixture,
     // DockerImageFunction をモックしているので、イメージは使われない
     blogApiEventFunctionCode: () => undefined,
     webWebFunctionCode: (buildEnv: Record<string, string>) => {
@@ -50,8 +51,10 @@ describe('MainStack', () => {
     stage = 'development',
     fqdn = 'example.com',
     dsql: { backupRetentionDays?: number } = { backupRetentionDays: 35 },
+    adminEnabled = false,
+    context: Record<string, string> = {},
   ) {
-    const app = new cdk.App();
+    const app = new cdk.App({ context });
     const stack = new MainStack(app, 'TestMainStack', {
       projectName: { long: 'test-project', short: 'tp' },
       stageName: { long: stage, short: 'dev' },
@@ -66,6 +69,10 @@ describe('MainStack', () => {
       articles: {
         dir: 'shuntaka-dev/articles',
         imagesDir: 'shuntaka-dev/images',
+      },
+      admin: {
+        enabled: adminEnabled,
+        materialsDir: 'shuntaka-dev/materials',
       },
       web: {
         buildApiUrl: `https://${fqdn}/api`,
@@ -84,6 +91,14 @@ describe('MainStack', () => {
         },
         site: {
           distributionId: '/test/site/distribution-id',
+        },
+        admin: {
+          betterAuthSecret: '/test/admin/better-auth-secret',
+          githubClientId: '/test/admin/github-client-id',
+          githubClientSecret: '/test/admin/github-client-secret',
+          allowedGithubIds: '/test/admin/allowed-github-ids',
+          cdnCookiePublicKey: '/test/admin/cdn-cookie-public-key',
+          cdnCookiePrivateKey: '/test/admin/cdn-cookie-private-key',
         },
       },
       lambda: {
@@ -162,21 +177,29 @@ describe('MainStack', () => {
       ServiceConfig: { EnvironmentVariables: Match.objectLike(blogApiEnv) },
     });
 
-    // Event Function と Web Function の実行ロールの 2 つに、クラスタへの dsql:DbConnect だけを許す
-    const dbConnectPolicies = Object.values(template.findResources('AWS::IAM::Policy')).filter(
-      (policy) => JSON.stringify(policy).includes('dsql:'),
+    // Event Function と Web Function の実行ロールの 2 つに、クラスタへの dsql:DbConnect だけを許す。
+    // admin で繋ぐ dsql:DbConnectAdmin は、DB ロールと権限を揃える custom resource の Lambda だけが持つ
+    const dsqlStatements = Object.entries(template.findResources('AWS::IAM::Policy')).flatMap(
+      ([id, policy]) =>
+        policy.Properties.PolicyDocument.Statement.filter(
+          (statement: { Action: string | string[] }) =>
+            JSON.stringify(statement.Action).includes('dsql:'),
+        ).map((statement: { Action: string | string[]; Resource: unknown }) => ({
+          policy: id.replace(/[0-9A-F]{8}$/, ''),
+          action: statement.Action,
+          resource: JSON.stringify(statement.Resource),
+        })),
     );
-    expect(dbConnectPolicies).toHaveLength(2);
-    for (const policy of dbConnectPolicies) {
-      const statements = policy.Properties.PolicyDocument.Statement.filter(
-        (statement: { Action: string | string[] }) =>
-          JSON.stringify(statement.Action).includes('dsql:'),
-      );
-      expect(statements).toHaveLength(1);
-      expect(statements[0].Action).toBe('dsql:DbConnect');
-      expect(JSON.stringify(statements[0].Resource)).toContain(':cluster/');
-    }
-    expect(json).not.toContain('dsql:DbConnectAdmin');
+    expect(
+      dsqlStatements
+        .map(({ policy, action }) => [policy, action])
+        .sort((a, b) => a.join(' ').localeCompare(b.join(' '))),
+    ).toEqual([
+      ['BlogAPIWebApiLambdaServiceRoleDefaultPolicy', 'dsql:DbConnect'],
+      ['BlogAPIWebFunctionExecutionRoleDefaultPolicy', 'dsql:DbConnect'],
+      ['DsqlAccessHandlerRoleDefaultPolicy', 'dsql:DbConnectAdmin'],
+    ]);
+    for (const { resource } of dsqlStatements) expect(resource).toContain(':cluster/');
 
     template.hasResource('AWS::DSQL::Cluster', {
       Properties: { DeletionProtectionEnabled: true },
@@ -367,5 +390,231 @@ describe('MainStack', () => {
       /DevWebAuth|site-auth|DEV_WEB_API_PASSWORD|www-authenticate|KeyValueStoreAssociations/,
     );
     expect(() => makeStack('dev', 'shuntaka.dev')).toThrow('Unexpected dev site domain');
+  });
+
+  it('DSQL の DB ロールと権限、IAM ロールとの対応付けは custom resource が持つ', () => {
+    const template = makeStack();
+    const roleRef = (prefix: RegExp) => ({
+      Arn: { 'Fn::GetAtt': [expect.stringMatching(prefix), 'Arn'] },
+      RoleId: { 'Fn::GetAtt': [expect.stringMatching(prefix), 'RoleId'] },
+    });
+    const access = Object.values(template.findResources('Custom::DsqlRoleAccess'));
+    expect(access.map((resource) => resource.Properties)).toEqual([
+      {
+        ServiceToken: { 'Fn::GetAtt': [expect.stringMatching(/^DsqlAccessHandler/), 'Arn'] },
+        Version: '1',
+        ClusterEndpoint: expect.anything(),
+        DbRole: 'blog_api',
+        Schema: 'app',
+        IamRoles: [
+          roleRef(/^BlogAPIWebFunctionExecutionRole/),
+          roleRef(/^BlogAPIWebApiLambdaServiceRole/),
+        ],
+        Tables: [
+          'article_sync_states',
+          'articles',
+          'articles_tags',
+          'tag_article_counts',
+          'tags',
+          'users',
+        ],
+      },
+    ]);
+
+    // 対応付けてよいのは、このスタックが作った IAM ロールだけ
+    const [handler] = Object.values(
+      template.findResources('AWS::Lambda::Function', {
+        Properties: { Description: Match.stringLikeRegexp('DSQL database roles') },
+      }),
+    );
+    expect(handler.Properties.Runtime).toBe('nodejs24.x');
+    expect(
+      JSON.stringify(handler.Properties.Environment.Variables.ALLOWED_ROLE_ARN_PREFIX),
+    ).toContain(':iam::123456789012:role/TestMainStack-');
+    expect(handler.Properties.Environment.Variables.CLUSTER_ENDPOINT).toEqual(
+      access[0]?.Properties.ClusterEndpoint,
+    );
+  });
+
+  it('新しいステージの最初のデプロイでは、DSQL の権限の custom resource を外せる', () => {
+    const template = makeStack('development', 'example.com', {}, false, { dsqlAccess: 'skip' });
+    template.resourceCountIs('Custom::DsqlRoleAccess', 0);
+    expect(JSON.stringify(template.toJSON())).not.toContain('dsql:DbConnectAdmin');
+  });
+
+  describe('/admin を有効にしたステージ', () => {
+    const behaviors = (template: Template) => {
+      const [dist] = Object.values(template.findResources('AWS::CloudFront::Distribution'));
+      return dist.Properties.DistributionConfig.CacheBehaviors as {
+        PathPattern: string;
+        TrustedKeyGroups?: unknown[];
+        AllowedMethods: string[];
+        FunctionAssociations?: unknown[];
+        CachePolicyId: string;
+      }[];
+    };
+
+    it('/api/auth/* と /api/admin/* を /api/* より先に評価する', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const patterns = behaviors(template).map((b) => b.PathPattern);
+      expect(patterns.indexOf('/api/auth/*')).toBeLessThan(patterns.indexOf('/api/*'));
+      expect(patterns.indexOf('/api/admin/*')).toBeLessThan(patterns.indexOf('/api/*'));
+    });
+
+    it('admin の API は署名付き Cookie が無ければ通さず、読むだけにする', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const all = behaviors(template);
+      const adminApi = all.find((b) => b.PathPattern === '/api/admin/*')!;
+      expect(adminApi.TrustedKeyGroups).toHaveLength(1);
+      expect(adminApi.AllowedMethods).toEqual(['GET', 'HEAD']);
+      expect(adminApi.CachePolicyId).toBe(
+        cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
+      );
+      // 署名付き Cookie を求めるのは /api/admin/* と /materials/* だけ
+      for (const b of all) {
+        const signed =
+          b.PathPattern.startsWith('/api/admin') || b.PathPattern.startsWith('/materials');
+        expect(b.TrustedKeyGroups === undefined).toBe(!signed);
+      }
+      const auth = all.find((b) => b.PathPattern === '/api/auth/*')!;
+      expect(auth.TrustedKeyGroups).toBeUndefined();
+      expect(auth.CachePolicyId).toBe(
+        cdk.aws_cloudfront.CachePolicy.CACHING_DISABLED.cachePolicyId,
+      );
+      template.resourceCountIs('AWS::CloudFront::KeyGroup', 1);
+      template.resourceCountIs('AWS::CloudFront::PublicKey', 1);
+    });
+
+    it('apps/auth は auth_app ロールで DSQL に繋ぎ、秘密の値はテンプレートに入れない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const revisions = Object.values(template.findResources('AWS::Lambda::WebFunctionRevision'));
+      const authRevision = revisions.find((r) => JSON.stringify(r).includes('BETTER_AUTH_SECRET'))!;
+      const env = authRevision.Properties.ServiceConfig.EnvironmentVariables;
+      expect(env.DSQL_DB_USER).toBe('auth_app');
+      expect(env.SITE_URL).toBe('https://shuntaka.dev');
+      expect(env.NODE_ENV).toBe('production');
+      // SecureString はデプロイのときに読む (カスタムリソースの応答を参照する)
+      for (const name of ['BETTER_AUTH_SECRET', 'GITHUB_CLIENT_SECRET', 'CDN_COOKIE_PRIVATE_KEY']) {
+        expect(JSON.stringify(env[name])).toContain('Fn::GetAtt');
+      }
+      const blogApi = revisions.find((r) => JSON.stringify(r).includes('EVENT_FUNCTION_NAME'))!;
+      expect(
+        blogApi.Properties.ServiceConfig.EnvironmentVariables.ADMIN_COOKIE_PUBLIC_KEY,
+      ).toBeDefined();
+      template.resourcePropertiesCountIs(
+        'AWS::Lambda::WebFunctionEndpoint',
+        { AuthType: 'IamAuth' },
+        3,
+      );
+    });
+
+    it('materials は署名付き Cookie の後ろに置き、PDF のほかは CSP の sandbox で閉じ込める', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const all = behaviors(template);
+      const patterns = all.map((b) => b.PathPattern);
+      expect(patterns.indexOf('/materials/*.pdf')).toBeLessThan(patterns.indexOf('/materials/*'));
+      expect(patterns.indexOf('/materials/*.PDF')).toBeLessThan(patterns.indexOf('/materials/*'));
+      const policies = template.findResources('AWS::CloudFront::ResponseHeadersPolicy');
+      const csp = (pattern: string) => {
+        const b = all.find((b) => b.PathPattern === pattern) as unknown as {
+          ResponseHeadersPolicyId: { Ref: string };
+          TrustedKeyGroups: unknown[];
+        };
+        expect(b.TrustedKeyGroups).toHaveLength(1);
+        const config =
+          policies[b.ResponseHeadersPolicyId.Ref].Properties.ResponseHeadersPolicyConfig;
+        expect(config.SecurityHeadersConfig.ContentTypeOptions).toEqual({ Override: true });
+        expect(config.SecurityHeadersConfig.FrameOptions).toEqual({
+          FrameOption: 'SAMEORIGIN',
+          Override: true,
+        });
+        expect(config.CustomHeadersConfig.Items).toContainEqual({
+          Header: 'X-Robots-Tag',
+          Value: 'noindex, nofollow',
+          Override: true,
+        });
+        return config.SecurityHeadersConfig.ContentSecurityPolicy?.ContentSecurityPolicy as
+          | string
+          | undefined;
+      };
+      expect(csp('/materials/*')).toMatch(/^sandbox allow-scripts .*; frame-ancestors 'self'$/);
+      expect(csp('/materials/*')).not.toContain('allow-same-origin');
+      // PDF は sandbox を付けないが、ほかのサイトの iframe には出させない
+      expect(csp('/materials/*.pdf')).toBe("frame-ancestors 'self'");
+      expect(csp('/materials/*.PDF')).toBe("frame-ancestors 'self'");
+      // Event Function だけが materials のバケットに書ける
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        Environment: {
+          Variables: Match.objectLike({ MATERIALS_DIR: 'shuntaka-dev/materials' }),
+        },
+      });
+    });
+
+    it('dev では /api/auth/*、/api/admin/*、/materials/* も Basic 認証の後ろに置く', () => {
+      const template = makeStack('dev', 'shuntaka.me', {}, true);
+      for (const pattern of [
+        '/api/auth/*',
+        '/api/admin/*',
+        '/materials/*',
+        '/materials/*.pdf',
+        '/materials/*.PDF',
+      ]) {
+        const b = behaviors(template).find((b) => b.PathPattern === pattern)!;
+        expect(b.FunctionAssociations).toHaveLength(1);
+      }
+    });
+
+    it('SSM の秘密の値を読む custom resource は、応答をログに書かない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, true);
+      const lookups = Object.values(template.findResources('Custom::AWS')).filter((r) =>
+        JSON.stringify(r.Properties).includes('WithDecryption'),
+      );
+      expect(lookups.length).toBeGreaterThan(0);
+      for (const lookup of lookups) {
+        for (const call of [lookup.Properties.Create, lookup.Properties.Update]) {
+          expect(JSON.parse(call).logApiResponseData).toBe(false);
+        }
+      }
+    });
+
+    it('apps/auth の実行ロールを auth_app に対応付け、auth スキーマだけを読み書きさせる', () => {
+      const template = makeStack('dev', 'shuntaka.me', {}, true);
+      const access = Object.values(template.findResources('Custom::DsqlRoleAccess')).map(
+        (resource) => resource.Properties,
+      );
+      expect(access.map((p) => [p.DbRole, p.Schema])).toEqual([
+        ['blog_api', 'app'],
+        ['auth_app', 'auth'],
+      ]);
+      const auth = access.find((p) => p.DbRole === 'auth_app');
+      expect(auth.IamRoles).toEqual([
+        {
+          Arn: {
+            'Fn::GetAtt': [expect.stringMatching(/^AdminAuthWebFunctionExecutionRole/), 'Arn'],
+          },
+          RoleId: {
+            'Fn::GetAtt': [expect.stringMatching(/^AdminAuthWebFunctionExecutionRole/), 'RoleId'],
+          },
+        },
+      ]);
+      expect(auth.Tables).toEqual([
+        'account',
+        'passkey',
+        'rateLimit',
+        'session',
+        'user',
+        'verification',
+      ]);
+      // 手で GRANT するための出力は無い
+      expect(Object.keys(template.toJSON().Outputs ?? {})).not.toContainEqual(
+        expect.stringMatching(/AuthFunctionRoleArn/),
+      );
+    });
+
+    it('無効なステージには何も足さない', () => {
+      const template = makeStack('prd', 'shuntaka.dev', {}, false);
+      template.resourceCountIs('AWS::CloudFront::KeyGroup', 0);
+      expect(JSON.stringify(template.toJSON())).not.toContain('ADMIN_COOKIE_PUBLIC_KEY');
+    });
   });
 });

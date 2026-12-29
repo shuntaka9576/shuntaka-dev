@@ -95,6 +95,42 @@ export const blogApiWebFunctionCode = (): s3deploy.ISource =>
   });
 
 /**
+ * apps/auth (Hono + Better Auth) を Web Function 用に包む。
+ *
+ * bun build で依存ごと 1 つの index.mjs にまとめるので、node_modules は入れない。
+ * ハッシュはソースと bun.lock から取る
+ */
+export const authWebFunctionCode = (): s3deploy.ISource => {
+  const authDir = path.join(repoRoot, 'apps/auth');
+  const sourceHash = cdk.FileSystem.fingerprint(authDir, {
+    exclude: ['node_modules', 'dist', '.turbo', '.env*', '*.test.ts'],
+  });
+  return s3deploy.Source.asset(authDir, {
+    assetHashType: cdk.AssetHashType.CUSTOM,
+    assetHash: createHash('sha256')
+      .update(sourceHash)
+      .update(fs.readFileSync(path.join(repoRoot, 'bun.lock')))
+      .update(packagingHash)
+      .digest('hex'),
+    bundling: {
+      image: unusedBundlingImage,
+      outputType: cdk.BundlingOutput.ARCHIVED,
+      local: {
+        tryBundle(outputDir) {
+          execSync('bun run build', { cwd: authDir, stdio: 'inherit' });
+          const packageDir = path.join(repoRoot, 'target/web-function/auth');
+          fs.rmSync(packageDir, { recursive: true, force: true });
+          fs.mkdirSync(packageDir, { recursive: true });
+          fs.copyFileSync(path.join(authDir, 'dist/index.mjs'), path.join(packageDir, 'index.mjs'));
+          zipDirectory(packageDir, outputDir);
+          return true;
+        },
+      },
+    },
+  });
+};
+
+/**
  * blog-api の Event Function のイメージ。
  *
  * イメージの中では Rust をビルドしない。Web Function と同じ musl のバイナリを

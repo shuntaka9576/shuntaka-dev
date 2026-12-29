@@ -3,8 +3,8 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import type * as s3 from 'aws-cdk-lib/aws-s3';
-import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
+import { lookupSecureString } from '../ssm-secure.js';
 import { WebFunction } from '../web-function.js';
 import { blogApiEventFunctionCode, blogApiWebFunctionCode } from '../web-function-package.js';
 
@@ -31,8 +31,8 @@ export class BlogAPIConstruct extends Construct {
         clusterEndpoint: string;
         clusterArn: string;
         /**
-         * 接続に使う DB ロール。IAM ロールとの対応付け (AWS IAM GRANT) は DB 側で
-         * tools/dsql-cli の grant が行う。CDK はクラスタへの dsql:DbConnect だけを許可する
+         * 接続に使う DB ロール。ロールと権限、IAM ロールとの対応付け (AWS IAM GRANT) は
+         * main スタックの DsqlAccessConstruct が持つ。ここではクラスタへの dsql:DbConnect だけを許可する
          */
         dbRole: string;
       };
@@ -54,50 +54,38 @@ export class BlogAPIConstruct extends Construct {
         /** 公開サイトの distribution ID を入れた SSM パラメータ。差し替えた画像のキャッシュを消すときに読む */
         distributionIdParameterName: string;
       };
+      /**
+       * materials の同期（/admin の materials の画面）。webhook が記事リポジトリの materials を
+       * このバケットの materials/ に揃える。admin を有効にしたステージだけ
+       */
+      materials?: {
+        bucket: s3.IBucket;
+        /** 記事リポジトリの中で materials を置くディレクトリ */
+        dir: string;
+      };
       observability: {
         // OTel resource の service.name。ObservabilityConstruct の dashboard
         // dimension と一致させるため main-stack 側で一元的に決める。
         otelServiceName: string;
       };
+      /**
+       * /api/admin/* の署名付き Cookie を確かめ直す公開鍵 (PEM)。無ければ admin の API は 503 を返す
+       * (CloudFront の key group が先に確かめるが、blog-api だけでも閉じるようにする)
+       */
+      adminCookiePublicKey?: string;
     },
   ) {
     super(scope, id);
 
-    // CFN は Lambda env var に ssm-secure dynamic reference をサポートしないため、
-    // AwsCustomResource (deploy-time に Lambda が GetParameter する) 経由で取り出す。
-    const lookupSecureString = (id: string, parameterName: string): string => {
-      const lookup = new cr.AwsCustomResource(this, id, {
-        onUpdate: {
-          service: 'SSM',
-          action: 'GetParameter',
-          parameters: { Name: parameterName, WithDecryption: true },
-          physicalResourceId: cr.PhysicalResourceId.of(parameterName),
-        },
-        policy: cr.AwsCustomResourcePolicy.fromStatements([
-          new iam.PolicyStatement({
-            actions: ['ssm:GetParameter'],
-            resources: [
-              `arn:aws:ssm:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:parameter${parameterName}`,
-            ],
-          }),
-          new iam.PolicyStatement({
-            actions: ['kms:Decrypt'],
-            resources: [`arn:aws:kms:${cdk.Aws.REGION}:${cdk.Aws.ACCOUNT_ID}:alias/aws/ssm`],
-          }),
-        ]),
-      });
-      return lookup.getResponseField('Parameter.Value');
-    };
+    const lookup = (id: string, parameterName: string) =>
+      lookupSecureString(this, id, parameterName);
 
-    const ghAppSecretPem = lookupSecureString(
-      'GhAppSecretLookup',
-      props.blogApiEnv.githubAppSecretPemKeyName,
-    );
-    const ghWebhookSecret = lookupSecureString(
+    const ghAppSecretPem = lookup('GhAppSecretLookup', props.blogApiEnv.githubAppSecretPemKeyName);
+    const ghWebhookSecret = lookup(
       'GhWebhookSecretLookup',
       props.blogApiEnv.githubWebhookSecretKeyName,
     );
-    const cloudinaryApiSecret = lookupSecureString(
+    const cloudinaryApiSecret = lookup(
       'CloudinaryApiSecretLookup',
       props.blogApiEnv.cloudinaryApiSecretKeyName,
     );
@@ -142,6 +130,11 @@ export class BlogAPIConstruct extends Construct {
         IMAGES_DIR: props.articleImages.dir,
         IMAGES_BUCKET: props.articleImages.bucket.bucketName,
         SITE_DISTRIBUTION_ID_PARAMETER: props.articleImages.distributionIdParameterName,
+        // materials の同期も Event Function でだけ行う
+        ...(props.materials && {
+          MATERIALS_DIR: props.materials.dir,
+          MATERIALS_BUCKET: props.materials.bucket.bucketName,
+        }),
         // 既定の HTTP だと readiness チェックの GET / が起動直後に届き、cold start
         // (apps/blog-api/api/src/request_start.rs) として数えられる。ポートが開いたかだけを見る
         AWS_LWA_READINESS_CHECK_PROTOCOL: 'tcp',
@@ -159,6 +152,7 @@ export class BlogAPIConstruct extends Construct {
         ...apiEnvironment,
         // webhook の実処理を逃がす先
         EVENT_FUNCTION_NAME: eventFunction.functionName,
+        ...(props.adminCookiePublicKey && { ADMIN_COOKIE_PUBLIC_KEY: props.adminCookiePublicKey }),
       },
     });
     eventFunction.grantInvoke(this.webFunction.role);
@@ -179,6 +173,25 @@ export class BlogAPIConstruct extends Construct {
         resources: [imagesBucket.bucketArn],
       }),
     );
+    // materials（materials/）と同期の記録（sync/）の読み書きと削除
+    if (props.materials) {
+      const materialsBucket = props.materials.bucket;
+      eventFunction.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
+          resources: [
+            materialsBucket.arnForObjects('materials/*'),
+            materialsBucket.arnForObjects('sync/*'),
+          ],
+        }),
+      );
+      eventFunction.addToRolePolicy(
+        new iam.PolicyStatement({
+          actions: ['s3:ListBucket'],
+          resources: [materialsBucket.bucketArn],
+        }),
+      );
+    }
     // 差し替えた画像のキャッシュを消すときに distribution ID を読む
     eventFunction.addToRolePolicy(
       new iam.PolicyStatement({

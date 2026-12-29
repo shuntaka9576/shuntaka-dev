@@ -45,7 +45,8 @@ secretlint と gitleaks は検出範囲が異なる（Slack Webhook / Anthropic 
 
 ```
 apps/
-├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)
+├── web/          # Next.js 16 フロントエンド (React 19, Tailwind CSS 4)。/admin の管理画面を含む
+├── auth/         # /admin のログイン (Hono + Better Auth)。CloudFront の /api/auth/* から呼ぶ
 └── blog-api/     # Rust/Axum バックエンドAPI (SQLx, Aurora DSQL [PostgreSQL互換])
 
 packages/
@@ -66,7 +67,7 @@ docs/             # Sphinx ドキュメント (Python/uv)
 
 環境構築、デプロイ手順、ツールの詳細な使い方は `docs/source/01_開発ドキュメント/01_development.md` を参照。
 
-apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。
+apps/web の作業時は `apps/web/CLAUDE.md` を参照（workspace 専用ガイド + ブランド仕様 `apps/web/DESIGN.md`）。apps/auth は `apps/auth/CLAUDE.md`。`/admin` の設計は `docs/source/98_tasks/2026-12-29-admin-article-sync/index.md`。
 
 ## Commands
 
@@ -121,7 +122,7 @@ PGPASSWORD=$(aws dsql generate-db-connect-admin-auth-token --hostname "$HOST" --
 本番/開発の DB は Aurora DSQL（PostgreSQL 16 互換）。dev / prd はクラスタごと分け、どちらも `postgres` データベースの `app` スキーマに表を置く。詳細は `docs/source/01_開発ドキュメント/03_database.md`。
 
 - ローカル開発: dev のクラスタに `admin` で接続（`apps/blog-api/Makefile.toml` の既定値。`DSQL_CLUSTER_ENDPOINT` / `DSQL_DB_USER` で上書き可。`DSQL_CLUSTER_ENDPOINT` を空にすると `DATABASE_URL` の PostgreSQL に繋ぐ）
-- 本番 Lambda: VPC の外から DB ロール `blog_api` で接続。CDK は実行ロールに `dsql:DbConnect` だけを許し、IAM ロールとの対応付けは `dsql-cli grant` が行う
+- 本番 Lambda: VPC の外から DB ロール `blog_api`（apps/auth は `auth_app`）で接続。CDK は実行ロールに `dsql:DbConnect` だけを許す。DB ロールの作成、GRANT、IAM ロールとの対応付けは main スタックの custom resource（`iac/aws/lib/api/dsql-access-construct.ts`）が持つ。手で GRANT しない
 - スキーマ DDL: `tools/dsql-cli/dsl/`（`dsql-cli migrate` で適用。インデックスは `CREATE INDEX ASYNC`）
 - DSQL は外部キー・トリガー・plpgsql を持たず、競合は SQLSTATE `40001` で返る（書き込みはやり直す）
 - ER 図: `docs/source/01_開発ドキュメント/05_db/er.html`（HTML を直接書く。tbls は廃止）。表を変えたら DDL と一緒に直す

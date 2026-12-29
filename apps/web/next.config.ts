@@ -49,10 +49,20 @@ const nextConfig: NextConfig = {
       return [];
     }
     return [
+      // /api/auth/* はログイン (apps/auth)。/api を外さずに渡す。/api/* より先に書く
+      {
+        source: '/api/auth/:path*',
+        destination: `${process.env.AUTH_URL || `http://localhost:${process.env.AUTH_PORT || '43006'}`}/api/auth/:path*`,
+      },
       {
         source: '/api/:path*',
         destination: `${process.env.API_URL || 'http://localhost:43003'}/:path*`,
       },
+      // /materials/* は本番では CloudFront が S3 から返す。手元で画面を確かめるときだけ、
+      // MATERIALS_URL に置いた静的なサーバー（S3 のバケットと同じ並び）へ渡す
+      ...(process.env.MATERIALS_URL
+        ? [{ source: '/materials/:path*', destination: `${process.env.MATERIALS_URL}/:path*` }]
+        : []),
     ];
   },
   async redirects() {
@@ -86,6 +96,15 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // /admin（管理画面）は検索に載せない（robots.txt と meta でも断る）
+      {
+        source: '/admin/:path*',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
+      {
+        source: '/admin',
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }],
+      },
       {
         source: '/(.*)',
         headers: [

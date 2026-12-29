@@ -205,6 +205,17 @@ async fn scenario(fx: &Fixture) -> anyhow::Result<()> {
     assert!(article.updated_at > first_updated_at);
     assert!(fx.counts().await?.is_empty());
 
+    // /admin は下書きも slug だけで引け、一覧には本文なしで利用者の名前が付く
+    let by_slug = repo.find_by_slug(&slug).await?.unwrap();
+    assert_eq!(by_slug.status.as_str(), "draft");
+    assert_eq!(by_slug.content.as_str(), "v2");
+    assert!(repo.find_by_slug("zzit-no-such-article").await?.is_none());
+    let summaries = repo.list_admin_summaries().await?;
+    let mine = summaries.iter().find(|s| s.slug == slug).unwrap();
+    assert_eq!(&mine.user_name, p);
+    assert_eq!(mine.status, "draft");
+    assert_eq!(mine.updated_at, article.updated_at);
+
     // 同じ記事への書き込みが重なっても、楽観ロックの競合はやり直しで吸収して両方とも成功する
     let (r1, r2, r3) = tokio::join!(
         repo.upsert_article(fx.input(&slug, "v3", true, &[&child])),

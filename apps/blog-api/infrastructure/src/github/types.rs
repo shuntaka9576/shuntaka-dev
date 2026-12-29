@@ -5,8 +5,25 @@ use serde::{Deserialize, Serialize};
 pub struct PushEvent {
     #[serde(rename = "ref")]
     pub git_ref: String,
+    /// push の後の先頭のコミット
+    #[serde(default)]
+    pub after: String,
+    /// push に含まれるコミット（GitHub は先頭から 20 件までしか載せない）
+    #[serde(default)]
+    pub commits: Vec<PushCommit>,
     pub repository: Repository,
     pub installation: Installation,
+}
+
+/// push の payload の commits[] の 1 件。変わったファイルのパスだけを読む
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct PushCommit {
+    #[serde(default)]
+    pub added: Vec<String>,
+    #[serde(default)]
+    pub modified: Vec<String>,
+    #[serde(default)]
+    pub removed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -67,6 +84,9 @@ pub struct GitTreeEntry {
     pub sha: String,
     /// blob のときだけ入る
     pub size: Option<u64>,
+    /// 100644 (ファイル)、100755 (実行できるファイル)、120000 (シンボリックリンク) など
+    #[serde(default)]
+    pub mode: String,
 }
 
 /// Access token response from GitHub App

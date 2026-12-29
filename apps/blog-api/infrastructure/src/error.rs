@@ -64,6 +64,13 @@ pub enum ObjectStoreError {
 
     #[error("Failed to delete {count} objects: {first}")]
     PartialDelete { count: usize, first: String },
+
+    /// 条件付きの書き込みで、条件が合わなかった（キーがもうある、または ETag が変わった）
+    #[error("the object does not match the write condition")]
+    PreconditionFailed,
+
+    #[error("conditional requests are not supported by this store")]
+    Unsupported,
 }
 
 #[derive(Error, Debug)]

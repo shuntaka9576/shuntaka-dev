@@ -9,7 +9,9 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { readCrossRegionParameter } from '../cross-region-ssm.js';
+import { AdminAuthConstruct, type AdminSsmParameters } from './admin-auth-construct.js';
 import { BlogAPIConstruct } from './blog-api-construct.js';
+import { DsqlAccessConstruct } from './dsql-access-construct.js';
 import { ObservabilityConstruct } from './observability-construct.js';
 import { SiteConstruct } from './site-construct.js';
 
@@ -36,6 +38,10 @@ export class MainStack extends cdk.Stack {
         dir: string;
         imagesDir: string;
       };
+      admin: {
+        enabled: boolean;
+        materialsDir: string;
+      };
       web: {
         buildApiUrl: string;
         googleTagManagerId?: string;
@@ -55,6 +61,7 @@ export class MainStack extends cdk.Stack {
         site: {
           distributionId: string;
         };
+        admin: AdminSsmParameters;
       };
       lambda: {
         blogApi: {
@@ -187,6 +194,36 @@ export class MainStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
+    const siteUrl = `https://${props.fqdn}`;
+
+    // materials（/admin で見る、記事リポジトリの資料）。webhook が置き、CloudFront の /materials/* から
+    // 署名付き Cookie のあるブラウザにだけ返す。正本は git にあり、次の push で置き直せる
+    const materialsBucket = props.admin.enabled
+      ? new s3.Bucket(this, 'MaterialsBucket', {
+          blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+          encryption: s3.BucketEncryption.S3_MANAGED,
+          enforceSSL: true,
+          lifecycleRules: [{ abortIncompleteMultipartUploadAfter: cdk.Duration.days(1) }],
+          removalPolicy: cdk.RemovalPolicy.RETAIN,
+        })
+      : undefined;
+
+    // /admin のログイン (apps/auth) と、/api/admin/* と /materials/* を守る署名付き Cookie の key group
+    const adminAuth = props.admin.enabled
+      ? new AdminAuthConstruct(this, 'AdminAuth', {
+          physicalPrefix,
+          siteUrl,
+          webFunctionCodeBucket,
+          maxEnvironments: props.webFunction.maxEnvironments,
+          dsql: {
+            clusterEndpoint: dsqlClusterEndpoint,
+            clusterArn: dsqlClusterArn,
+            dbRole: 'auth_app',
+          },
+          ssmParameters: props.ssmParameters.admin,
+        })
+      : undefined;
+
     // blog-api: Web Function (HTTP) + Event Function (webhook の実処理)
     const blogApi = new BlogAPIConstruct(this, 'BlogAPI', {
       physicalPrefix,
@@ -204,12 +241,32 @@ export class MainStack extends cdk.Stack {
         dir: props.articles.imagesDir,
         distributionIdParameterName: props.ssmParameters.site.distributionId,
       },
+      ...(materialsBucket && {
+        materials: { bucket: materialsBucket, dir: props.admin.materialsDir },
+      }),
       observability: {
         otelServiceName,
       },
+      adminCookiePublicKey: adminAuth?.publicKeyPem,
     });
+
+    // DSQL の DB ロールと、スキーマと表の権限、関数の実行ロールとの対応付け。手で GRANT はしない。
+    // 表を作る DDL（tools/dsql-cli の migrate）はデプロイの前に流す。表が足りなければデプロイは失敗して戻る。
+    // 新しいステージの最初のデプロイだけは、クラスタがまだ無く migrate を先に流せないので、
+    // -c dsqlAccess=skip で外す（migrate のあと、付けずにデプロイし直す）
+    if (this.node.tryGetContext('dsqlAccess') !== 'skip') {
+      new DsqlAccessConstruct(this, 'DsqlAccess', {
+        clusterEndpoint: dsqlClusterEndpoint,
+        clusterArn: dsqlClusterArn,
+        roles: [
+          { dbRole: 'blog_api', iamRoles: [blogApi.webFunction.role, blogApi.eventFunctionRole] },
+          ...(adminAuth
+            ? [{ dbRole: 'auth_app' as const, iamRoles: [adminAuth.webFunction.role] }]
+            : []),
+        ],
+      });
+    }
     // 公開サイト: CloudFront + apps/web の Web Function + apex の DNS
-    const siteUrl = `https://${props.fqdn}`;
     const site = new SiteConstruct(this, 'Site', {
       physicalPrefix,
       stage: props.stageName.long,
@@ -221,6 +278,12 @@ export class MainStack extends cdk.Stack {
       blogApi: blogApi.webFunction,
       articleImagesBucket,
       distributionIdParameterName: props.ssmParameters.site.distributionId,
+      admin: adminAuth &&
+        materialsBucket && {
+          auth: adminAuth.webFunction,
+          keyGroup: adminAuth.keyGroup,
+          materialsBucket,
+        },
       buildEnv: {
         NEXT_PUBLIC_SITE_URL: siteUrl,
         API_URL: props.web.buildApiUrl,
@@ -230,10 +293,11 @@ export class MainStack extends cdk.Stack {
         ...(props.web.clarityProjectId && {
           NEXT_PUBLIC_CLARITY_PROJECT_ID: props.web.clarityProjectId,
         }),
+        ...(adminAuth && { NEXT_PUBLIC_ADMIN_ENABLED: '1' }),
       },
     });
 
-    // 画像を差し替えた blog-api が、そのパスのキャッシュを消せるようにする。Event Function の
+    // 画像と materials を差し替えた blog-api が、そのパスのキャッシュを消せるようにする。Event Function の
     // 既定のポリシーに入れると、関数が distribution に依存して CloudFormation の参照が循環する
     // (distribution → blog-api の Web Function → Event Function) ため、別のポリシーにする
     new iam.Policy(this, 'ArticleImagesInvalidationPolicy', {

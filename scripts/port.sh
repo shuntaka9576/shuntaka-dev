@@ -13,8 +13,10 @@ fi
 : "${API_PORT:=43003}"
 : "${DOCS_PORT:=43004}"
 : "${STORYBOOK_PORT:=43005}"
+: "${AUTH_PORT:=43006}"
 
 printf "%-11s http://localhost:%s\n" web       "${WEB_PORT}"
 printf "%-11s http://localhost:%s\n" api       "${API_PORT}"
 printf "%-11s http://localhost:%s\n" docs      "${DOCS_PORT}"
 printf "%-11s http://localhost:%s\n" storybook "${STORYBOOK_PORT}"
+printf "%-11s http://localhost:%s\n" auth      "${AUTH_PORT}"

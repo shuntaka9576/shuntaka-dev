@@ -44,7 +44,7 @@ describe('robots', () => {
         {
           userAgent: '*',
           allow: ['/', '/_next/static/'],
-          disallow: ['/api/', '/_next/'],
+          disallow: ['/api/', '/_next/', '/admin', '/materials/'],
         },
         {
           userAgent: '__usage_ai-training',
@@ -65,6 +65,8 @@ describe('robots', () => {
         'Allow: /_next/static/',
         'Disallow: /api/',
         'Disallow: /_next/',
+        'Disallow: /admin',
+        'Disallow: /materials/',
         '',
         'User-Agent: __usage_ai-training',
         'Allow: /',

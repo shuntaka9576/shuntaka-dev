@@ -498,8 +498,18 @@
     "zipf",
     "zizmor",
     "zstd",
-    "zzit"
+    "zzit",
+    "upserts",
+    "genpkey",
+    "pkeyopt",
+    "pubout",
+    "SAMEORIGIN",
+    "AROA",
+    "nspname",
+    "schemaname",
+    "tablename"
   ],
   "flagWords": [],
-  "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"]
+  "dictionaries": ["npm", "node", "typescript", "html", "css", "bash"],
+  "ignoreRegExpList": ["`[0-9a-f]{7,40}`", "AROA[A-Z0-9]{16,}"]
 }

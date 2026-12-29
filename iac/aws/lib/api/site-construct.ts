@@ -18,6 +18,10 @@ import { devSiteAuth } from './dev-site-auth.js';
 // - /_next/static/* → 同上。ファイル名にハッシュが入った immutable なアセットなので長くキャッシュする
 // - /api/*         → blog-api の Web Function。/api を外して転送する
 // - /images/*      → 記事の画像の S3 バケット。キーは images/<slug>/<file> でパスと同じ
+// /admin を有効にしたステージ (admin を渡したとき) は、/api/* より先に次を評価する
+// - /api/auth/*    → apps/auth (Better Auth) の Web Function。/api は外さない
+// - /api/admin/*   → blog-api の admin の API。CloudFront の署名付き Cookie (key group) が無ければ 403
+// - /materials/*   → materials の S3 バケット（キーはパスと同じ）。同じく署名付き Cookie が要る
 // 同一オリジンにまとめるため、ブラウザから API への CORS は不要
 export class SiteConstruct extends Construct {
   public readonly distribution: cloudfront.Distribution;
@@ -42,6 +46,12 @@ export class SiteConstruct extends Construct {
       distributionIdParameterName: string;
       /** next build に渡す環境変数 */
       buildEnv: Record<string, string>;
+      /** /admin のログイン (apps/auth) と、署名付き Cookie を確かめる key group */
+      admin?: {
+        auth: WebFunction;
+        keyGroup: cloudfront.IKeyGroup;
+        materialsBucket: s3.IBucket;
+      };
     },
   ) {
     super(scope, id);
@@ -143,6 +153,79 @@ function handler(event) {
     });
 
     const webOrigin = web.origin(oac.attrId);
+    const blogApiOrigin = props.blogApi.origin(oac.attrId);
+
+    // /admin の behavior。CloudFront は additionalBehaviors を書いた順に評価するので、/api/* より前に置く
+    const admin = props.admin;
+
+    // materials の応答ヘッダー。HTML などはサイトと同じオリジンで開くので、CSP の sandbox で別のオリジンに
+    // 閉じ込める（スクリプトは動くが、サイトの Cookie や API には触れない）。frame-ancestors で
+    // /admin の iframe からだけ開けるようにする。検索には載せず、ブラウザには毎回確かめさせる (CloudFront が 304 を返す)
+    // PDF も frame-ancestors で、ほかのサイトの iframe には出させない（/materials の Cookie は SameSite=None）
+    const materialsHeaders = (name: string, sandbox: boolean) =>
+      new cloudfront.ResponseHeadersPolicy(this, name, {
+        securityHeadersBehavior: {
+          contentTypeOptions: { override: true },
+          contentSecurityPolicy: {
+            contentSecurityPolicy: sandbox
+              ? "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; frame-ancestors 'self'"
+              : "frame-ancestors 'self'",
+            override: true,
+          },
+          frameOptions: { frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN, override: true },
+        },
+        customHeadersBehavior: {
+          customHeaders: [
+            { header: 'X-Robots-Tag', value: 'noindex, nofollow', override: true },
+            { header: 'Cache-Control', value: 'private, no-cache', override: true },
+          ],
+        },
+      });
+    const materialsBehavior = (headers: cloudfront.IResponseHeadersPolicy) =>
+      admin && {
+        ...(auth && { functionAssociations: [auth.web] }),
+        origin: origins.S3BucketOrigin.withOriginAccessControl(admin.materialsBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+        // 署名付き Cookie の確かめはキャッシュの手前で毎回行われるので、CloudFront ではキャッシュする
+        // (Cookie はキャッシュキーに入れない)。差し替えたときは blog-api がそのパスを invalidation する
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: headers,
+        trustedKeyGroups: [admin.keyGroup],
+      };
+
+    const adminBehaviors: Record<string, cloudfront.BehaviorOptions> = admin
+      ? {
+          // ログインの要求は Cookie と本文をそのまま渡し、キャッシュしない。dev は Basic 認証の後ろに置く
+          '/api/auth/*': {
+            ...(auth && { functionAssociations: [auth.web], responseHeadersPolicy: auth.headers }),
+            origin: admin.auth.origin(oac.attrId),
+            viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+            cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+            originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+          },
+          // admin の API は読むだけ。署名付き Cookie を CloudFront が確かめ、blog-api も公開鍵で確かめ直す
+          '/api/admin/*': {
+            origin: blogApiOrigin,
+            viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+            cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+            originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+            functionAssociations: [apiViewer],
+            responseHeadersPolicy: auth?.headers,
+            trustedKeyGroups: [admin.keyGroup],
+          },
+          // Chrome は sandbox の文書の PDF を開かないので、PDF だけは sandbox を付けない（スクリプトを持てない形式）。
+          // パスの型は大文字と小文字を分けるので、.PDF も並べる（blog-api はどちらも application/pdf で置く）
+          ...(() => {
+            const pdf = materialsBehavior(materialsHeaders('MaterialsPdfHeaders', false))!;
+            return { '/materials/*.pdf': pdf, '/materials/*.PDF': pdf };
+          })(),
+          '/materials/*': materialsBehavior(materialsHeaders('MaterialsHeaders', true))!,
+        }
+      : {};
+
     const distribution = new cloudfront.Distribution(this, 'Distribution', {
       comment: `${props.physicalPrefix}-web`,
       domainNames: [props.fqdn],
@@ -160,6 +243,7 @@ function handler(event) {
         originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
       },
       additionalBehaviors: {
+        ...adminBehaviors,
         '/_next/static/*': {
           ...webAuth,
           origin: webOrigin,
@@ -168,7 +252,7 @@ function handler(event) {
           originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
         },
         '/api/*': {
-          origin: props.blogApi.origin(oac.attrId),
+          origin: blogApiOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
           // GitHub webhook (POST /api/webhooks/github) を通す
           allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
@@ -195,6 +279,7 @@ function handler(event) {
 
     web.allowInvokeFrom(distribution);
     props.blogApi.allowInvokeFrom(distribution);
+    admin?.auth.allowInvokeFrom(distribution);
 
     // 静的ページは s-maxage=31536000 で返るため、デプロイ後もエッジに古い内容が残る (Vercel は
     // デプロイ時にパージしていた)。endpoint が新しい revision を指した後に全体を invalidation する。

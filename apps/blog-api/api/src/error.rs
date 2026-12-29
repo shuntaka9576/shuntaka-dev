@@ -59,6 +59,14 @@ impl AppError {
         }
     }
 
+    pub fn forbidden(msg: &str) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            message: msg.to_string(),
+            source: None,
+        }
+    }
+
     pub fn bad_gateway(msg: &str, source: impl Into<anyhow::Error>) -> Self {
         Self {
             status: StatusCode::BAD_GATEWAY,

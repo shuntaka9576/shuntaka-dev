@@ -1,6 +1,20 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::model::article::{Article, ArticleId, Slug, UserId};
+
+/// /admin の記事の一覧の 1 行。本文は持たない（一覧では本文を読まない）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminArticleSummary {
+    pub user_id: UserId,
+    pub user_name: String,
+    pub slug: String,
+    pub title: String,
+    pub status: String,
+    pub published_at: Option<DateTime<Utc>>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<DateTime<Utc>>,
+}
 
 /// Input data for creating or updating an article
 #[derive(Debug, Clone)]
@@ -37,6 +51,15 @@ pub trait ArticlesRepository: Send + Sync {
         user_id: &UserId,
         slug: &str,
     ) -> Result<Option<Article>, anyhow::Error>;
+
+    /// slug で記事を探す（下書きも含む。slug は記事全体で一意）。/admin のプレビューで使う
+    async fn find_by_slug(&self, slug: &str) -> Result<Option<Article>, anyhow::Error>;
+
+    /// すべての記事の一覧（下書きも含む。本文なし）。/admin の一覧で使う
+    async fn list_admin_summaries(&self) -> Result<Vec<AdminArticleSummary>, anyhow::Error>;
+
+    /// 利用者の記事の slug をすべて返す（下書きも含む）。取り込みで、リポジトリから消えた記事を見つけるのに使う
+    async fn list_slugs(&self, user_id: &UserId) -> Result<Vec<String>, anyhow::Error>;
 
     /// Create or update an article
     async fn upsert_article(

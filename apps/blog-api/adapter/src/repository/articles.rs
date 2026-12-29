@@ -5,7 +5,9 @@ use kernel::model::article::{
     Article, ArticleId, Content, ContentHtml, Description, Slug, Status, Thumbnail, Title, UserId,
     normalize_tags, parse_tag_path,
 };
-use kernel::repository::articles::{ArticlesRepository, UpsertArticleInput, UpsertResult};
+use kernel::repository::articles::{
+    AdminArticleSummary, ArticlesRepository, UpsertArticleInput, UpsertResult,
+};
 use sqlx::{FromRow, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -395,6 +397,60 @@ impl ArticlesRepositoryImpl {
     }
 }
 
+/// find_by_user_id_and_slug と同じ列を、slug だけで引く（/admin のプレビュー。下書きも含む）
+const ARTICLE_BY_SLUG_SQL: &str = r#"
+    WITH RECURSIVE tag_paths AS (
+        SELECT tag_id, name::text AS path
+        FROM tags
+        WHERE parent_tag_id IS NULL
+        UNION ALL
+        SELECT t.tag_id, tp.path || '/' || t.name
+        FROM tags t
+        JOIN tag_paths tp ON t.parent_tag_id = tp.tag_id
+    )
+    SELECT
+        a.article_id,
+        a.title,
+        a.slug,
+        a.user_id,
+        a.content,
+        a.content_html,
+        COALESCE(a.small_ogp, false) AS small_ogp,
+        a.thumbnail,
+        a.description,
+        a.status,
+        (SELECT string_agg(tp.path, ',')
+         FROM articles_tags at2
+         JOIN tag_paths tp ON at2.tag_id = tp.tag_id
+         WHERE at2.article_id = a.article_id) AS tag_names,
+        a.published_at,
+        a.created_at,
+        a.updated_at
+    FROM articles a
+    WHERE a.slug = $1
+    "#;
+
+/// /admin の一覧。本文は読まない
+const ADMIN_SUMMARIES_SQL: &str = r#"
+    SELECT a.user_id, u.name AS user_name, a.slug, a.title, a.status,
+           a.published_at, a.created_at, a.updated_at
+    FROM articles a
+    JOIN users u ON u.user_id = a.user_id
+    ORDER BY a.updated_at DESC
+"#;
+
+#[derive(FromRow)]
+struct AdminSummaryRow {
+    user_id: Uuid,
+    user_name: String,
+    slug: String,
+    title: String,
+    status: String,
+    published_at: Option<DateTime<Utc>>,
+    created_at: Option<DateTime<Utc>>,
+    updated_at: Option<DateTime<Utc>>,
+}
+
 #[async_trait]
 impl ArticlesRepository for ArticlesRepositoryImpl {
     async fn find_by_user_id_and_slug(
@@ -447,6 +503,56 @@ impl ArticlesRepository for ArticlesRepositoryImpl {
         .await?;
 
         row.map(Article::try_from).transpose()
+    }
+
+    async fn find_by_slug(&self, slug: &str) -> Result<Option<Article>, anyhow::Error> {
+        let row: Option<ArticleRow> = observe_query(
+            "article_by_slug",
+            ARTICLE_BY_SLUG_SQL,
+            sqlx::query_as(ARTICLE_BY_SLUG_SQL)
+                .bind(slug)
+                .fetch_optional(&self.db.pool()),
+            |row| Some(i64::from(row.is_some())),
+        )
+        .await?;
+        row.map(Article::try_from).transpose()
+    }
+
+    async fn list_admin_summaries(&self) -> Result<Vec<AdminArticleSummary>, anyhow::Error> {
+        let rows: Vec<AdminSummaryRow> = observe_query(
+            "admin_article_summaries",
+            ADMIN_SUMMARIES_SQL,
+            sqlx::query_as(ADMIN_SUMMARIES_SQL).fetch_all(&self.db.pool()),
+            |rows| i64::try_from(rows.len()).ok(),
+        )
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| AdminArticleSummary {
+                user_id: UserId::new(r.user_id),
+                user_name: r.user_name,
+                slug: r.slug,
+                title: r.title,
+                status: r.status,
+                published_at: r.published_at,
+                created_at: r.created_at,
+                updated_at: r.updated_at,
+            })
+            .collect())
+    }
+
+    async fn list_slugs(&self, user_id: &UserId) -> Result<Vec<String>, anyhow::Error> {
+        let sql = "SELECT slug FROM articles WHERE user_id = $1 ORDER BY slug";
+        let slugs: Vec<(String,)> = observe_query(
+            "article_slugs_by_user",
+            sql,
+            sqlx::query_as(sql)
+                .bind(*user_id.as_uuid())
+                .fetch_all(&self.db.pool()),
+            |rows| i64::try_from(rows.len()).ok(),
+        )
+        .await?;
+        Ok(slugs.into_iter().map(|(slug,)| slug).collect())
     }
 
     /// DSQL は楽観的同時実行制御で、同じ行を同時に書いたトランザクションはコミット時に
