@@ -1,0 +1,227 @@
+# /admin の管理画面（記事の反映の状態、OGP、materials）
+
+- 起票日: 2026-12-29
+- 関連: [次期構成](../2026-12-22-next-architecture/index.md)、[GitHub webhook の非同期化](../2026-07-13-webhook-async-self-invoke/index.md)、[画像を消した直後に記事ページが古い HTML を返す件](../../97_survey/2026-12-29-article-page-stale-html/index.md)、[記事の画像の同期](../2026-12-29-article-images-s3/index.md)
+- ステータス: 構想（モックだけ）。Phase 1（反映の状態の記録）は認証の前に始められる
+
+## 起票理由
+
+記事リポジトリに push してから記事が出るまでに、今どこまで進んだかをサイトから見られない。見られるのは GitHub App の Recent Deliveries（受付の成否だけ）と CloudWatch Logs で、記事ごとの取り込みの結果と、キャッシュが入れ替わったかは分からない。2026-12-29 には、画像を消した直後に記事ページが古い HTML を返し、壊れた画像が出た（[調査](../../97_survey/2026-12-29-article-page-stale-html/index.md)）。
+
+これを `shuntaka.dev/admin` の管理画面で見られるようにする。下書きの slug とタイトル、失敗の理由は公開できないので、ログインを前提にする。同じ画面で、公開前の記事の OGP と、記事リポジトリの `materials/`（記事の資料。ブログには同期しない）も見られるようにする。
+
+## 方針
+
+- 更新は記事リポジトリへの push（webhook）だけ。画面からは取り込みも編集もしない。見るための画面にとどめ、機能を増やさない
+- `/admin` の画面、その画面が読む API、`/materials/*` は、ログインしていなければ返さない。それ以外のパスは今のまま
+- 旧 admin（`admin.<fqdn>`、Cognito）は次期構成の Phase D で消した。新しい admin は同じオリジンの `/admin` に置き、Better Auth のセッションで守る
+- タブは `articles`（記事の一覧と反映の状態、プレビュー、OGP）、`materials`、`account`（アカウント画面）
+
+## Phase
+
+上から順に進める。この文書は公開されるので、認証の設定の中身（許可する利用者、期限や上限の値、開発サイトで通す経路、Cookie の確かめ方など）は書かず、やることの順番と確かめることだけを書く。
+
+### Phase 1: 反映の状態を記録する
+
+認証に依存しないので、最初に入れる。画面ができる前から状態がたまる。
+
+- `article_sync_states`（下の「記録」）の DDL を足し、dev と prd で `migrate` の後に `grant` を流し直す
+- 受付と取り込みで状態を書く。リポジトリから消えた記事も、取り込みのときに判定して残す
+- 確かめる: dev で記事を push して、行が `importing` から `imported` に進む。frontmatter を壊した記事で `failed` と理由が入る。記事のファイルを消すと `removed` になる
+
+### Phase 2: Better Auth を入れる
+
+次期構成の Phase G と H にあたる。
+
+1. 実行基盤を決める。apps/auth と blog-api の API を、Web Function に置くか通常の Lambda にするか（次期構成の「サーバー側の実行基盤」）。決める前に費用とコールドスタートを測る。通常の Lambda にするなら、blog-api の API を先に移し、記事の API とサイトマップが変わらないことを確かめる
+2. 次期構成の「要検証」の Better Auth と DSQL の項目を、dev で確かめる
+3. `tools/dsql-cli/dsl/` に `auth` スキーマの DDL を手で書く（Better Auth の CLI が出す DDL は外部キーを含む）。apps/auth 用の DB ロールを作って `auth` だけに GRANT し、dev、prd の順に流す
+4. `apps/auth`（Hono + Better Auth）を作り、1 で決めた基盤に CDK で置く。秘密の値は SSM に置き、リポジトリに入れない
+5. shuntaka.dev の CloudFront に `/api/auth/*` の behavior を、`/api/*` より先に評価されるよう足す。開発サイトの関数を変えるなら、TestFunction で確かめてから出す
+6. ログインとアカウント画面（`/admin` の `account`）を作る。ログインの手段とセッションの扱いは次期構成の「認証（Better Auth）」に沿う
+7. `/admin` の下はすべて `noindex` にし、robots.txt で拒否し、計測タグを読み込まない。未ログインで開いたらログインの画面へ送る
+
+- 確かめる: 公開ページと記事の API の応答、キャッシュ、サイトマップが今と変わらない。次期構成の「セキュリティ方針」の項目を dev で 1 つずつ確かめる。prd でログインからログアウトまでが通る
+
+### Phase 3: articles の画面
+
+- blog-api に admin の API を 2 つ作る。記事の一覧（本文なし）と、1 本の詳細（本文と OGP）。どちらも Cookie が無ければ返さない
+- `/admin` の `articles` に、一覧と状態、押したときに読むプレビュー（記事 / OGP）、反映の確かめを作る
+- 確かめる: 未ログインのときとログアウトした後に、API が拒否する。下書きが公開の API には出ず、admin の API にだけ出る。dev で push して、取り込み中 → 反映中 → 反映済みと進む。OGP の画像が記事ページの `og:image` と同じになる
+
+### Phase 4: materials
+
+- materials 用の S3 バケットと、CloudFront の `/materials/*` の behavior と key group を CDK で足す
+- apps/auth に、ログイン中のブラウザへ署名付き Cookie を発行する口を足す。ログアウトで消す
+- Event Function に、記事リポジトリの `materials/` を S3 に揃える同期を足す（下の「materials」。LFS は記事リポジトリに入れ済み）
+- `/admin` の `materials` に、フォルダの木と、押したファイルの中身を出す
+- 確かめる: ログインしていないと `/materials/*` を読めない。公開の `/images/*` からも読めない。リポジトリから消したファイルが消える。LFS の PDF がポインタではなく実体で S3 に入り、画面で開ける。2 回目からの push で、変わっていない LFS のファイルを取りに行かない
+
+prd に出すたびに、公開ページを次期構成の「配信後の確認」で確かめ、`/admin` の下が検索に出ないことを確かめる。
+
+## モック
+
+HTML 1 枚。タブで `articles` と `materials` を切り替える。`articles` は左に記事の一覧と反映の状態、右に選んだ記事のプレビュー（記事 / OGP）を出す。いちばん上の記事が反映されていく動き（取り込み中 → 反映中 → 反映済み）はページの上で再現している。`materials` は左にフォルダの木、右に押したファイルの中身を出す。データはどちらも架空。
+
+```{html-page} mock.html
+:title: shuntaka.dev/admin のモック（記事の一覧と反映の状態、OGP、materials）
+```
+
+## 画面
+
+### articles
+
+- 左に記事の一覧（下書きも含む）。記事ごとに状態を 1 つ出す。絞り込みは「すべて / 反映中 / 失敗 / 削除 / 下書き」
+- 並びは更新日時（新しい順）が既定で、作成日時（新しい順）と slug にも変えられる。取り込み前の新しい記事は日時が無いので、受け付けた時刻で並べる
+- 一覧の上に、進行中のもの（「push 3f9c2e1 を取り込み中（2 本）」など）を出す
+- 記事を押したら、その記事の本文を読んで右に出す。一覧を読むときに全件の本文は取らない
+- 右の見出し行に、記事 / OGP の切り替え、状態、記事ページと GitHub へのリンクを置く。失敗したときは理由を、リポジトリから消えた記事はそのことを、プレビューの上に出す
+- プレビューは DB にある版を、記事ページと同じ HTML（`content_html`）と CSS で描く。下書きも見られる。取り込みに失敗した記事は、サイトに出ている前の版を出し、そうと書く。取り込み前の新しい記事は、取り込みが終わるまで出さない
+- 反映中の記事があれば 3 秒、無ければ 15 秒ごとに一覧を読み直す。タブが裏にある間は止める
+
+| 状態       | 条件                                                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 取り込み中 | push を受け付け、取り込みが終わっていない。受け付けてから 15 分（Lambda のタイムアウト）を過ぎたら、読むときに失敗（止まった）として出す。掃除はしない |
+| 反映中     | 取り込みで新規か更新になった公開中の記事で、記事ページがまだ前の版を返す                                                                               |
+| 失敗       | 最後の取り込みで、取得・frontmatter の解析・DB への書き込みのどれかに失敗した。サイトは前の版のまま                                                    |
+| 削除       | 最後の取り込みで、リポジトリに記事のファイルが無かった。取り込みは記事を消さないので、DB とサイトには残っている                                        |
+| 下書き     | 公開しない記事（ほかの状態のほうを先に出す）                                                                                                           |
+| 反映済み   | 上のどれでもない。この機能を入れてから変えていない記事もここ                                                                                           |
+
+### OGP
+
+- 記事 / OGP の切り替えで OGP にすると、X のカードを PC と mobile の幅で並べて出す。下に `twitter:card`、`og:image` の出どころ、`og:title`、`og:description` を出す
+- 下書きでも見られるので、公開の前に確かめられる
+
+### materials
+
+- 左に `materials/` のフォルダの木。いちばん上の階層は新しい順（フォルダ名が日付で始まる）、その下はフォルダが先で名前順
+- ファイルを押したら、その中身を読んで右に出す。md は HTML にしたもの、html はそのまま、画像は画像、PDF はブラウザの PDF ビューア、テキストは文字で出す。それ以外はダウンロードのリンクだけ出す
+- 見出し行にパス（`/materials/...`）と、GitHub へのリンクを出す。いちばん上のフォルダ名が記事の slug なら、その記事へのリンクも出す
+- 検索と編集は作らない
+
+## 反映までの段階
+
+| 段階       | どこで                                                                                                   | 起きること                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 受付       | Web Function の `/webhooks/github`                                                                       | 署名とブランチを確かめ、Event Function に Event invoke して 200 を返す   |
+| 取り込み   | Event Function の `/events`                                                                              | 画像を S3 に揃え、全記事を取得して upsert する                           |
+| サイト反映 | Next の `use cache`（`cacheLife('blog')`、30 秒）と CloudFront（`s-maxage=30` + stale-while-revalidate） | 変えた直後の 1〜2 回は古い版が返る。古い版を返した取得が取り直しを起こす |
+
+## 設計メモ
+
+### 記録（DSQL）
+
+記事ごとに、最後の push の取り込みの状態を 1 行持つ。履歴は持たない。取り込みに失敗した新しい記事は `articles` に行が無いので、`articles` の列にはせず別の表にする。DDL の案は次のとおり。
+
+```sql
+-- 記事ごとの、最後の push の取り込みの状態。受付で importing を入れ、Event Function が imported / failed / removed に進める
+CREATE TABLE IF NOT EXISTS app.article_sync_states (
+  user_id UUID NOT NULL,
+  slug VARCHAR(255) NOT NULL,
+  state VARCHAR(20) NOT NULL CHECK (state IN ('importing', 'imported', 'failed', 'removed')),
+  result VARCHAR(20) CHECK (result IN ('created', 'updated', 'tags_updated', 'unchanged')),
+  commit_sha VARCHAR(40) NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL,
+  imported_at TIMESTAMPTZ,
+  error TEXT,
+  PRIMARY KEY (user_id, slug)
+);
+```
+
+- 受付（Web Function）: push の payload の `commits[].added` / `modified` から記事のファイル（`<ARTICLES_DIR>/*.md`）を拾い、`importing` にする。payload に載るので GitHub API は呼ばない
+- 取り込み（Event Function）: 記事ごとの結果を書く。今の `UpsertResult` の `Created` / `Updated` / `TagsUpdated` は `imported`、取得・解析・書き込みの失敗は `failed`。この push で `importing` にしたのに `NoChange` だった記事は `imported`（`unchanged`）にする。取り込みごと止まったら、この push の記事をまとめて `failed` にし、理由を入れる
+- 削除の判定: 取り込みは毎回 `<ARTICLES_DIR>/*.md` を全部並べるので、`articles` にあってその一覧に無い slug を `removed` にする。`commits[].removed` には頼らない（push の commit が多いと payload から漏れるため）。ファイルが戻れば、次の取り込みで `imported` に戻る
+- payload のファイルの一覧から漏れた記事も、取り込みの結果で行ができる。受付の印は早く出すためのもの
+- 前の push の取り込みが後から終わっても、後の push の行を上書きしないよう、`received_at` を比べてから書く
+- 記録に失敗しても取り込みは止めない（警告のログだけ）
+- タイトル、公開か下書きか、今の `updated_at` は、読むときに `articles` と slug で突き合わせる
+- `blog_api` の GRANT は `ON ALL TABLES` で、流した時点の表にしか付かない。表を足したら、dev と prd で `dsql-cli migrate` の後に `grant` を流し直す
+
+### API（blog-api）
+
+- `GET /admin/articles?sort=updated|created|slug`。下書きを含む全記事と、記事ごとの状態（上の表の行）を返す。本文と OGP は返さない。`articles` に無い slug（取り込み中の新しい記事、失敗した新しい記事）も返す
+- `GET /admin/articles/{slug}`。記事を押したときに読む。下書きも含めて `content_html` と OGP（画像の URL とカードの大きさ）を返す。公開の `GET /users/{name}/articles/{slug}` は公開中の記事しか返さない
+- 画面は読んだ詳細を記事ごとに覚えておき、一覧の `updated_at` が変わった記事だけ、開いているときに読み直す
+- どちらも Cookie が無ければ返さない。CloudFront の `/api/*` は `CachingDisabled` と `ALL_VIEWER_EXCEPT_HOST_HEADER` なので、Cookie は blog-api まで届き、応答はキャッシュされない。Cookie なので開発サイトの Basic 認証（`Authorization`）ともぶつからない
+
+### 画面（apps/web）
+
+- `/admin` はクライアントで描く（次期構成の「ログイン状態は SSR で扱わない」）。殻はキャッシュしてよい
+- 認証のページと同じく、`noindex` にし、robots.txt で拒否し、計測タグ（GTM、Clarity）を読み込まない
+- 未ログインなら、ログインの画面へ送る
+
+### 反映中と反映済みの見分け方
+
+- `imported` で `created` か `updated` の公開中の記事だけを確かめる。画面が `/<user>/articles/<slug>` を取りに行き、JSON-LD の `dateModified` が API の返す今の `updated_at` と一致したら反映済みにする（記事ページは `updatedAt` を `dateModified` に入れている）
+- 一致しなければ 5 秒後にもう一度取る。古い版を返した取得が裏の取り直しを起こすので、数回で入れ替わる
+- タグだけの変更は `updated_at` も記事ページも変わらないので確かめない（一覧とタグの絞り込みにだけ出る）
+- 公開をやめた記事は、404 になれば反映済み
+- 見ているのは、このブラウザが繋がる CloudFront のエッジと、そのとき当たった Web の実行環境だけ
+- 取り込みから 1 日を過ぎた記事は確かめずに反映済みにする（CloudFront が古い版を返し続けるのは、最長で約 1 日）
+- 本文を全部読まずに済むよう、`dateModified` を見つけたら読み込みを止める
+
+### OGP のプレビュー
+
+- 画像とカードの大きさは、記事ページと同じ決まりで選ぶ。`thumbnail` があればそれ、`small_ogp: true` なら小さいカード（`summary`）とサイト共通の正方形の画像、どちらでもなければ大きいカード（`summary_large_image`）と記事名入りの自動生成。今は `apps/web` の記事ページ（`generateMetadata`）が決めているので、同じ関数を使ってずれないようにする
+- 記事名入りの画像は、公開の API と同じく blog-api が Cloudinary の署名付き URL を作って返す。新しいタイトルの画像は署名の付いた URL でないと作られない（2026-12-29 に確かめた）ので、下書きの画像も blog-api が作る
+- X のカードの枠はまねで、文字の切り方などの細部は X と違う。画像は本番と同じ
+- shuntaka コマンド（手元のプレビュー）では作らない。署名の鍵を手元に置くことになり、手元で似せて描いても本番の画像と同じにならないため
+
+### materials（`/materials/*`）
+
+記事リポジトリの `materials/` の中のファイルを、種類（HTML、PDF、画像、SVG、md、テキストなど）を問わず一覧で見て、押したら開けるようにする。ファイルはリポジトリと同じパスで `/materials/<パス>` から配信する（記事の画像の `/images/<パス>` と同じ形。例: `/materials/<slug>/ja.pdf`）。HTML の中の相対パス（図など）もそのまま解決できる。
+
+- 置き場所: materials 用の S3 バケットを新しく作る。記事の画像のバケットとは分け、`/materials/*` からしか読めないようにする
+- 同期: 記事リポジトリに push があったら、Event Function が記事の取り込みの後に揃える（記事の反映を待たせない）
+  - 木の blob の SHA と前回の一覧を比べ、変わったファイルだけ取る。リポジトリから消えたファイルは消す
+  - blob が LFS のポインタなら、LFS の batch API（1 回で 100 件まで）で実体の URL をもらって取り、S3 にストリームで上げる（Event Function のメモリに載せない）。LFS のファイルも中身が変わればポインタの SHA が変わるので、見つけ方は同じ
+  - md は、記事と同じ markdown crate で HTML にしたものも置く。ほかの md への相対リンクは HTML のほうへ書き換える
+  - 最後に、一覧（パス、大きさ、commit）を JSON で 1 つ書き、変わったパスだけ invalidation する（記事の画像と同じ）。大きさは、LFS ならポインタに書かれた実体の大きさにする
+  - 画面は一覧を 1 回読んで木を作り、ファイルの中身は押したときに読む。blog-api の API と DB は使わない
+- 配信: shuntaka.dev の CloudFront に `/materials/*` の behavior を足し、CloudFront の署名付き Cookie が無ければ返さない。Cookie はログイン中のブラウザに apps/auth が発行する。期限などの中身はここに書かない
+  - 署名の確かめはキャッシュの手前で毎回行われるので、CloudFront のキャッシュは長くしてよい
+  - 開発サイトでは、ほかのパスと同じく Basic 認証の関数も付ける
+- 応答ヘッダー: `/materials/*` は `/images/*` と同じく `Content-Security-Policy: sandbox` と `X-Content-Type-Options: nosniff` を付ける。PDF は sandbox だとブラウザが開かないので、`/materials/*.pdf` を別の behavior にして `nosniff` だけにする
+- 表示: ファイルの中身は sandbox の iframe に出し、管理画面のページに差し込まない（資料の HTML を管理画面のセッションで動かさない）。PDF は sandbox なしの iframe でブラウザの PDF ビューアに出す（Chrome は sandbox の iframe の PDF をブロックする。2026-12-29 に headless Chrome で確かめた）。iOS の Safari は iframe の PDF の表示が弱いので、「新しいタブで開く」も出す。CloudFront は Range の要求に応えるので、大きい PDF も開きながら読める
+- LFS の範囲: `.gitattributes` は `materials/` の下だけに効かせる。記事の画像まで LFS にすると、今の画像の同期がポインタを公開の S3 に上げてしまう。記事リポジトリは `materials/` の下だけに効かせてある
+
+#### データ量と費用（2026-12-29）
+
+| もの                        | 量                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| 記事の本文                  | 1.3 MB                                                                             |
+| 記事の画像（`/images/*`）   | 0.45 MB                                                                            |
+| materials（`/materials/*`） | 約 310 MB。うち LFS（PDF、PNG など）が約 270 MB、git のまま（SVG、HTML）が約 40 MB |
+
+- S3 の保存: 0.3 GB で月 1 円ほど
+- CloudFront: S3 からの転送はかからず、外への転送は月 1 TB、要求は月 1,000 万件まで無料枠に入る（アカウント全体で 1 つなので、公開サイトの分も含む）。読むのは自分だけで、論文 1 本を図ごと開いて数 MB なので、無料枠より桁が小さい
+- GitHub の LFS: 個人のアカウントで保存 10 GB、転送 10 GB/月まで無料。同期は変わったファイルを 1 回取るだけにする。毎回全部取り直すと 0.27 GB × push の回数になり、月 40 回ほどで枠を超える。画面は S3 から読むので、開いても LFS の転送は増えない。手元の clone と pull も同じ枠を使う（記事リポジトリの Actions は LFS を取らない）。LFS の予算は $0 にし、枠を超えたら請求ではなく LFS が止まるようにする
+
+#### Lambda@Edge を使わない理由
+
+- すべての要求（キャッシュに当たったものも）で関数が動き、遅延が乗る。図の多いページは要求が多い
+- us-east-1 に別のスタックが要り、環境変数が使えず、ログが各リージョンに散る
+- 開発サイトの Basic 認証の CloudFront Function と、同じ viewer request に同時に付けられない
+- 署名付き Cookie なら CloudFront 自身が確かめるので、エッジに自前のコードも秘密の値も置かない。失効が期限まで待つことになる点は、使うのが自分だけなので受け入れる
+
+## 要検証
+
+- [ ] materials の sandbox の iframe の中から、図などの相対パスを読めるか（中の要求にも署名付き Cookie が要る）
+- [ ] GitHub App のインストールトークンで、LFS の batch API から実体を取れるか。GitHub Actions の `GITHUB_TOKEN` もインストールトークンで、`actions/checkout` の `lfs: true` は通るので、取れる見込み
+
+## 作業ログ
+
+### 2026-12-29
+
+- 起票。最初は公開ページで作る案を考えたが、下書きや失敗の理由を出せないので、ログインを前提にした
+- `/admin` のモック（`mock.html`）を作った。push ごとの一覧を作ってから、記事の一覧に状態を載せる形に変えた（見たいのは記事が反映中かどうか）。記事を押すと状態とプレビューを出し、並びは更新日時を既定に、作成日時と slug も選べるようにした
+- 次期構成の計画に、`/admin` をこの文書で進めることを書いた
+- OGP のプレビューを足した。手元の shuntaka コマンドで作る案は、署名の鍵を手元に置くことと、似せて描いても本番と同じにならないことからやめ、管理画面に置いた
+- 右の「受付 / 取り込み / サイト反映」の段階の表示はやめた。状態は一覧とプレビューの見出し行の 1 つで足りる。commit メッセージも出さないので、記録の表から `commit_message` と `pushed_at` を外した
+- 記事の本文は押したときに読む形にした（一覧で全件の本文を取らない）
+- `materials` のタブを足した。フォルダの木と、押したファイルの中身だけを出す。S3 に揃えて CloudFront で返す形にし、転送の費用はほぼかからないことを確かめた
+- materials の大きいファイルは Git LFS に置く前提にした。同期でポインタから実体を取り、PDF は sandbox なしの iframe で出す。LFS の転送は同期の 1 回だけで、画面を開いても増えない
+- Phase を次期構成から切り直し、この文書の Phase 1〜4 にした。反映の状態の記録は認証に依存しないので Phase 1 にした。この文書は公開されるので、認証の設定の中身は書かない
+- 未決だった点を決めた。保護 API の方式は「特定のパスは Cookie が無ければ返さない」だけにした。リポジトリから消えた記事は取り込みで判定して「削除」として出す。15 分を過ぎた取り込み中は読むときに失敗として出し、掃除はしない。「もう一度取り込む」は作らない（更新は webhook だけにする）
+- materials の配信を決めた。`/materials/*` を CloudFront の署名付き Cookie で守り、Lambda@Edge は使わない。中のファイルは種類を問わず同じ仕組みで配信する。データ量を測り、LFS の転送枠を守るため、同期は変わったファイルだけ取ることにした

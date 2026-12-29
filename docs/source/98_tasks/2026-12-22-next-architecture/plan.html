@@ -135,6 +135,9 @@
                 <li>Better Auth の apps/auth（<code>/api/auth</code>）</li>
                 <li>Web はセッション Cookie だけ。ブラウザにトークンを置かない</li>
                 <li>Swift の iOS アプリ。OAuth 2.1 + PKCE の Bearer</li>
+                <li>
+                  <code>/admin</code> の管理画面（<a href="#after-auth">別の文書で進める</a>）
+                </li>
               </ul>
             </div>
             <div class="card">
@@ -1290,6 +1293,13 @@ sequenceDiagram
               に置く方式）や BFF との比較。blog-api の保護 API を Web から呼ぶ必要が出たら
             </li>
           </ul>
+
+          <h3 id="after-auth">/admin</h3>
+          <p>
+            <code>/admin</code> の管理画面は<a href="../2026-12-29-admin-article-sync/index.html"
+              >別の文書</a
+            >で Phase を切って進める。ログインが要るところは Phase H の後になる。
+          </p>
         </section>
 
         <section>
@@ -1493,14 +1503,18 @@ sequenceDiagram
                   <th>認証で守る機能</th>
                   <td>
                     当面はアカウント画面（プロフィール、セッション一覧と失効、パスキーの管理）だけ。iOS
-                    と Web で共有する機能（あとで読むなど）を足すかは別途決める
+                    と Web で共有する機能（あとで読むなど）を足すかは別途決める。Web の
+                    <code>/admin</code> は<a href="#after-auth">別の文書</a>で進める
                   </td>
                 </tr>
                 <tr>
                   <th>Web から blog-api の保護 API を呼ぶ方式</th>
                   <td>
                     要るようになったら決める。案は (1) apps/auth が BFF として中継する、(2) blog-api
-                    がセッションを apps/auth に照会する。どちらもブラウザにトークンを渡さない
+                    がセッションを apps/auth に照会する。どちらもブラウザにトークンを渡さない。<code
+                      >/admin</code
+                    >
+                    で要るようになったので、<a href="#after-auth">その文書</a>で決めた
                   </td>
                 </tr>
                 <tr>
@@ -1896,7 +1910,10 @@ sequenceDiagram
               <span class="phase-title">apps/auth と Web のセッション Cookie</span>
               Better Auth（<code>auth</code> スキーマ、パスキー / GitHub）を Phase G
               で決めた実行基盤で作り、アカウント画面を作る。ログイン・アカウント画面は
-              <code>noindex</code> で、計測タグを読み込まない
+              <code>noindex</code> で、計測タグを読み込まない。<code>/admin</code> は<a
+                href="#after-auth"
+                >別の文書</a
+              >の Phase で進める
             </li>
             <li data-phase="I">
               <span class="phase-title">iOS アプリ</span>
@@ -2002,6 +2019,17 @@ sequenceDiagram
         <section>
           <h2 id="log">作業ログ</h2>
           <details open>
+            <summary>2026-12-29</summary>
+            <ul>
+              <li>
+                <code>/admin</code> の管理画面を<a
+                  href="../2026-12-29-admin-article-sync/index.html"
+                  >別の文書</a
+                >に起こし、Phase はそちらで切ることにした
+              </li>
+            </ul>
+          </details>
+          <details>
             <summary>2026-12-26</summary>
             <ul>
               <li>

@@ -1,0 +1,1660 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>admin / 記事（モック）</title>
+    <!--
+      shuntaka.dev/admin のモック。左に記事の一覧と反映の状態、選んだ記事の状態とプレビュー（記事 / OGP）を右に出す。
+      データは架空で、いちばん上の記事が反映されていく動きは下の script が再現しているだけ。
+      OGP の画像は、実際の画面では blog-api が署名した Cloudinary の URL を使う。モックでは署名なしで取れる台紙に、
+      タイトルを CSS で重ねて見せている（文字の描画は本物と一致しない）。
+      トークンの値は apps/web/src/app/globals.css から写した（ブランドの決まりは apps/web/DESIGN.md）。
+      grid、グラデーション、静止カードの影、アクセント色、着色した左ボーダーは使わない。
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --color-bg: #f7fafc;
+        --color-surface: #ffffff;
+        --color-surface-raised: #fffefc;
+        --color-text: #525457;
+        --color-text-muted: #57595b8a;
+        --color-border: #c4c4c4;
+        --color-border-subtle: rgba(162, 177, 202, 0.3);
+        --color-link: #5c6eb1;
+        --color-code-inline-bg: rgb(27 31 35 / 5%);
+        --color-code-inline-fg: #333;
+        --color-code-block-bg: #1e1e1e;
+        --color-code-block-fg: #d4d4d4;
+        --color-info-bg: #e7f1ff;
+        --color-info-border: #3b82f6;
+        --color-success-border: #16a34a;
+        --color-danger-bg: #eb6e9f36;
+        --color-danger-border: #525457;
+        --tag-h2-border-line-color: #c4c4c4;
+        --fs-h1: 1.7rem;
+        --fs-h2: 1.5rem;
+        --fs-body-lg: 1rem;
+        --fs-body: 0.9375rem;
+        --fs-caption: 0.8125rem;
+        --fs-code: 0.875rem;
+        --lh-heading: 1.4;
+        --lh-list: 1.7;
+        --lh-body: 1.9;
+        --fw-regular: 400;
+        --fw-semibold: 600;
+        --font-base:
+          -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo,
+          sans-serif;
+        --font-latin-ui: 'Inter', BlinkMacSystemFont, Arial, sans-serif;
+        --font-mono:
+          ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+        --space-1: 0.25rem;
+        --space-2: 0.5rem;
+        --space-3: 0.75rem;
+        --space-4: 1rem;
+        --space-5: 1.5rem;
+        --space-6: 2rem;
+        --radius-sm: 0.25rem;
+        --radius-md: 0.625rem;
+        --radius-lg: 0.9375rem;
+        --radius-full: 9999px;
+        --layout-max: 1200px;
+        --layout-header-h: 48px;
+        --layout-nav-h: 40px;
+        --list-w: 380px;
+        /* X のカードのまねに使う色。サイトの UI ではない */
+        --x-border: #cfd9de;
+        --x-muted: #536471;
+        --x-text: #0f1419;
+        --x-label-bg: #2f3336;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --color-bg: #22272e;
+          --color-surface: #22272e;
+          --color-surface-raised: #2d333b;
+          --color-text: #c9d5e1;
+          --color-text-muted: rgb(255 255 255 / 47%);
+          --color-border: #30363d;
+          --color-border-subtle: rgba(247, 250, 252, 0.3);
+          --color-link: #539bf5;
+          --color-code-inline-bg: rgb(69 75 83);
+          --color-code-inline-fg: #c9d5e1;
+          --color-info-bg: #1f2a37;
+          --color-danger-bg: #2d333b;
+          --color-danger-border: #c9d5e1;
+          --tag-h2-border-line-color: #30363d;
+          --x-border: #2f3336;
+          --x-muted: #71767b;
+          --x-text: #e7e9ea;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--color-bg);
+        color: var(--color-text);
+        font-family: var(--font-base);
+        font-size: var(--fs-body);
+        line-height: var(--lh-list);
+      }
+
+      a {
+        color: var(--color-link);
+      }
+
+      a:focus-visible,
+      button:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--color-text);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+      }
+
+      .wrap {
+        max-width: var(--layout-max);
+        margin: 0 auto;
+        padding: 0 var(--space-4);
+      }
+
+      /* ヘッダーとタブ（sticky にしない） */
+      .site-header {
+        background: var(--color-surface-raised);
+        border-bottom: 1px solid var(--color-border-subtle);
+      }
+
+      .site-header .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: var(--layout-header-h);
+      }
+
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        font-family: var(--font-latin-ui);
+      }
+
+      .brand strong {
+        font-weight: var(--fw-semibold);
+      }
+
+      .brand span {
+        color: var(--color-text-muted);
+      }
+
+      .session {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        font-size: var(--fs-caption);
+      }
+
+      .avatar {
+        width: 24px;
+        height: 24px;
+        border-radius: var(--radius-full);
+        border: 1px solid var(--color-border);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--font-latin-ui);
+        font-size: 0.6875rem;
+      }
+
+      button,
+      select {
+        font: inherit;
+        font-size: var(--fs-caption);
+        color: var(--color-text);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-1) var(--space-3);
+        cursor: pointer;
+      }
+
+      button:hover,
+      select:hover {
+        filter: brightness(95%);
+      }
+
+      button:active {
+        filter: brightness(90%);
+      }
+
+      .tabs {
+        border-bottom: 1px solid var(--color-border-subtle);
+      }
+
+      .tabs .wrap {
+        display: flex;
+        gap: var(--space-5);
+        height: var(--layout-nav-h);
+        align-items: stretch;
+        font-family: var(--font-latin-ui);
+      }
+
+      .tabs a {
+        display: flex;
+        align-items: center;
+        color: var(--color-text-muted);
+        text-decoration: none;
+        border-bottom: 2px solid transparent;
+      }
+
+      .tabs a[aria-current='page'] {
+        color: var(--color-text);
+        border-bottom-color: var(--color-text);
+      }
+
+      main {
+        padding: var(--space-5) 0 var(--space-6);
+      }
+
+      .mock-note {
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-sm);
+        padding: var(--space-2) var(--space-3);
+        margin-bottom: var(--space-4);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+      }
+
+      .panes {
+        display: flex;
+        gap: var(--space-4);
+        align-items: flex-start;
+      }
+
+      /* 左: 記事の一覧 */
+      .list {
+        width: var(--list-w);
+        flex-shrink: 0;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-md);
+        overflow: hidden;
+      }
+
+      .list-head {
+        padding: var(--space-3) var(--space-4);
+        border-bottom: 1px solid var(--color-border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .list-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+
+      .list-title strong {
+        font-weight: var(--fw-semibold);
+      }
+
+      .list-title span {
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+      }
+
+      .controls {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+
+      .filters,
+      .segmented {
+        display: flex;
+        gap: var(--space-1);
+        flex-wrap: wrap;
+      }
+
+      .filters button,
+      .segmented button {
+        padding: 0 var(--space-2);
+        border-color: var(--color-border-subtle);
+        color: var(--color-text-muted);
+      }
+
+      .filters button[aria-pressed='true'],
+      .segmented button[aria-pressed='true'] {
+        border-color: var(--color-text);
+        color: var(--color-text);
+      }
+
+      .sort {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+      }
+
+      .sort select {
+        padding: 0 var(--space-1);
+        border-color: var(--color-border-subtle);
+      }
+
+      .activity {
+        font-size: var(--fs-caption);
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-text-muted);
+      }
+
+      .activity[hidden] {
+        display: none;
+      }
+
+      .items {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .item {
+        border-bottom: 1px solid var(--color-border-subtle);
+      }
+
+      .item:last-child {
+        border-bottom: none;
+      }
+
+      .item button {
+        width: 100%;
+        text-align: left;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        padding: var(--space-3) var(--space-4);
+        display: flex;
+        gap: var(--space-3);
+        align-items: flex-start;
+        justify-content: space-between;
+        font-size: var(--fs-body);
+      }
+
+      .item button[aria-current='true'] {
+        background: var(--color-bg);
+      }
+
+      .item-text {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .item-title {
+        line-height: var(--lh-heading);
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+
+      .item-meta {
+        font-size: 0.75rem;
+        color: var(--color-text-muted);
+        margin-top: var(--space-1);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .badge {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        font-size: var(--fs-caption);
+        line-height: var(--lh-list);
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-sm);
+        padding: 0 var(--space-2);
+        white-space: nowrap;
+        color: var(--color-text-muted);
+      }
+
+      .badge[data-state='reflecting'] {
+        color: var(--color-text);
+        border-color: var(--color-info-border);
+        background: var(--color-info-bg);
+      }
+
+      .badge[data-state='failed'],
+      .badge[data-state='removed'] {
+        color: var(--color-text);
+        border-color: var(--color-danger-border);
+        background: var(--color-danger-bg);
+      }
+
+      .badge[data-state='reflected'] {
+        border-color: transparent;
+      }
+
+      .icon {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+      }
+
+      .spin {
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .spin {
+          animation: none;
+        }
+      }
+
+      /* 右: 状態とプレビュー */
+      .detail {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+      }
+
+      .head-right {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+      }
+
+      .links {
+        display: flex;
+        gap: var(--space-3);
+      }
+
+      .error {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        background: var(--color-code-inline-bg);
+        border-radius: var(--radius-sm);
+        padding: var(--space-1) var(--space-2);
+        white-space: pre-wrap;
+        margin: 0 0 var(--space-4);
+      }
+
+      /* プレビュー（記事ページの見た目に寄せる） */
+      .preview {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-lg);
+        padding: var(--space-4) var(--space-6) var(--space-6);
+      }
+
+      .preview-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+        border-bottom: 1px solid var(--color-border-subtle);
+        padding-bottom: var(--space-2);
+        margin-bottom: var(--space-5);
+      }
+
+      .article-title {
+        font-size: var(--fs-h1);
+        line-height: var(--lh-heading);
+        font-weight: var(--fw-semibold);
+        margin: 0;
+      }
+
+      .article-time {
+        display: flex;
+        gap: var(--space-4);
+        font-family: var(--font-latin-ui);
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+        margin: var(--space-2) 0 var(--space-5);
+      }
+
+      .prose {
+        font-size: var(--fs-body-lg);
+        line-height: var(--lh-body);
+      }
+
+      .prose h2 {
+        font-size: var(--fs-h2);
+        line-height: var(--lh-heading);
+        font-weight: var(--fw-semibold);
+        margin: var(--space-6) 0 var(--space-4);
+        padding-bottom: var(--space-1);
+        border-bottom: 1px solid var(--tag-h2-border-line-color);
+      }
+
+      .prose p {
+        margin: 0 0 var(--space-4);
+      }
+
+      .prose code {
+        font-family: var(--font-mono);
+        font-size: var(--fs-code);
+        background: var(--color-code-inline-bg);
+        color: var(--color-code-inline-fg);
+        border-radius: var(--radius-sm);
+        padding: 0.1em 0.3em;
+      }
+
+      .prose pre {
+        background: var(--color-code-block-bg);
+        color: var(--color-code-block-fg);
+        border-radius: var(--radius-md);
+        padding: var(--space-3) var(--space-4);
+        overflow-x: auto;
+        line-height: var(--lh-list);
+      }
+
+      .prose pre code {
+        background: none;
+        color: inherit;
+        padding: 0;
+      }
+
+      .placeholder {
+        margin: 0;
+        color: var(--color-text-muted);
+        font-size: var(--fs-caption);
+      }
+
+      /* OGP: X のカードを PC と mobile の幅で並べる */
+      .ogp {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-5);
+      }
+
+      .devices {
+        display: flex;
+        gap: var(--space-5);
+        flex-wrap: wrap;
+        align-items: flex-start;
+      }
+
+      .device {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .device-label {
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+      }
+
+      .post {
+        display: flex;
+        gap: var(--space-3);
+        color: var(--x-text);
+        font-family: var(--font-base);
+        font-size: var(--fs-body);
+        line-height: 1.4;
+      }
+
+      .post-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: var(--radius-full);
+        border: 1px solid var(--x-border);
+        flex-shrink: 0;
+      }
+
+      .post-body {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+
+      .post-name {
+        font-size: var(--fs-caption);
+        color: var(--x-muted);
+      }
+
+      .post-name b {
+        color: var(--x-text);
+        font-weight: var(--fw-semibold);
+      }
+
+      .device[data-device='pc'] .post-body {
+        width: 506px;
+      }
+
+      .device[data-device='mobile'] .post-body {
+        width: 296px;
+      }
+
+      /* summary_large_image */
+      .card-large {
+        border: 1px solid var(--x-border);
+        border-radius: 16px;
+        overflow: hidden;
+        position: relative;
+      }
+
+      .card-domain {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        background: var(--x-label-bg);
+        color: #ffffff;
+        font-size: 0.75rem;
+        border-radius: var(--radius-sm);
+        padding: 0 var(--space-1);
+      }
+
+      .card-from {
+        font-size: var(--fs-caption);
+        color: var(--x-muted);
+      }
+
+      /* summary（small_ogp） */
+      .card-small {
+        border: 1px solid var(--x-border);
+        border-radius: 16px;
+        overflow: hidden;
+        display: flex;
+      }
+
+      .card-small .thumb {
+        width: 130px;
+        flex-shrink: 0;
+        border-right: 1px solid var(--x-border);
+      }
+
+      .device[data-device='mobile'] .card-small .thumb {
+        width: 96px;
+      }
+
+      .card-small .thumb img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+        object-fit: cover;
+      }
+
+      .card-small .text {
+        padding: var(--space-2) var(--space-3);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        min-width: 0;
+        font-size: var(--fs-caption);
+      }
+
+      .card-small .domain {
+        color: var(--x-muted);
+      }
+
+      .card-small .title {
+        color: var(--x-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-small .desc {
+        color: var(--x-muted);
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+      }
+
+      .device[data-device='mobile'] .card-small .desc {
+        display: none;
+      }
+
+      /* OGP 画像（1200×630）。自動生成は台紙の中央 992×324 にタイトルを置く */
+      .og-image {
+        position: relative;
+        aspect-ratio: 1200 / 630;
+        container-type: inline-size;
+        background: #a3b1cb center / cover no-repeat;
+      }
+
+      .og-image[data-source='auto'] {
+        background-image: url('https://res.cloudinary.com/dkerzyk09/image/upload/v1/blog/og/ogp-c3-20261229.webp');
+      }
+
+      .og-title {
+        position: absolute;
+        left: calc(104 / 1200 * 100%);
+        top: calc(153 / 630 * 100%);
+        width: calc(992 / 1200 * 100%);
+        height: calc(324 / 630 * 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        white-space: pre-line;
+        color: #525457;
+        font-weight: var(--fw-semibold);
+        line-height: 1.45;
+        font-size: calc(var(--size) * 100cqw / 1200);
+      }
+
+      .og-thumbnail {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--color-bg);
+        color: var(--color-text-muted);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        text-align: center;
+        padding: var(--space-3);
+      }
+
+      .meta {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: var(--fs-caption);
+      }
+
+      .meta th,
+      .meta td {
+        text-align: left;
+        vertical-align: top;
+        padding: var(--space-1) var(--space-2);
+        border-top: 1px solid var(--color-border-subtle);
+      }
+
+      .meta th {
+        width: 10rem;
+        font-weight: var(--fw-regular);
+        color: var(--color-text-muted);
+        font-family: var(--font-mono);
+        white-space: nowrap;
+      }
+
+      .ogp-note {
+        margin: 0;
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+      }
+
+      /* materials: フォルダの木と、選んだファイル */
+      .panes[hidden] {
+        display: none;
+      }
+
+      .tree {
+        list-style: none;
+        margin: 0;
+        padding: var(--space-1) 0;
+        font-family: var(--font-mono);
+        font-size: var(--fs-caption);
+      }
+
+      .tree button {
+        width: 100%;
+        text-align: left;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        font-family: inherit;
+        padding: var(--space-1) var(--space-4) var(--space-1)
+          calc(var(--space-4) + var(--depth) * 1rem);
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .tree button[aria-current='true'] {
+        background: var(--color-bg);
+      }
+
+      .tree .name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tree .size {
+        color: var(--color-text-muted);
+        flex-shrink: 0;
+      }
+
+      .tree .chevron {
+        transition: transform 0.1s;
+      }
+
+      .tree button[aria-expanded='true'] .chevron {
+        transform: rotate(90deg);
+      }
+
+      .tree .spacer {
+        width: 12px;
+        flex-shrink: 0;
+      }
+
+      .crumbs {
+        font-family: var(--font-mono);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        min-width: 0;
+      }
+
+      .file-frame {
+        width: 100%;
+        height: 420px;
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-sm);
+        background: #ffffff;
+      }
+
+      .file-pdf {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--color-text-muted);
+        font-size: var(--fs-caption);
+        background: var(--color-bg);
+      }
+
+      .file-image {
+        display: block;
+        max-width: 100%;
+        border: 1px solid var(--color-border-subtle);
+        border-radius: var(--radius-sm);
+        background: #ffffff;
+      }
+
+      .file-text {
+        margin: 0;
+        font-family: var(--font-mono);
+        font-size: var(--fs-code);
+        background: var(--color-code-inline-bg);
+        border-radius: var(--radius-sm);
+        padding: var(--space-3) var(--space-4);
+        overflow-x: auto;
+        line-height: var(--lh-list);
+      }
+
+      .file-note {
+        margin: var(--space-2) 0 0;
+        font-size: var(--fs-caption);
+        color: var(--color-text-muted);
+      }
+
+      @media (max-width: 860px) {
+        .panes {
+          flex-direction: column;
+          align-items: stretch;
+        }
+
+        .list {
+          width: auto;
+        }
+
+        .preview {
+          padding: var(--space-3) var(--space-4) var(--space-4);
+        }
+
+        .device[data-device='pc'] .post-body {
+          width: min(506px, calc(100vw - 7rem));
+        }
+
+        .session-label {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <div class="brand"><strong>shuntaka.dev</strong><span>/admin</span></div>
+        <div class="session">
+          <span class="avatar" aria-hidden="true">S</span>
+          <span class="session-label">shuntaka（パスキーでログイン中）</span>
+          <button type="button">ログアウト</button>
+        </div>
+      </div>
+    </header>
+    <nav class="tabs" aria-label="admin">
+      <div class="wrap">
+        <a href="#" data-view="articles" aria-current="page">articles</a>
+        <a href="#materials" data-view="materials">materials</a>
+        <a href="#">account</a>
+      </div>
+    </nav>
+
+    <main>
+      <div class="wrap">
+        <div class="mock-note">
+          <span
+            >モック（2026/12/29）。データは架空で、いちばん上の記事が反映されていく動きはこのページの上で再現しているだけ。OGP
+            の画像は台紙に文字を重ねた見せかけで、実際の画面では本番と同じ Cloudinary
+            の画像を出す。materials のファイルも架空。</span
+          >
+          <button type="button" id="replay">最初から再生</button>
+        </div>
+
+        <div class="panes" id="view-articles">
+          <section class="list" aria-label="記事">
+            <div class="list-head">
+              <div class="list-title"><strong>記事</strong><span id="counts"></span></div>
+              <div class="controls">
+                <div class="filters" role="group" aria-label="絞り込み">
+                  <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+                  <button type="button" data-filter="reflecting" aria-pressed="false">
+                    反映中
+                  </button>
+                  <button type="button" data-filter="failed" aria-pressed="false">失敗</button>
+                  <button type="button" data-filter="removed" aria-pressed="false">削除</button>
+                  <button type="button" data-filter="draft" aria-pressed="false">下書き</button>
+                </div>
+                <label class="sort"
+                  >並び
+                  <select id="sort">
+                    <option value="updated">更新日時</option>
+                    <option value="created">作成日時</option>
+                    <option value="slug">slug</option>
+                  </select>
+                </label>
+              </div>
+              <div class="activity" id="activity" aria-live="polite"></div>
+            </div>
+            <ul class="items" id="items"></ul>
+          </section>
+
+          <section class="detail" aria-label="選んだ記事">
+            <section class="preview">
+              <div class="preview-head">
+                <div class="segmented" role="group" aria-label="プレビュー">
+                  <button type="button" data-mode="article" aria-pressed="true">記事</button>
+                  <button type="button" data-mode="ogp" aria-pressed="false">OGP</button>
+                </div>
+                <span class="head-right" id="preview-head" aria-live="polite"></span>
+              </div>
+              <p class="error" id="preview-error" hidden></p>
+              <div id="preview"></div>
+            </section>
+          </section>
+        </div>
+
+        <div class="panes" id="view-materials" hidden>
+          <section class="list" aria-label="materials">
+            <div class="list-head">
+              <div class="list-title">
+                <strong>materials</strong><span>記事リポジトリの main · a1b2c3d</span>
+              </div>
+            </div>
+            <ul class="tree" id="tree"></ul>
+          </section>
+          <section class="detail" aria-label="選んだファイル">
+            <section class="preview">
+              <div class="preview-head">
+                <span class="crumbs" id="crumbs"></span>
+                <span class="head-right" id="file-links"></span>
+              </div>
+              <div id="file"></div>
+            </section>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      // 秒は push からの経過。実際の画面は API を 3 秒ごと（反映中が無ければ 15 秒ごと）に読み直す
+      const RECEIVED = 1;
+      const IMPORTED = 8;
+      const REFLECTED = 22;
+
+      const SITE_OG_IMAGE =
+        'https://res.cloudinary.com/dkerzyk09/image/upload/v1767101809/blog/og/shuntaka.png';
+
+      const ICON = {
+        spin: '<svg class="icon spin" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2a6 6 0 1 1-6 6" /></svg>',
+      };
+
+      const LIVE_COMMIT = '3f9c2e1';
+
+      // 記事ページと同じ MM/DD HH:mm YYYY
+      const articleTime = (s) => {
+        if (!s) return '';
+        const [date, time] = s.split(' ');
+        const [y, m, d] = date.split('/');
+        return `${m}/${d} ${time} ${y}`;
+      };
+
+      const BODY = {
+        tokio: `
+          <p>tokio のマルチスレッドランタイムが、タスクをどうワーカーに配るかを読む。<code>tokio::spawn</code> したタスクは、まず呼んだワーカーのローカルキューに積まれる。</p>
+          <h2>ワークスティーリング</h2>
+          <p>手が空いたワーカーは、ほかのワーカーのローカルキューから半分を盗む。グローバルキューは 61 回に 1 回だけ見る。</p>
+          <pre><code>let rt = tokio::runtime::Builder::new_multi_thread()
+    .worker_threads(4)
+    .enable_all()
+    .build()?;</code></pre>`,
+        tokioAdded: `
+          <h2>LIFO スロット</h2>
+          <p>直前に起こしたタスクは LIFO スロットに置き、次にすぐ走らせる。メッセージを渡し合うタスクの往復が速くなる。</p>`,
+        draft: `
+          <p>DSQL は楽観的同時実行制御で、同じ行を書いたトランザクションはコミットのときに <code>40001</code> で落ちる。</p>
+          <h2>やり直し</h2>
+          <p>読み直しからやり直す。upsert は 3 回まで。</p>`,
+        cdk: `
+          <p>main スタックが大きくなったので、配信と API を分け直す。</p>
+          <h2>分け方</h2>
+          <p>証明書は us-east-1 の 1 枚にまとめ、CloudFront のスタックから参照する。</p>`,
+        images: `
+          <p>記事の画像を記事リポジトリの <code>images/</code> に置き、push で S3 に揃える。</p>
+          <h2>配信</h2>
+          <p>同じオリジンの <code>/images/*</code> から返すので、Markdown に書いたパスがそのまま公開 URL になる。</p>`,
+        generic: `
+          <p>本文のプレビュー。記事ページと同じ HTML（<code>content_html</code>）と CSS で描く。</p>
+          <h2>見出し</h2>
+          <p>段落が続く。</p>`,
+      };
+
+      // og: 画像の出どころ（auto = タイトル入りの自動生成、thumbnail = frontmatter の画像、site = サイト共通）と、
+      // 自動生成のときの改行と文字サイズ（blog-api の layout が決める値。モックでは手で入れている）
+      const auto = (lines, size) => ({ source: 'auto', card: 'large', lines, size });
+
+      // 動いている 2 本は t から状態を作る。ほかは固定
+      const liveArticles = (t) => {
+        const badge =
+          t < IMPORTED
+            ? { state: 'reflecting', label: '取り込み中' }
+            : t < REFLECTED
+              ? { state: 'reflecting', label: '反映中' }
+              : { state: 'reflected', label: '反映済み' };
+
+        const imported = t >= IMPORTED;
+        return [
+          {
+            slug: '20261229-tokio-runtime-notes',
+            title: 'Rust の非同期ランタイムを読む',
+            description: 'tokio のマルチスレッドランタイムが、タスクをどうワーカーに配るかを読む',
+            publish: true,
+            created: '2026/12/20 10:12',
+            published: '2026/12/20 10:12',
+            updated: imported ? '2026/12/29 21:46' : '2026/12/29 20:05',
+            badge,
+            body: imported ? BODY.tokio + BODY.tokioAdded : BODY.tokio,
+            previewNote: imported ? '' : '取り込み前の版（DB にある版）',
+            og: auto(['Rust の非同期ランタイムを読む'], 64),
+          },
+          {
+            slug: '20261230-dsql-occ',
+            title: imported ? 'DSQL の楽観的同時実行制御のメモ' : '20261230-dsql-occ',
+            description: 'DSQL の 40001 とやり直しのメモ',
+            publish: false,
+            created: imported ? '2026/12/29 21:46' : null,
+            published: null,
+            updated: imported ? '2026/12/29 21:46' : null,
+            // 取り込み前の新しい記事は日時が無いので、受け付けた時刻で並べる
+            sortKey: '2026/12/29 21:46',
+            badge: imported
+              ? { state: 'draft', label: '下書き' }
+              : { state: 'reflecting', label: '取り込み中' },
+            body: imported ? BODY.draft : null,
+            previewNote: '',
+            og: imported ? auto(['DSQL の', '楽観的同時実行制御のメモ'], 80) : null,
+          },
+        ];
+      };
+
+      const reflected = (slug, title, created, updated, og, body = BODY.generic) => ({
+        slug,
+        title,
+        description: `${title}についての記事`,
+        publish: true,
+        created,
+        published: created,
+        updated,
+        badge: { state: 'reflected', label: '反映済み' },
+        body,
+        previewNote: '',
+        og,
+      });
+
+      const FIXED = [
+        {
+          slug: '20261201-cdk-refactor',
+          title: 'CDK のスタックを分け直す',
+          description: 'main スタックが大きくなったので、配信と API を分け直す',
+          publish: true,
+          created: '2026/12/01 08:30',
+          published: '2026/12/01 08:30',
+          updated: '2026/12/01 08:30',
+          badge: { state: 'failed', label: '失敗' },
+          error: 'frontmatter の解析に失敗した: missing field `title` at line 1 column 1',
+          body: BODY.cdk,
+          previewNote: 'サイトに出ている前の版。push した版は取り込めていない',
+          og: auto(['CDK のスタックを分け直す'], 80),
+        },
+        {
+          ...reflected(
+            '20250615-old-dev-container',
+            'Dev Container の設定メモ',
+            '2025/06/15 09:20',
+            '2025/06/15 09:20',
+            auto(['Dev Container の設定メモ'], 80),
+          ),
+          badge: { state: 'removed', label: '削除' },
+          error:
+            'リポジトリに記事のファイルが無い（12/27 の push 7c1d9e4 で消えた）。取り込みは記事を消さないので、サイトにはまだ出ている',
+          previewNote: 'DB とサイトにある版',
+        },
+        {
+          ...reflected(
+            '20261229-article-images-s3',
+            '記事の画像を記事リポジトリから同期する',
+            '2026/12/29 11:02',
+            '2026/12/29 18:12',
+            {
+              source: 'thumbnail',
+              card: 'large',
+              path: '/images/20261229-article-images-s3/cover.png',
+            },
+            BODY.images,
+          ),
+        },
+        {
+          ...reflected(
+            '20260705-article-tags',
+            '記事タグ機能を足す',
+            '2026/07/05 22:41',
+            '2026/07/05 22:41',
+            {
+              source: 'site',
+              card: 'small',
+            },
+          ),
+        },
+        reflected(
+          '20251102-vim-conf-2025',
+          'Vim Conf 2025 に参加した',
+          '2025/11/02 21:10',
+          '2026/12/28 23:05',
+          auto(['Vim Conf 2025 に参加した'], 76),
+        ),
+        reflected(
+          '20251020-lambda-web-adapter',
+          'Lambda Web Adapter で Axum を動かす',
+          '2025/10/20 19:02',
+          '2025/10/22 08:15',
+          auto(['Lambda Web Adapter で', 'Axum を動かす'], 80),
+        ),
+        reflected(
+          '20250911-tidb-on-mini-pc',
+          'Mini PC 3 台で TiDB を組む',
+          '2025/09/11 07:55',
+          '2025/09/11 07:55',
+          auto(['Mini PC 3 台で TiDB を組む'], 76),
+        ),
+        reflected(
+          '20250801-nextjs-cache-components',
+          'Next.js の Cache Components を試す',
+          '2025/08/01 12:20',
+          '2025/12/03 09:40',
+          auto(['Next.js の', 'Cache Components を試す'], 80),
+        ),
+      ];
+
+      let t = 0;
+      let selected = '20261229-tokio-runtime-notes';
+      let filter = 'all';
+      let sort = 'updated';
+      let mode = 'article';
+      // 記事の本文は押したときに読む。一覧の API は本文を返さない
+      let loadingUntil = 0;
+      const LOADING_MS = 400;
+      const loading = () =>
+        Date.now() < loadingUntil ? '<p class="placeholder">読み込み中</p>' : null;
+      const els = {
+        items: document.getElementById('items'),
+        preview: document.getElementById('preview'),
+        previewHead: document.getElementById('preview-head'),
+        previewError: document.getElementById('preview-error'),
+        activity: document.getElementById('activity'),
+        counts: document.getElementById('counts'),
+      };
+
+      const articles = () => [...liveArticles(t), ...FIXED];
+
+      const sorted = (list) => {
+        const by = {
+          updated: (a) => a.updated ?? a.sortKey ?? '',
+          created: (a) => a.created ?? a.sortKey ?? '',
+        };
+        if (sort === 'slug') return [...list].sort((a, b) => a.slug.localeCompare(b.slug));
+        return [...list].sort((a, b) => by[sort](b).localeCompare(by[sort](a)));
+      };
+
+      const badgeHtml = (b) =>
+        `<span class="badge" data-state="${b.state}">${
+          b.state === 'reflecting' ? ICON.spin : ''
+        }${b.label}</span>`;
+
+      const renderList = (all) => {
+        const shown = sorted(all.filter((a) => filter === 'all' || a.badge.state === filter));
+        els.items.innerHTML = shown
+          .map((a) => {
+            const date = sort === 'created' ? a.created : a.updated;
+            const label = sort === 'created' ? '作成' : '更新';
+            return `
+            <li class="item">
+              <button type="button" data-slug="${a.slug}" aria-current="${a.slug === selected}">
+                <span class="item-text">
+                  <span class="item-title">${a.title}</span>
+                  <span class="item-meta mono">${date ? `${label} ${date}` : '取り込み前'} · ${a.slug}</span>
+                </span>
+                ${badgeHtml(a.badge)}
+              </button>
+            </li>`;
+          })
+          .join('');
+        const reflecting = all.filter((a) => a.badge.state === 'reflecting').length;
+        const failed = all.filter((a) => a.badge.state === 'failed').length;
+        const removed = all.filter((a) => a.badge.state === 'removed').length;
+        els.counts.textContent = `${all.length} 本 · 反映中 ${reflecting} · 失敗 ${failed} · 削除 ${removed}`;
+        els.activity.hidden = t >= REFLECTED;
+        els.activity.innerHTML =
+          t < IMPORTED
+            ? `${ICON.spin}push ${LIVE_COMMIT} を取り込み中（2 本）`
+            : `${ICON.spin}キャッシュの入れ替わりを待っている（1 本）`;
+      };
+
+      // プレビューの見出し行: 状態、補足、リンク。失敗したときだけ理由を出す
+      const renderHead = (a, note) => {
+        els.previewHead.innerHTML = `
+          ${note ? `<span>${note}</span>` : ''}
+          ${badgeHtml(a.badge)}
+          <span class="links">
+            ${a.publish ? '<a href="#">記事ページ</a>' : ''}
+            <a href="#">GitHub</a>
+          </span>`;
+        els.previewError.hidden = !a.error;
+        els.previewError.textContent = a.error ?? '';
+      };
+
+      const renderArticle = (a) => {
+        renderHead(a, a.previewNote);
+        els.preview.innerHTML =
+          loading() ??
+          (a.body
+            ? `
+            <h1 class="article-title">${a.title}</h1>
+            <div class="article-time">
+              ${a.published ? `<span>${articleTime(a.published)}</span>` : '<span>未公開</span>'}
+              <span>${articleTime(a.updated)}</span>
+            </div>
+            <div class="prose">${a.body}</div>`
+            : `<p class="placeholder">まだ取り込んでいない新しい記事。取り込みが終わるとプレビューが出る</p>`);
+      };
+
+      const ogImage = (og) => {
+        if (og.source === 'auto') {
+          return `<div class="og-image" data-source="auto"><span class="og-title" style="--size: ${og.size}">${og.lines.join('\n')}</span></div>`;
+        }
+        if (og.source === 'thumbnail') {
+          return `<div class="og-image og-thumbnail">frontmatter の thumbnail<br />${og.path}</div>`;
+        }
+        return `<img src="${SITE_OG_IMAGE}" alt="" />`;
+      };
+
+      const card = (a) => {
+        const og = a.og;
+        if (og.card === 'small') {
+          return `
+            <div class="card-small">
+              <div class="thumb">${ogImage(og)}</div>
+              <div class="text">
+                <span class="domain">shuntaka.dev</span>
+                <span class="title">${a.title}</span>
+                <span class="desc">${a.description}</span>
+              </div>
+            </div>`;
+        }
+        return `
+          <div class="card-large">${ogImage(og)}<span class="card-domain">shuntaka.dev</span></div>
+          <span class="card-from">From shuntaka.dev</span>`;
+      };
+
+      const device = (a, kind, label) => `
+        <div class="device" data-device="${kind}">
+          <span class="device-label">${label}</span>
+          <div class="post">
+            <span class="post-avatar" aria-hidden="true"></span>
+            <div class="post-body">
+              <span class="post-name"><b>shuntaka</b></span>
+              <span>記事を書いた</span>
+              ${card(a)}
+            </div>
+          </div>
+        </div>`;
+
+      const renderOgp = (a) => {
+        if (!a.og) {
+          renderHead(a, '');
+          els.preview.innerHTML = `<p class="placeholder">まだ取り込んでいない新しい記事。取り込みが終わると OGP が出る</p>`;
+          return;
+        }
+        const og = a.og;
+        const source = {
+          auto: '記事名入りの自動生成（Cloudinary の署名付き URL）',
+          thumbnail: `frontmatter の thumbnail（${og.path}）`,
+          site: 'サイト共通の正方形画像（small_ogp: true）',
+        }[og.source];
+        renderHead(a, a.publish ? '' : '下書き。公開すると、この見た目になる');
+        els.preview.innerHTML = `
+          <div class="ogp">
+            <div class="devices">
+              ${device(a, 'pc', 'PC')}
+              ${device(a, 'mobile', 'mobile')}
+            </div>
+            <table class="meta">
+              <tr><th>twitter:card</th><td>${og.card === 'large' ? 'summary_large_image' : 'summary'}</td></tr>
+              <tr><th>og:image</th><td>${source}</td></tr>
+              <tr><th>og:title</th><td>${a.title}</td></tr>
+              <tr><th>og:description</th><td>${a.description}</td></tr>
+            </table>
+            <p class="ogp-note">X はカードを自分でキャッシュするので、公開後に画像を変えても X の表示はすぐには変わらない。</p>
+          </div>`;
+      };
+
+      const render = () => {
+        const all = articles();
+        const a = all.find((x) => x.slug === selected) ?? all[0];
+        renderList(all);
+        if (mode === 'ogp') {
+          renderOgp(a);
+        } else {
+          renderArticle(a);
+        }
+      };
+
+      els.items.addEventListener('click', (e) => {
+        const button = e.target.closest('button[data-slug]');
+        if (!button) return;
+        selected = button.dataset.slug;
+        loadingUntil = Date.now() + LOADING_MS;
+        render();
+        setTimeout(render, LOADING_MS);
+      });
+
+      document.querySelectorAll('.filters button').forEach((button) => {
+        button.addEventListener('click', () => {
+          filter = button.dataset.filter;
+          document
+            .querySelectorAll('.filters button')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          render();
+        });
+      });
+
+      document.querySelectorAll('.segmented button').forEach((button) => {
+        button.addEventListener('click', () => {
+          mode = button.dataset.mode;
+          document
+            .querySelectorAll('.segmented button')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          render();
+        });
+      });
+
+      document.getElementById('sort').addEventListener('change', (e) => {
+        sort = e.target.value;
+        render();
+      });
+
+      let timer;
+      const start = () => {
+        clearInterval(timer);
+        t = 0;
+        render();
+        timer = setInterval(() => {
+          t += 1;
+          render();
+          if (t >= REFLECTED + 2) clearInterval(timer);
+        }, 1000);
+      };
+
+      document.getElementById('replay').addEventListener('click', start);
+
+      // materials: 木は一覧を 1 回で取る（名前と大きさだけ）。ファイルの中身は押したときに読む
+      const svgData = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      const SCHEDULER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="220" font-family="sans-serif" font-size="14" fill="#525457">
+        <rect x="20" y="20" width="520" height="44" rx="6" fill="none" stroke="#a3b1cb"/>
+        <text x="280" y="47" text-anchor="middle">グローバルキュー</text>
+        <g fill="none" stroke="#a3b1cb">
+          <rect x="20" y="110" width="160" height="90" rx="6"/>
+          <rect x="200" y="110" width="160" height="90" rx="6"/>
+          <rect x="380" y="110" width="160" height="90" rx="6"/>
+        </g>
+        <text x="100" y="150" text-anchor="middle">ワーカー 1</text>
+        <text x="280" y="150" text-anchor="middle">ワーカー 2</text>
+        <text x="460" y="150" text-anchor="middle">ワーカー 3</text>
+        <text x="100" y="176" text-anchor="middle" font-size="12">ローカルキュー</text>
+        <text x="280" y="176" text-anchor="middle" font-size="12">ローカルキュー</text>
+        <text x="460" y="176" text-anchor="middle" font-size="12">ローカルキュー</text>
+      </svg>`;
+      const STACKS_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="160" font-family="sans-serif" font-size="14" fill="#525457">
+        <g fill="none" stroke="#a3b1cb">
+          <rect x="20" y="20" width="170" height="50" rx="6"/>
+          <rect x="230" y="20" width="170" height="50" rx="6"/>
+          <rect x="125" y="100" width="170" height="44" rx="6"/>
+        </g>
+        <text x="105" y="50" text-anchor="middle">配信</text>
+        <text x="315" y="50" text-anchor="middle">API</text>
+        <text x="210" y="127" text-anchor="middle">証明書（us-east-1）</text>
+      </svg>`;
+      const RETRY_HTML = `<!doctype html><meta charset="utf-8"><style>
+        body{font:14px/1.7 -apple-system,sans-serif;color:#19273b;margin:16px}
+        table{border-collapse:collapse}td,th{border:1px solid #dce4ef;padding:4px 10px;text-align:right}
+      </style><h1 style="font-size:18px">40001 のやり直しの試算</h1>
+      <p>同じ行を 4 つのトランザクションが同時に書いたときの、やり直しの回数。</p>
+      <table><tr><th>同時の数</th><th>平均</th><th>最大</th></tr>
+      <tr><td>2</td><td>0.5</td><td>1</td></tr><tr><td>4</td><td>1.5</td><td>3</td></tr>
+      <tr><td>8</td><td>3.4</td><td>7</td></tr></table>`;
+
+      const MATERIALS = [
+        {
+          name: '20261230-dsql-occ',
+          children: [
+            {
+              name: 'README.md',
+              size: '1.2 KB',
+              kind: 'md',
+              body: `<h2>DSQL の楽観的同時実行制御</h2>
+                <p>下書きのための資料。<a href="#" data-path="20261230-dsql-occ/retry-sim.html">retry-sim.html</a> にやり直しの試算を置いた。</p>`,
+            },
+            { name: 'retry-sim.html', size: '3.4 KB', kind: 'html', html: RETRY_HTML },
+            { name: 'dsql-paper.pdf', size: '18.4 MB', kind: 'pdf' },
+          ],
+        },
+        {
+          name: '20261229-tokio-runtime-notes',
+          children: [
+            {
+              name: 'bench',
+              children: [
+                {
+                  name: 'result.csv',
+                  size: '0.2 KB',
+                  kind: 'text',
+                  text: 'workers,tasks,elapsed_ms\n1,100000,912\n2,100000,488\n4,100000,261\n8,100000,170',
+                },
+              ],
+            },
+            {
+              name: 'figures',
+              children: [
+                {
+                  name: 'scheduler.svg',
+                  size: '1.8 KB',
+                  kind: 'image',
+                  src: svgData(SCHEDULER_SVG),
+                },
+              ],
+            },
+            {
+              name: 'README.md',
+              size: '2.0 KB',
+              kind: 'md',
+              body: `<h2>tokio のランタイムのメモ</h2>
+                <p>記事を書くために集めた資料。ブログには同期しない。</p>
+                <ul>
+                  <li><a href="#" data-path="20261229-tokio-runtime-notes/bench/result.csv">bench/result.csv</a> ワーカーの数ごとの処理時間</li>
+                  <li><a href="#" data-path="20261229-tokio-runtime-notes/figures/scheduler.svg">figures/scheduler.svg</a> キューの図</li>
+                </ul>
+                <p>ローカルキューが空になったワーカーは、ほかのワーカーから盗む。</p>`,
+            },
+          ],
+        },
+        {
+          name: '20261201-cdk-refactor',
+          children: [
+            {
+              name: 'README.md',
+              size: '0.8 KB',
+              kind: 'md',
+              body: '<h2>スタックの分け方</h2><p>配信と API を分け、証明書は 1 枚にまとめる。</p>',
+            },
+            { name: 'stacks.svg', size: '0.9 KB', kind: 'image', src: svgData(STACKS_SVG) },
+          ],
+        },
+      ];
+
+      // 並び: いちばん上の階層は新しい順（名前が日付で始まる）、その下はフォルダが先で名前順
+      const ordered = (nodes, top) =>
+        [...nodes].sort((a, b) => {
+          if (top) return b.name.localeCompare(a.name);
+          if (!!a.children !== !!b.children) return a.children ? -1 : 1;
+          return a.name.localeCompare(b.name);
+        });
+
+      const findNode = (path) => {
+        let nodes = MATERIALS;
+        let node;
+        for (const part of path.split('/')) {
+          node = nodes.find((n) => n.name === part);
+          if (!node) return null;
+          nodes = node.children ?? [];
+        }
+        return node;
+      };
+
+      const CHEVRON =
+        '<svg class="icon chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>';
+
+      const open = new Set(['20261229-tokio-runtime-notes']);
+      let file = '20261229-tokio-runtime-notes/README.md';
+      let fileLoadingUntil = 0;
+
+      const treeRows = (nodes, prefix, depth) =>
+        ordered(nodes, depth === 0)
+          .map((n) => {
+            const path = prefix ? `${prefix}/${n.name}` : n.name;
+            if (n.children) {
+              const expanded = open.has(path);
+              return `<li><button type="button" data-dir="${path}" aria-expanded="${expanded}" style="--depth: ${depth}">${CHEVRON}<span class="name">${n.name}/</span></button></li>${
+                expanded ? treeRows(n.children, path, depth + 1) : ''
+              }`;
+            }
+            return `<li><button type="button" data-file="${path}" aria-current="${path === file}" style="--depth: ${depth}"><span class="spacer"></span><span class="name">${n.name}</span><span class="size">${n.size}</span></button></li>`;
+          })
+          .join('');
+
+      const renderMaterials = () => {
+        document.getElementById('tree').innerHTML = treeRows(MATERIALS, '', 0);
+        const top = file.split('/')[0];
+        const article = articles().find((a) => a.slug === top);
+        document.getElementById('crumbs').textContent = `/materials/${file}`;
+        document.getElementById('file-links').innerHTML = `<span class="links">${
+          article ? '<a href="#" data-article="' + top + '">記事</a>' : ''
+        }<a href="#">GitHub</a></span>`;
+        const target = document.getElementById('file');
+        if (Date.now() < fileLoadingUntil) {
+          target.innerHTML = '<p class="placeholder">読み込み中</p>';
+          return;
+        }
+        const node = findNode(file);
+        target.innerHTML = {
+          md: () => `<div class="prose">${node.body}</div>`,
+          html: () =>
+            `<iframe class="file-frame" sandbox title="${node.name}" srcdoc="${node.html.replace(/"/g, '&quot;')}"></iframe>
+             <p class="file-note">HTML は sandbox の iframe で開く（管理画面のセッションでは動かさない）</p>`,
+          image: () => `<img class="file-image" src="${node.src}" alt="${node.name}" />`,
+          text: () => `<pre class="file-text">${node.text}</pre>`,
+          pdf: () =>
+            `<div class="file-frame file-pdf">ブラウザの PDF ビューア（sandbox なしの iframe）</div>
+             <p class="file-note">Git LFS の実体を、同期のときに S3 に置いたもの · <a href="#">新しいタブで開く</a></p>`,
+        }[node.kind]();
+      };
+
+      const openFile = (path) => {
+        file = path;
+        fileLoadingUntil = Date.now() + LOADING_MS;
+        renderMaterials();
+        setTimeout(renderMaterials, LOADING_MS);
+      };
+
+      document.getElementById('tree').addEventListener('click', (e) => {
+        const dir = e.target.closest('button[data-dir]');
+        if (dir) {
+          const path = dir.dataset.dir;
+          if (open.has(path)) open.delete(path);
+          else open.add(path);
+          renderMaterials();
+          return;
+        }
+        const f = e.target.closest('button[data-file]');
+        if (f) openFile(f.dataset.file);
+      });
+
+      document.getElementById('file').addEventListener('click', (e) => {
+        const link = e.target.closest('a[data-path]');
+        if (!link) return;
+        e.preventDefault();
+        const path = link.dataset.path;
+        const parts = path.split('/');
+        for (let i = 1; i < parts.length; i += 1) open.add(parts.slice(0, i).join('/'));
+        openFile(path);
+      });
+
+      const showView = (view) => {
+        document.getElementById('view-articles').hidden = view !== 'articles';
+        document.getElementById('view-materials').hidden = view !== 'materials';
+        document
+          .querySelectorAll('.tabs a[data-view]')
+          .forEach((a) =>
+            a.dataset.view === view
+              ? a.setAttribute('aria-current', 'page')
+              : a.removeAttribute('aria-current'),
+          );
+        if (view === 'materials') renderMaterials();
+      };
+
+      document.querySelectorAll('.tabs a[data-view]').forEach((a) => {
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          showView(a.dataset.view);
+        });
+      });
+
+      // 資料のフォルダ名が記事の slug なら、その記事を開ける
+      document.getElementById('file-links').addEventListener('click', (e) => {
+        const link = e.target.closest('a[data-article]');
+        if (!link) return;
+        e.preventDefault();
+        selected = link.dataset.article;
+        showView('articles');
+        render();
+      });
+
+      // 開いたときの表示を切り替えられるようにする（#ogp で OGP、#materials で materials を開く）
+      if (location.hash === '#ogp') {
+        document.querySelector('.segmented button[data-mode="ogp"]').click();
+      }
+      start();
+      if (location.hash === '#materials') showView('materials');
+    </script>
+  </body>
+</html>
