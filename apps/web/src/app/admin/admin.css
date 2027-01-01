@@ -892,3 +892,91 @@
     width: min(506px, calc(100vw - 7rem));
   }
 }
+
+/* analytics: 年 × サイトの本数（棒）と、カテゴリ × 年の本数（濃さ）。選んだ年だけアクセント色にする */
+.admin-analytics-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+}
+
+.admin-analytics-summary > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.admin-analytics-summary dt {
+  width: 8rem;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.admin-analytics-summary dd {
+  margin: 0;
+}
+
+.admin-analytics-scroll {
+  overflow-x: auto;
+}
+
+.admin-analytics-note {
+  margin: var(--space-3) 0;
+}
+
+.admin-analytics-table :is(th, td) {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.admin-analytics-table thead th {
+  border-top: none;
+}
+
+.admin-analytics-table tbody th {
+  color: var(--color-text);
+}
+
+.admin-analytics-table :is(tr[data-selected] :is(th, td), [data-selected]) {
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.admin-analytics-table [data-numeric] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-analytics-table [data-zero] {
+  color: var(--color-text-muted);
+}
+
+/* 棒の右に本数を置く。--ratio は全サイトの最大に対する割合 */
+.admin-analytics-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 100px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-analytics-bar::before {
+  content: '';
+  width: calc(var(--ratio) * (100% - 2.5rem));
+  height: 10px;
+  background: var(--color-text-muted);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+tr[data-selected] .admin-analytics-bar::before {
+  background: var(--color-accent);
+}
+
+/* 文字が読めるよう、いちばん濃いところでも 40% で止める */
+.admin-analytics-heat {
+  background: color-mix(in srgb, var(--color-text) calc(var(--ratio) * 40%), transparent);
+}
+
+.admin-analytics-heat[data-selected] {
+  background: color-mix(in srgb, var(--color-accent) calc(var(--ratio) * 40%), transparent);
+}

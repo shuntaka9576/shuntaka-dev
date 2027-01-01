@@ -20,7 +20,8 @@
     "**/go.sum",
     "packages/markdown-wasm/pkg/**",
     "packages/markdown-wasm/.pkg-fresh/**",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "apps/web/src/lib/admin/externalArticles.json"
   ],
   "language": "en",
   "words": [
