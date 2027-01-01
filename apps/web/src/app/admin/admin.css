@@ -893,7 +893,7 @@
   }
 }
 
-/* analytics: 年 × サイトの本数（棒）と、カテゴリ × 年の本数（濃さ）。選んだ年だけアクセント色にする */
+/* analytics: 年ごとの本数（サイトの積み上げ棒）と、カテゴリ × 年の本数（濃さ） */
 .admin-analytics-summary {
   display: flex;
   flex-direction: column;
@@ -951,25 +951,193 @@
   color: var(--color-text-muted);
 }
 
-/* 棒の右に本数を置く。--ratio は全サイトの最大に対する割合 */
-.admin-analytics-bar {
+.admin-analytics-details {
+  margin-top: var(--space-3);
+}
+
+.admin-analytics-details summary {
+  width: fit-content;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+/* サイトの色は、色覚の違いでも隣どうしを見分けられる組にしている */
+.admin-year-chart {
+  --site-blog: #257de0;
+  --site-zenn: #f47230;
+  --site-devio: #00b894;
+  --plot-height: 220px;
+}
+
+[data-theme='dark'] .admin-year-chart {
+  --site-blog: #338ced;
+  --site-zenn: #e76624;
+  --site-devio: #00a888;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .admin-year-chart {
+    --site-blog: #338ced;
+    --site-zenn: #e76624;
+    --site-devio: #00a888;
+  }
+}
+
+.admin-year-chart [data-site='blog'] {
+  --site-color: var(--site-blog);
+}
+
+.admin-year-chart [data-site='zenn'] {
+  --site-color: var(--site-zenn);
+}
+
+.admin-year-chart [data-site='devio'] {
+  --site-color: var(--site-devio);
+}
+
+.admin-year-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-caption);
+}
+
+.admin-year-chart-legend li {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 100px;
-  font-variant-numeric: tabular-nums;
 }
 
-.admin-analytics-bar::before {
+.admin-year-chart-legend li::before {
   content: '';
-  width: calc(var(--ratio) * (100% - 2.5rem));
+  width: 10px;
   height: 10px;
-  background: var(--color-text-muted);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--site-color);
+  border-radius: 2px;
 }
 
-tr[data-selected] .admin-analytics-bar::before {
-  background: var(--color-accent);
+.admin-year-chart-plot {
+  display: flex;
+}
+
+.admin-year-chart-column {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.admin-year-chart-column:disabled {
+  cursor: default;
+}
+
+.admin-year-chart-column:not(:disabled):hover {
+  background: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.admin-year-chart-column[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  color: var(--color-text);
+  font-weight: var(--fw-semibold);
+}
+
+.admin-year-chart-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  /* 合計の数字の分を足す */
+  height: calc(var(--plot-height) + 1.75rem);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-year-chart-sum {
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+}
+
+/* --ratio はいちばん多い年の合計に対する割合。上の 2px は積んだ棒の間の隙間 */
+.admin-year-chart-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 24px;
+  height: calc(var(--ratio) * var(--plot-height));
+  border-top: 2px solid transparent;
+  background: var(--site-color) padding-box;
+  color: #fff;
+  line-height: 1;
+}
+
+.admin-year-chart-sum + .admin-year-chart-segment {
+  border-top: none;
+  border-radius: 4px 4px 0 0;
+}
+
+.admin-year-chart-year {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.admin-year-chart-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 1;
+  display: none;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+  color: var(--color-text);
+  font-weight: var(--fw-regular);
+  text-align: left;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* 端の年では、画面の外に出ないよう内側に寄せる */
+.admin-year-chart-column:first-child .admin-year-chart-tooltip {
+  left: 0;
+  transform: none;
+}
+
+.admin-year-chart-column:last-child .admin-year-chart-tooltip {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.admin-year-chart-column:is(:hover, :focus-visible) .admin-year-chart-tooltip {
+  display: block;
+}
+
+.admin-year-chart-tooltip > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.admin-year-chart-tooltip > span::before {
+  content: '';
+  width: 10px;
+  height: 2px;
+  background: var(--site-color);
 }
 
 /* 文字が読めるよう、いちばん濃いところでも 40% で止める */

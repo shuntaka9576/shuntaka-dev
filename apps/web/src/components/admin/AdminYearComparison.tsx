@@ -10,6 +10,7 @@ import {
   type YearComparison,
 } from '@/lib/admin/analytics';
 import { formatDateTime } from '@/lib/admin/format';
+import { AdminYearChart } from './AdminYearChart';
 
 /** はじめに出すカテゴリの数。残りはボタンで出す */
 const INITIAL_ROWS = 20;
@@ -44,15 +45,14 @@ export function AdminYearComparison({
   const [showAll, setShowAll] = useState(false);
   const { year, years, until, totals, rows } = comparison;
   const index = years.indexOf(year);
-  // 狭い画面でも最近の年が見えるよう、どちらの表も新しい年から並べる
+  // 狭い画面でも最近の年が見えるよう、表は新しい年から並べる
   const newestFirst = years.map((y, i) => ({ y, i })).reverse();
   const sums = years.map((_, i) => SITES.reduce((n, s) => n + (totals[s][i] ?? 0), 0));
   const columns = [
     { key: 'all', label: '合計', counts: sums },
     ...SITES.map((s) => ({ key: s, label: SITE_LABELS[s], counts: totals[s] })),
   ];
-  // 棒は全サイトで、濃さは全カテゴリで同じ縮尺にする
-  const maxSum = Math.max(1, ...sums);
+  // 濃さは全カテゴリで同じ縮尺にする
   const maxCount = Math.max(1, ...rows.flatMap((row) => row.counts));
   const visible = showAll ? rows : rows.slice(0, INITIAL_ROWS);
   const hasPrevious = index > 0;
@@ -78,40 +78,39 @@ export function AdminYearComparison({
             </select>
           </label>
         </div>
-        <div className="admin-analytics-scroll">
-          <table className="admin-table admin-analytics-table">
-            <thead>
-              <tr>
-                <th scope="col">年</th>
-                {columns.map(({ key, label }) => (
-                  <th key={key} scope="col">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {newestFirst.map(({ y, i }) => (
-                <tr key={y} data-selected={y === year || undefined}>
-                  <th scope="row">{y}</th>
-                  {columns.map(({ key, counts }) => {
-                    const count = counts[i] ?? 0;
-                    return (
-                      <td key={key} data-zero={count === 0 || undefined}>
-                        <span
-                          className="admin-analytics-bar"
-                          style={{ '--ratio': count / maxSum } as CSSProperties}
-                        >
-                          <span>{count}</span>
-                        </span>
-                      </td>
-                    );
-                  })}
+        <AdminYearChart comparison={comparison} selectableYears={selectableYears} onYear={onYear} />
+        <details className="admin-analytics-details">
+          <summary>表で見る</summary>
+          <div className="admin-analytics-scroll">
+            <table className="admin-table admin-analytics-table">
+              <thead>
+                <tr>
+                  <th scope="col">年</th>
+                  {columns.map(({ key, label }) => (
+                    <th key={key} scope="col" data-numeric>
+                      {label}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {newestFirst.map(({ y, i }) => (
+                  <tr key={y} data-selected={y === year || undefined}>
+                    <th scope="row">{y}</th>
+                    {columns.map(({ key, counts }) => {
+                      const count = counts[i] ?? 0;
+                      return (
+                        <td key={key} data-numeric data-zero={count === 0 || undefined}>
+                          {count}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
         <p className="admin-muted admin-analytics-note">
           {until !== null && `${year}年は途中なので、どの年も ${until} までで数えています。`}
           shuntaka.dev は tech の記事だけです。Zenn と DevelopersIO は {formatDateTime(

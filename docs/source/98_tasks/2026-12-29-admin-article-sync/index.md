@@ -102,7 +102,7 @@ HTML 1 枚。タブで `articles` と `materials` を切り替える。`articles
 
 ### analytics
 
-- shuntaka.dev（tech の記事だけ）、Zenn、DevelopersIO に書いた本数を、選んだ年と過去の各年で並べて比べる。上にサイトごとの本数、下にカテゴリごとの本数を出す
+- shuntaka.dev（tech の記事だけ）、Zenn、DevelopersIO に書いた本数を、選んだ年と過去の各年で並べて比べる。上に年ごとの本数の棒グラフ（サイトで積み上げる。棒を押すとその年を選ぶ）、下にカテゴリごとの本数の表を出す
 - カテゴリは、ブログでは `tech/` の直下のタグ（`tech/aws/lambda` は `aws`）。Zenn と DevelopersIO のタグは、ブログの名前に揃える（読み替えは `apps/web/src/lib/admin/analytics.ts`）。1 本の記事に複数のカテゴリがあれば、それぞれに数える
 - 前年より増えたカテゴリ、減ったカテゴリ、その年に初めて書いたカテゴリも出す。進行中の年を選んだときは、どの年も同じ月日までで数える
 - 年は公開日の日本時間で決める。はじめは記事がある最新の年を出す
