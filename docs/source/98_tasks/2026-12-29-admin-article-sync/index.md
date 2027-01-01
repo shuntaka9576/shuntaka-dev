@@ -107,7 +107,7 @@ HTML 1 枚。タブで `articles` と `materials` を切り替える。`articles
 - 前年より増えたカテゴリ、減ったカテゴリ、その年に初めて書いたカテゴリも出す。進行中の年を選んだときは、どの年も同じ月日までで数える
 - 年は公開日の日本時間で決める。はじめは記事がある最新の年を出す
 - ブログは公開の `GET /users/{name}/articles?perPage=all`（公開中の記事。最大 500 件）を読み、集計はブラウザでする。admin の API は足さない
-- Zenn と DevelopersIO はブラウザから読めないので、公開日とタグを `apps/web/src/lib/admin/externalArticles.json` に取り込んでおく。自動では更新しない。記事を書いたら `apps/web` で `bun run sync-external-articles` を流してコミットする
+- Zenn と DevelopersIO はブラウザから読めないので、公開日とタグを `apps/web/src/lib/admin/externalArticles.json` に取り込んでおく。`.github/workflows/sync-external-articles.yaml` が週 1 回（月曜の朝）取り込み、記事の増減があれば PR を作る。マージしてデプロイすると画面に出る。すぐに反映したいときと、タグの付け替えを拾うとき（`--all`）は、`apps/web` で `bun run sync-external-articles` を流してコミットする
 
 ## 反映までの段階
 

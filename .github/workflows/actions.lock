@@ -39,6 +39,12 @@ workflows:
         - 'actions/setup-node@v7.0.0'
         - 'aws-actions/configure-aws-credentials@v6.2.3'
         - 'oven-sh/setup-bun@v2.2.0'
+    '.github/workflows/sync-external-articles.yaml':
+        - 'actions/cache@v6.1.0'
+        - 'actions/checkout@v7.0.1'
+        - 'actions/create-github-app-token@v3.2.0'
+        - 'actions/setup-node@v7.0.0'
+        - 'oven-sh/setup-bun@v2.2.0'
     '.github/workflows/tagpr.yaml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'

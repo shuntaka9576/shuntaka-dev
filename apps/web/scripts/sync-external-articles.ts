@@ -1,6 +1,7 @@
 // Zenn と DevelopersIO に書いた記事の公開日とタグを、公開ページから読んで src/lib/admin/externalArticles.json に書く。
 // /admin の analytics の画面が、ブログの記事と合わせて数えるのに使う。
-// どちらもブラウザからは読めない（CORS）ので、記事を書いたら手で流してコミットする:
+// どちらもブラウザからは読めない（CORS）ので、.github/workflows/sync-external-articles.yaml が週 1 回流して PR を作る。
+// すぐに反映したいときは手で流してコミットする:
 //   bun run sync-external-articles
 // 前に読んだ記事は読み直さない。タグの付け替えも拾うときは --all を付ける（約 2 分）
 import type { ExternalArticle, ExternalArticles } from '../src/lib/admin/externalArticles';
@@ -87,10 +88,10 @@ async function devioArticle(slug: string): Promise<ExternalArticle> {
 }
 
 const file = Bun.file(OUTPUT);
-const previous: ExternalArticle[] =
-  process.argv.includes('--all') || !(await file.exists())
-    ? []
-    : ((await file.json()) as ExternalArticles).articles;
+const saved: ExternalArticle[] = (await file.exists())
+  ? ((await file.json()) as ExternalArticles).articles
+  : [];
+const previous = process.argv.includes('--all') ? [] : saved;
 
 async function readSite(
   site: ExternalArticle['site'],
@@ -116,5 +117,10 @@ const articles = (
 ).flat();
 articles.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
-const output: ExternalArticles = { syncedAt: new Date().toISOString(), articles };
-await Bun.write(OUTPUT, `${JSON.stringify(output, null, 2)}\n`);
+// 取り込んだ日時だけが変わる差分を作らない
+if (JSON.stringify(articles) === JSON.stringify(saved)) {
+  console.log('変わった記事はない');
+} else {
+  const output: ExternalArticles = { syncedAt: new Date().toISOString(), articles };
+  await Bun.write(OUTPUT, `${JSON.stringify(output, null, 2)}\n`);
+}

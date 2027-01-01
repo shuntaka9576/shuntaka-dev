@@ -264,14 +264,14 @@ WHERE name = 'shuntaka';
 
 ### GitHub App (Utils)
 
-Renovate のワークフロー（`renovate-apm-update.yaml` / `renovate-cargo-update.yaml`）が lockfile 同期コミットを push したときと、tagpr（`tagpr.yaml`）がリリース PR を作成・更新したときに、後続のチェック（CI / zizmor）がそのまま走るよう、`GITHUB_TOKEN` ではなく App トークンで push するための GitHub App。
+Renovate のワークフロー（`renovate-apm-update.yaml` / `renovate-cargo-update.yaml`）が lockfile 同期コミットを push したときと、tagpr（`tagpr.yaml`）がリリース PR を作成・更新したとき、`sync-external-articles.yaml` が記事の取り込みの PR を作成・更新したときに、後続のチェック（CI / zizmor）がそのまま走るよう、`GITHUB_TOKEN` ではなく App トークンで push するための GitHub App。
 
 1. GitHub Settings → Developer settings → GitHub Apps → New GitHub App
 2. 設定値:
    - GitHub App name: `shuntaka-dev-utils`（任意）
    - Webhook: Active のチェックを外す
    - Repository permissions → Contents: Read and write
-   - Repository permissions → Pull requests: Read and write（tagpr のリリース PR のため）
+   - Repository permissions → Pull requests: Read and write（tagpr のリリース PR と、記事の取り込みの PR のため）
 3. 作成後、App ID を控える
 4. Private key を生成してダウンロード
 5. `shuntaka9576/shuntaka-dev` にインストール
