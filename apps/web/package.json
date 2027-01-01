@@ -10,6 +10,7 @@
     "test": "bun test src/",
     "storybook": "storybook dev -p ${STORYBOOK_PORT:-43005} --no-open",
     "build-storybook": "storybook build",
+    "sync-external-articles": "bun scripts/sync-external-articles.ts && prettier --write src/lib/admin/externalArticles.json",
     "clean": "rm -rf .next .turbo storybook-static"
   },
   "dependencies": {

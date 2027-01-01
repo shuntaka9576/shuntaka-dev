@@ -1,0 +1,84 @@
+name: Sync external articles
+
+# Zenn と DevelopersIO に書いた記事を週 1 回取り込み、増減があれば PR を作る。
+# /admin/analytics が使う externalArticles.json を更新する
+on:
+  schedule:
+    - cron: '17 0 * * 1' # 月曜 9:17 (JST)
+  workflow_dispatch:
+  # スクリプトかこのファイルを変えた PR では、取り込めることだけを確かめる（PR は作らない）
+  pull_request:
+    paths:
+      - '.github/workflows/sync-external-articles.yaml'
+      - 'apps/web/scripts/sync-external-articles.ts'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync external articles
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # checkout のため。push と PR の作成は App トークンでする
+    env:
+      OUTPUT: apps/web/src/lib/admin/externalArticles.json
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+          persist-credentials: false
+
+      - name: Setup node
+        uses: $/.github/actions/setup-node
+
+      - name: Sync
+        working-directory: apps/web
+        run: bun run sync-external-articles
+
+      - name: Check for changes
+        id: diff
+        run: |
+          if git diff --quiet -- "$OUTPUT"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- "$OUTPUT"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # GITHUB_TOKEN で作った PR ではチェック（CI など）がそのまま走らないので、App トークンを使う
+      - name: Generate GitHub App Token
+        id: app-token
+        if: github.event_name != 'pull_request' && steps.diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@v3.2.0
+        with:
+          app-id: ${{ vars.SHUNTAKA_DEV_UTILS_APP_ID }}
+          private-key: ${{ secrets.SHUNTAKA_DEV_UTILS_PRIVATE_KEY }}
+          repositories: |
+            shuntaka-dev
+          permission-contents: write # 取り込み用ブランチの push
+          permission-pull-requests: write # PR の作成
+
+      # ブランチは 1 本を使い回す。前の PR が開いたままなら、作り直さずに中身だけ新しくする
+      - name: Create or update the pull request
+        if: github.event_name != 'pull_request' && steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: chore/sync-external-articles
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add -- "$OUTPUT"
+          git commit -m "chore: sync Zenn and DevelopersIO articles"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+          if [ "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq length)" = "0" ]; then
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore: sync Zenn and DevelopersIO articles" \
+              --body "Update the publish dates and tags used by \`/admin/analytics\`. Created by \`sync-external-articles.yaml\`."
+          fi

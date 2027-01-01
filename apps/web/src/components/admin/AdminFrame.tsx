@@ -8,6 +8,7 @@ import { initialOf } from '@/lib/admin/format';
 const TABS = [
   { href: '/admin', label: 'articles' },
   { href: '/admin/materials', label: 'materials' },
+  { href: '/admin/analytics', label: 'analytics' },
   { href: '/admin/account', label: 'account' },
 ] as const;
 

@@ -15,7 +15,7 @@
 - 更新は記事リポジトリへの push（webhook）だけ。画面からは取り込みも編集もしない。見るための画面にとどめ、機能を増やさない
 - `/admin` の画面、その画面が読む API、`/materials/*` は、ログインしていなければ返さない。それ以外のパスは今のまま
 - 旧 admin（`admin.<fqdn>`、Cognito）は次期構成の Phase D で消した。新しい admin は同じオリジンの `/admin` に置き、Better Auth のセッションで守る
-- タブは `articles`（記事の一覧と反映の状態、プレビュー、OGP）、`materials`、`account`（アカウント画面）
+- タブは `articles`（記事の一覧と反映の状態、プレビュー、OGP）、`materials`、`analytics`（2027-01-01 に追加）、`account`（アカウント画面）
 
 ## Phase
 
@@ -99,6 +99,15 @@ HTML 1 枚。タブで `articles` と `materials` を切り替える。`articles
 - ファイルを押したら、その中身を読んで右に出す。md は HTML にしたもの、html はそのまま、画像は画像、PDF はブラウザの PDF ビューア、テキストは文字で出す。それ以外はダウンロードのリンクだけ出す
 - 見出し行にパス（`/materials/...`）と、GitHub へのリンクを出す。いちばん上のフォルダ名が記事の slug なら、その記事へのリンクも出す
 - 検索と編集は作らない
+
+### analytics
+
+- shuntaka.dev（tech の記事だけ）、Zenn、DevelopersIO に書いた本数を、選んだ年と過去の各年で並べて比べる。上に年ごとの本数の棒グラフ（サイトで積み上げる。棒を押すとその年を選ぶ）、下にカテゴリごとの本数の表を出す
+- カテゴリは、ブログでは `tech/` の直下のタグ（`tech/aws/lambda` は `aws`）。Zenn と DevelopersIO のタグは、ブログの名前に揃える（読み替えは `apps/web/src/lib/admin/analytics.ts`）。1 本の記事に複数のカテゴリがあれば、それぞれに数える
+- 前年より増えたカテゴリ、減ったカテゴリ、その年に初めて書いたカテゴリも出す。進行中の年を選んだときは、どの年も同じ月日までで数える
+- 年は公開日の日本時間で決める。はじめは記事がある最新の年を出す
+- ブログは公開の `GET /users/{name}/articles?perPage=all`（公開中の記事。最大 500 件）を読み、集計はブラウザでする。admin の API は足さない
+- Zenn と DevelopersIO はブラウザから読めないので、公開日とタグを `apps/web/src/lib/admin/externalArticles.json` に取り込んでおく。`.github/workflows/sync-external-articles.yaml` が週 1 回（月曜の朝）取り込み、記事の増減があれば PR を作る。マージしてデプロイすると画面に出る。すぐに反映したいときと、タグの付け替えを拾うとき（`--all`）は、`apps/web` で `bun run sync-external-articles` を流してコミットする
 
 ## 反映までの段階
 

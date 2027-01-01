@@ -1,0 +1,679 @@
+{
+  "syncedAt": "2027-01-01T04:25:38.084Z",
+  "articles": [
+    {
+      "site": "devio",
+      "slug": "shuntaka-llm-company-risk-from-public-info",
+      "publishedAt": "2026-12-25T03:45:50.148Z",
+      "tags": ["llm"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-muse-vm-api-openai-realtime-bridge",
+      "publishedAt": "2026-11-11T20:29:10.826Z",
+      "tags": ["muse"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-muse-gadget-sdk-m5stack-stopwatch-voice",
+      "publishedAt": "2026-11-09T01:31:27.749Z",
+      "tags": ["muse", "ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-agent-cloud-vm-survey",
+      "publishedAt": "2026-11-02T02:10:44.167Z",
+      "tags": ["muse", "ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-muse-custom-connector-remote-mcp",
+      "publishedAt": "2026-10-29T03:58:16.540Z",
+      "tags": ["muse", "llm"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-lambda-web-functions-blog-cost",
+      "publishedAt": "2026-10-27T06:24:05.113Z",
+      "tags": ["aws-lambda", "aws-lambda-web-functions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-muse-gadget-sdk-m5stack-core2-japanese-voice",
+      "publishedAt": "2026-10-26T06:15:15.624Z",
+      "tags": ["llm", "ai", "muse"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-muse-gadget-sdk-m5stack-core2",
+      "publishedAt": "2026-10-23T15:16:30.165Z",
+      "tags": ["ai", "llm", "muse"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-lambda-web-functions-nodejs-cpu-bound",
+      "publishedAt": "2026-10-15T07:40:20.108Z",
+      "tags": ["aws-lambda-web-functions", "aws-lambda"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-nextjs-app-router-isr-lambda-web-functions",
+      "publishedAt": "2026-10-14T01:08:40.286Z",
+      "tags": ["next-js", "aws-lambda", "aws-lambda-web-functions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-lambda-web-functions-cloudfront-oac",
+      "publishedAt": "2026-10-13T03:02:17.722Z",
+      "tags": ["aws-lambda", "aws-lambda-web-functions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-gpt2-prefill-decode-kv-cache",
+      "publishedAt": "2026-09-30T00:33:08.951Z",
+      "tags": ["machine-learning", "llm", "python"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-usage-dashboard-cloudwatch",
+      "publishedAt": "2026-07-07T07:47:15.091Z",
+      "tags": ["claude-code", "observability"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-github-copilot-cli-lt-night-skill-management",
+      "publishedAt": "2026-05-25T23:55:15.363Z",
+      "tags": ["github-copilot"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-zizmor-sarif-code-scanning",
+      "publishedAt": "2026-05-18T01:00:03.148Z",
+      "tags": ["github-actions", "github"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-zizmor-github-actions-audit",
+      "publishedAt": "2026-05-17T06:08:55.717Z",
+      "tags": ["github-actions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-apm-agent-skills-renovate",
+      "publishedAt": "2026-05-11T10:59:39.750Z",
+      "tags": ["claude", "ai", "claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-tmux-personal-tips",
+      "publishedAt": "2026-05-01T00:24:21.153Z",
+      "tags": ["claude-code", "tmux", "terminal"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-bedrock-builtin-subagent-fix",
+      "publishedAt": "2026-04-14T09:34:08.708Z",
+      "tags": ["claude-code", "claude", "amazon-bedrock"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-lwa-aurora-dsql-auth-token-expiry",
+      "publishedAt": "2026-03-25T00:52:36.346Z",
+      "tags": ["amazon-aurora-dsql", "rust"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-tools-to-bridge-the-gaps-and-pains-of-using-claude-code",
+      "publishedAt": "2026-03-09T10:36:15.595Z",
+      "tags": ["claude", "claude-code", "openai", "tmux"]
+    },
+    {
+      "site": "zenn",
+      "slug": "agentoast-tmux-ai-agent-menubar-app",
+      "publishedAt": "2026-02-26T03:38:30.879Z",
+      "tags": ["tmux", "claudecode", "codex", "opencode"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-cloudfront-oac-lambda-function-urls-auth-site",
+      "publishedAt": "2026-02-23T23:10:47.324Z",
+      "tags": ["aws-lambda", "amazon-cloudfront"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-tauri-macos-codesign-notarization-updater-github-releases",
+      "publishedAt": "2026-02-23T07:38:50.671Z",
+      "tags": ["apple", "macos", "rust", "tauri"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-multi-agent-graph-streaming-strands-agents",
+      "publishedAt": "2026-01-31T07:51:17.243Z",
+      "tags": ["strands-agents", "amazon-bedrock-agentcore"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-mcp-apps-askuserquestion-ui",
+      "publishedAt": "2026-01-29T01:49:32.181Z",
+      "tags": ["mcp", "claude", "claude-code", "mcp-apps"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-file-fzf-search",
+      "publishedAt": "2025-12-27T09:46:13.271Z",
+      "tags": ["claude", "claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-terminal-life",
+      "publishedAt": "2025-12-22T11:33:18.464Z",
+      "tags": ["claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-langgraph-interrupts-ui",
+      "publishedAt": "2025-12-15T09:52:10.584Z",
+      "tags": ["langchain", "ai-chatbot", "ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-copilotkit-strands-agents-on-agentcore",
+      "publishedAt": "2025-12-06T14:04:41.418Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-durable-functions-slack-approval",
+      "publishedAt": "2025-12-03T10:33:30.738Z",
+      "tags": ["aws-lambda", "aws", "lambda-durable-functions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-cdk-hono-lambda-web-adapter-apigateway-15",
+      "publishedAt": "2025-12-02T05:43:42.134Z",
+      "tags": ["apigateway", "aws-lambda", "docker", "aws-cdk", "cdk"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-1password-cli-github-cli-fine-grained-pat-git",
+      "publishedAt": "2025-11-28T22:21:04.943Z",
+      "tags": ["1password", "git", "github-cli", "github"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-intro-ai-agent-chatbot-webinar",
+      "publishedAt": "2025-11-27T07:47:11.430Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-sqs-ecs-polling-task-protection",
+      "publishedAt": "2025-10-12T04:45:13.739Z",
+      "tags": ["amazon-ecs", "ecspresso"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-chatbot-development-with-ai-sdk",
+      "publishedAt": "2025-10-10T07:55:11.635Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-current-state-of-claude-code-team-adoption-small-practices-and-future-prospects",
+      "publishedAt": "2025-09-08T05:15:51.907Z",
+      "tags": ["claude-code", "claude", "anthropic"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-go-remote-mcp-bedrock-agentcore-runtime",
+      "publishedAt": "2025-08-18T06:40:01.087Z",
+      "tags": ["amazon-bedrock-agentcore", "mcp", "claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-slash-commands-mcp-publish",
+      "publishedAt": "2025-08-10T20:54:16.279Z",
+      "tags": ["claude-code", "mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-lets-manage-claude-code-with-dotfiles",
+      "publishedAt": "2025-08-08T14:37:59.375Z",
+      "tags": ["claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-i-tried-migrating-my-personal-project-to-kiro-based",
+      "publishedAt": "2025-08-01T11:37:19.598Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-250424-mcp-webinar",
+      "publishedAt": "2025-07-18T05:44:12.798Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-code-hooks-interactive-cli-recursive-fixes",
+      "publishedAt": "2025-07-10T03:54:10.725Z",
+      "tags": ["claude-code", "claude", "generative-ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-support-claude-code-remote-mcp",
+      "publishedAt": "2025-06-19T00:13:50.718Z",
+      "tags": ["claude", "claude-code"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-mcp-remote-mcp-business-initiative-examples",
+      "publishedAt": "2025-06-12T06:56:40.672Z",
+      "tags": ["mcp", "generative-ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-bedrock-claude-4-tools-prompt-caching",
+      "publishedAt": "2025-06-09T03:50:22.219Z",
+      "tags": ["amazon-bedrock", "mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-cdk-application-inference-profile-creation-cline-utilization",
+      "publishedAt": "2025-05-25T02:00:04.638Z",
+      "tags": ["amazon-bedrock"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-experimental-cognito-mcp-aws-app-runner",
+      "publishedAt": "2025-05-07T00:17:21.558Z",
+      "tags": ["mcp", "aws-app-runner"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-stripe-agent-toolkit-mcp",
+      "publishedAt": "2025-05-04T07:12:02.563Z",
+      "tags": ["mcp", "llm", "stripe"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-claude-web-model-context-protocol-mcp",
+      "publishedAt": "2025-05-01T23:16:55.418Z",
+      "tags": ["mcp", "anthropic"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-webinar-mcp-business-seminar-knowledge-case-studies",
+      "publishedAt": "2025-04-24T23:55:35.617Z",
+      "tags": ["mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-try-plamo-embedding-1b",
+      "publishedAt": "2025-04-18T00:31:29.761Z",
+      "tags": ["generative-ai", "retrieval-augmented-generation"]
+    },
+    {
+      "site": "devio",
+      "slug": "google-agent-development-kit-quick-start",
+      "publishedAt": "2025-04-10T00:37:04.699Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-mcp-study",
+      "publishedAt": "2025-04-05T03:00:13.979Z",
+      "tags": ["generative-ai", "mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-nextjs-mastra-manufacturing",
+      "publishedAt": "2025-03-21T23:10:37.675Z",
+      "tags": ["next-js", "generative-ai", "amazon-bedrock"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-rust-google-calendar-mcp-model-context-protocol",
+      "publishedAt": "2025-02-27T13:47:21.343Z",
+      "tags": ["rust", "generative-ai", "mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-cursor-mcp-issue-20250221",
+      "publishedAt": "2025-02-21T00:05:33.218Z",
+      "tags": ["cursor", "mcp"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-s3-concat-update-20250210",
+      "publishedAt": "2025-02-10T03:34:31.138Z",
+      "tags": ["amazon-s3"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-rust-cli-with-goreleaser-tagpr-brew-tap",
+      "publishedAt": "2025-02-03T03:44:16.890Z",
+      "tags": ["rust", "go", "github-actions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-home-electric-forecast-generative-ai",
+      "publishedAt": "2024-12-21T21:48:28.582Z",
+      "tags": [
+        "generative-ai",
+        "langchain",
+        "golang",
+        "python",
+        "typescript",
+        "claude",
+        "claude-3",
+        "mcp"
+      ]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-pr-agent-with-bedrock",
+      "publishedAt": "2024-11-06T04:37:53.880Z",
+      "tags": ["amazon-bedrock", "ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-investigating-coderabbit-permissions",
+      "publishedAt": "2024-10-31T01:59:52.424Z",
+      "tags": ["ai"]
+    },
+    {
+      "site": "devio",
+      "slug": "axum-on-lambda-http-server-sent-events",
+      "publishedAt": "2024-10-20T01:13:38.700Z",
+      "tags": ["rust", "aws-lambda"]
+    },
+    {
+      "site": "zenn",
+      "slug": "9512231f77adec",
+      "publishedAt": "2024-09-01T09:09:52.361Z",
+      "tags": ["rust"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-build-blog-with-nextjs-serverless-api",
+      "publishedAt": "2024-07-20T07:29:25.024Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-s3-concat",
+      "publishedAt": "2024-05-25T16:20:19.000Z",
+      "tags": ["amazon-s3", "node-js", "typescript", "apache-iceberg"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-gw-rpi5-grafana-on-k8s",
+      "publishedAt": "2024-04-30T20:49:11.000Z",
+      "tags": ["kubernetes", "raspberry-pi", "grafana", "prometheus"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-glue-gha-no-space-left-on-device",
+      "publishedAt": "2024-04-04T15:11:10.000Z",
+      "tags": ["github-actions", "docker", "aws-glue"]
+    },
+    {
+      "site": "zenn",
+      "slug": "shuntaka-github-cli-get-issues",
+      "publishedAt": "2024-03-21T02:27:31.108Z",
+      "tags": ["go", "githubcli", "githubprojects"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-gitub-pages-with-adoc-and-swagger",
+      "publishedAt": "2024-03-03T15:20:00.000Z",
+      "tags": ["github-actions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-glue-ci-2024-02",
+      "publishedAt": "2024-02-18T21:53:38.000Z",
+      "tags": ["aws-glue"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-node-js-write-stream-system-error",
+      "publishedAt": "2024-02-07T19:44:12.000Z",
+      "tags": ["node-js", "node"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-vitest-in-source-testing",
+      "publishedAt": "2023-12-21T20:11:55.000Z",
+      "tags": ["vitest", "aws-lambda"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-findy-award-after-party",
+      "publishedAt": "2023-11-29T21:02:35.000Z",
+      "tags": ["development-productivity-con"]
+    },
+    {
+      "site": "zenn",
+      "slug": "ff3a87ec94d647",
+      "publishedAt": "2023-11-07T11:10:00.706Z",
+      "tags": ["deno", "cocnvim", "denops"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-bun-1-apprunner",
+      "publishedAt": "2023-09-12T23:50:32.000Z",
+      "tags": ["bun", "hono"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-asciidoc-denops-hono",
+      "publishedAt": "2023-08-14T01:39:04.000Z",
+      "tags": ["hono", "deno"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-productivity-conf",
+      "publishedAt": "2023-07-31T17:27:11.000Z",
+      "tags": ["development-productivity-con"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-devio2023-nestjs-prisma-on-fargate",
+      "publishedAt": "2023-07-09T18:10:00.000Z",
+      "tags": ["devio2023"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-create-issue-for-github-projects",
+      "publishedAt": "2023-06-12T21:32:48.000Z",
+      "tags": ["github-projects", "github", "github-cli"]
+    },
+    {
+      "site": "zenn",
+      "slug": "abb52abefaba4d",
+      "publishedAt": "2023-03-26T22:01:08.722Z",
+      "tags": ["go", "openai", "chatgpt", "openaiapi"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-open-ai-api-sse",
+      "publishedAt": "2023-03-21T11:10:29.000Z",
+      "tags": ["chatgpt", "openai"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-aws-iot-with-rpi-develop-tips",
+      "publishedAt": "2022-10-11T21:43:35.000Z",
+      "tags": ["aws-iot", "raspberry-pi"]
+    },
+    {
+      "site": "zenn",
+      "slug": "edfd9ce2c0ee52",
+      "publishedAt": "2022-08-30T07:21:38.958Z",
+      "tags": ["go", "githubcli", "githubprojects"]
+    },
+    {
+      "site": "zenn",
+      "slug": "9d35c4710a4b29",
+      "publishedAt": "2022-07-31T07:16:12.757Z",
+      "tags": ["sqlite", "apprunner", "litestream"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-gha-cdk-stack-concurrency",
+      "publishedAt": "2022-07-06T15:00:00.000Z",
+      "tags": ["aws-cdk", "github-actions"]
+    },
+    {
+      "site": "zenn",
+      "slug": "68072c00f54700",
+      "publishedAt": "2022-05-29T09:26:13.867Z",
+      "tags": ["go", "dynamodb"]
+    },
+    {
+      "site": "zenn",
+      "slug": "8dcfd60d5f21ec",
+      "publishedAt": "2022-05-14T00:54:15.163Z",
+      "tags": ["raspberrypi", "awsiot", "reterminal", "litestream"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-reterminal-pkcs11",
+      "publishedAt": "2022-05-05T15:30:58.000Z",
+      "tags": []
+    },
+    {
+      "site": "zenn",
+      "slug": "5b9ea7521c7522c5ab0b",
+      "publishedAt": "2022-03-05T09:55:06.226Z",
+      "tags": ["jest"]
+    },
+    {
+      "site": "zenn",
+      "slug": "31f4c228de920b1776e8",
+      "publishedAt": "2022-02-23T01:02:34.491Z",
+      "tags": ["nodejs", "awslambda", "hapijsiron"]
+    },
+    {
+      "site": "zenn",
+      "slug": "db30a06a59a0f98150cc",
+      "publishedAt": "2022-02-08T23:28:39.500Z",
+      "tags": [
+        "cloudflare",
+        "cloudflareworkers",
+        "cloudflarepages",
+        "cloudflarefuntions"
+      ]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-event-filtering-lambda-and-kinesis",
+      "publishedAt": "2022-01-30T18:00:25.000Z",
+      "tags": ["aws-lambda", "kinesis-data-streams", "aws-cdk", "aws"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-cdk-cross-account-invoke-lambda",
+      "publishedAt": "2022-01-24T15:00:44.000Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-python-tools",
+      "publishedAt": "2021-12-23T15:28:00.000Z",
+      "tags": ["python"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-management-document",
+      "publishedAt": "2021-07-05T01:58:35.000Z",
+      "tags": ["amazon-s3", "github-actions", "github"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-step-functions-dynamo-athena",
+      "publishedAt": "2021-05-05T16:03:08.000Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-container-image-support-lambda-cdk",
+      "publishedAt": "2020-12-04T16:50:19.000Z",
+      "tags": []
+    },
+    {
+      "site": "zenn",
+      "slug": "6ff213d965afcb41ac4f",
+      "publishedAt": "2020-11-25T13:57:29.145Z",
+      "tags": ["mac"]
+    },
+    {
+      "site": "zenn",
+      "slug": "08567c7e79d631d5c4b2",
+      "publishedAt": "2020-11-21T05:10:42.609Z",
+      "tags": ["mac"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka9576-check-eslint",
+      "publishedAt": "2020-07-26T19:00:21.000Z",
+      "tags": ["typescript", "eslint"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-aws-iot-regex-rule",
+      "publishedAt": "2020-04-12T15:25:29.000Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka9576-gh",
+      "publishedAt": "2020-02-14T06:10:17.000Z",
+      "tags": ["github"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-browsernvim-20191103",
+      "publishedAt": "2019-11-03T04:44:13.000Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-github-actions-reviewdog",
+      "publishedAt": "2019-09-30T16:10:01.000Z",
+      "tags": ["github-actions"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka9576-jsonbox",
+      "publishedAt": "2019-09-19T19:00:50.000Z",
+      "tags": []
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka9576-rules2",
+      "publishedAt": "2019-08-26T00:25:09.000Z",
+      "tags": ["auth0"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka9576-auth0-rules",
+      "publishedAt": "2019-08-25T16:00:25.000Z",
+      "tags": ["auth0"]
+    },
+    {
+      "site": "devio",
+      "slug": "shuntaka-rust-20190816",
+      "publishedAt": "2019-08-15T20:58:36.000Z",
+      "tags": ["vim", "cli", "rust", "terminal"]
+    },
+    {
+      "site": "devio",
+      "slug": "join-shuntaka",
+      "publishedAt": "2019-08-01T00:34:52.000Z",
+      "tags": []
+    }
+  ]
+}
