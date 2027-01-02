@@ -1,5 +1,9 @@
 # Changelog
 
+## [2027.0102.1](https://github.com/shuntaka9576/shuntaka-dev/compare/2027.0102.0...2027.0102.1) - 2027-01-02
+
+- feat: count Speaker Deck slides in the admin analytics by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/989
+
 ## [2027.0101.0](https://github.com/shuntaka9576/shuntaka-dev/compare/2026.1229.1...2027.0101.0) - 2027-01-01
 
 - feat: add year-by-year article analytics to /admin by @shuntaka9576 in https://github.com/shuntaka9576/shuntaka-dev/pull/987
