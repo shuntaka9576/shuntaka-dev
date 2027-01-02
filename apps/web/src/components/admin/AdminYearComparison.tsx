@@ -25,7 +25,7 @@ interface AdminYearComparisonProps {
   /** カテゴリを数えるサイト。null は全部 */
   site: Site | null;
   onSite: (site: Site | null) => void;
-  /** Zenn と DevelopersIO の記録を取り込んだ日時 */
+  /** Zenn、DevelopersIO、Speaker Deck の記録を取り込んだ日時 */
   syncedAt: string;
 }
 
@@ -113,10 +113,8 @@ export function AdminYearComparison({
         </details>
         <p className="admin-muted admin-analytics-note">
           {until !== null && `${year}年は途中なので、どの年も ${until} までで数えています。`}
-          shuntaka.dev は tech の記事だけです。Zenn と DevelopersIO は {formatDateTime(
-            syncedAt,
-          )}{' '}
-          に取り込んだものです。
+          shuntaka.dev は tech の記事だけです。Zenn、DevelopersIO、Speaker Deck は{' '}
+          {formatDateTime(syncedAt)} に取り込んだものです。
         </p>
       </section>
 
@@ -211,6 +209,7 @@ export function AdminYearComparison({
         )}
         <p className="admin-muted admin-analytics-note">
           1 本の記事に複数のカテゴリがあれば、それぞれに数えます。タグの無い記事は入りません。
+          Speaker Deck にはタグが無いので、スライドの題名に出てくる語から決めています。
         </p>
         {rows.length > INITIAL_ROWS && (
           <button

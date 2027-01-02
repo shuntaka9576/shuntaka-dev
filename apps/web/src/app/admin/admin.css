@@ -966,6 +966,7 @@
   --site-blog: #257de0;
   --site-zenn: #f47230;
   --site-devio: #00b894;
+  --site-speakerdeck: #f2a600;
   --plot-height: 220px;
 }
 
@@ -973,6 +974,7 @@
   --site-blog: #338ced;
   --site-zenn: #e76624;
   --site-devio: #00a888;
+  --site-speakerdeck: #d28e05;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -980,6 +982,7 @@
     --site-blog: #338ced;
     --site-zenn: #e76624;
     --site-devio: #00a888;
+    --site-speakerdeck: #d28e05;
   }
 }
 
@@ -993,6 +996,10 @@
 
 .admin-year-chart [data-site='devio'] {
   --site-color: var(--site-devio);
+}
+
+.admin-year-chart [data-site='speakerdeck'] {
+  --site-color: var(--site-speakerdeck);
 }
 
 .admin-year-chart-legend {
@@ -1080,6 +1087,11 @@
   background: var(--site-color) padding-box;
   color: #fff;
   line-height: 1;
+}
+
+/* 黄色に白い文字は読みにくい */
+.admin-year-chart-segment[data-site='speakerdeck'] {
+  color: #0b0b0b;
 }
 
 .admin-year-chart-sum + .admin-year-chart-segment {

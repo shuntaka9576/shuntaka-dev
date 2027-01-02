@@ -102,12 +102,12 @@ HTML 1 枚。タブで `articles` と `materials` を切り替える。`articles
 
 ### analytics
 
-- shuntaka.dev（tech の記事だけ）、Zenn、DevelopersIO に書いた本数を、選んだ年と過去の各年で並べて比べる。上に年ごとの本数の棒グラフ（サイトで積み上げる。棒を押すとその年を選ぶ）、下にカテゴリごとの本数の表を出す
-- カテゴリは、ブログでは `tech/` の直下のタグ（`tech/aws/lambda` は `aws`）。Zenn と DevelopersIO のタグは、ブログの名前に揃える（読み替えは `apps/web/src/lib/admin/analytics.ts`）。1 本の記事に複数のカテゴリがあれば、それぞれに数える
+- shuntaka.dev（tech の記事だけ）、Zenn、DevelopersIO に書いた記事と Speaker Deck のスライドの本数を、選んだ年と過去の各年で並べて比べる。上に年ごとの本数の棒グラフ（サイトで積み上げる。棒を押すとその年を選ぶ）、下にカテゴリごとの本数の表を出す
+- カテゴリは、ブログでは `tech/` の直下のタグ（`tech/aws/lambda` は `aws`）。Zenn と DevelopersIO のタグは、ブログの名前に揃える（読み替えは `apps/web/src/lib/admin/analytics.ts`）。Speaker Deck にはタグが無いので、スライドの題名に出てくる語から決める（同じファイルの `TITLE_CATEGORIES`）。1 本の記事に複数のカテゴリがあれば、それぞれに数える
 - 前年より増えたカテゴリ、減ったカテゴリ、その年に初めて書いたカテゴリも出す。進行中の年を選んだときは、どの年も同じ月日までで数える
 - 年は公開日の日本時間で決める。はじめは記事がある最新の年を出す
 - ブログは公開の `GET /users/{name}/articles?perPage=all`（公開中の記事。最大 500 件）を読み、集計はブラウザでする。admin の API は足さない
-- Zenn と DevelopersIO はブラウザから読めないので、公開日とタグを `apps/web/src/lib/admin/externalArticles.json` に取り込んでおく。`.github/workflows/sync-external-articles.yaml` が週 1 回（月曜の朝）取り込み、記事の増減があれば PR を作る。マージしてデプロイすると画面に出る。すぐに反映したいときと、タグの付け替えを拾うとき（`--all`）は、`apps/web` で `bun run sync-external-articles` を流してコミットする
+- Zenn、DevelopersIO、Speaker Deck はブラウザから読めないので、公開日とタグ（Speaker Deck は題名）を `apps/web/src/lib/admin/externalArticles.json` に取り込んでおく。`.github/workflows/sync-external-articles.yaml` が週 1 回（月曜の朝）取り込み、記事の増減があれば PR を作る。マージしてデプロイすると画面に出る。すぐに反映したいときと、タグの付け替えを拾うとき（`--all`）は、`apps/web` で `bun run sync-external-articles` を流してコミットする
 
 ## 反映までの段階
 

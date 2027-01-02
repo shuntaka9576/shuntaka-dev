@@ -44,7 +44,7 @@ export function AdminYearChart({ comparison, selectableYears, onYear }: AdminYea
           >
             <span className="admin-year-chart-stack">
               <span className="admin-year-chart-sum">{sum}</span>
-              {/* 上から積むので逆順にする（下から shuntaka.dev、Zenn、DevelopersIO） */}
+              {/* 上から積むので逆順にする（下から shuntaka.dev、Zenn、DevelopersIO、Speaker Deck） */}
               {counts
                 .filter(({ count }) => count > 0)
                 .reverse()

@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   type AnalyticsArticle,
+  categoriesOfTitle,
   categoryOfExternalTag,
   compareYears,
   formatDiff,
@@ -56,6 +57,29 @@ describe('外部の記事', () => {
     ).toEqual([article('devio', 2025, '04/05', 'aws', 'mcp')]);
   });
 
+  test('スライドのカテゴリは題名の語から決める', () => {
+    expect(
+      [
+        'GoでDynamoDBのCLI(便利)を作った',
+        'RustでGoogle CalendarのMCPを実装した話',
+        'サーバーレスAPI(API Gateway+Lambda)とNext.jsで 個人ブログを作ろう！',
+        '20190827_Auth0_Rules_使ってみた.pdf',
+        'Google Meet の小技',
+      ].map(categoriesOfTitle),
+    ).toEqual([['aws', 'go'], ['mcp', 'rust'], ['aws', 'next.js'], ['auth0'], []]);
+    expect(
+      fromExternal([
+        {
+          site: 'speakerdeck',
+          slug: 'a',
+          publishedAt: '2025-04-04T00:00:00.000Z',
+          tags: [],
+          title: 'MCPに入門する',
+        },
+      ]),
+    ).toEqual([article('speakerdeck', 2025, '04/04', 'mcp')]);
+  });
+
   test('取り込んだ記録は重複がなく、どれも日付を読める', () => {
     const { articles } = externalArticles;
     expect(new Set(articles.map((a) => `${a.site}/${a.slug}`)).size).toBe(articles.length);
@@ -80,6 +104,7 @@ describe('compareYears', () => {
       blog: [0, 0, 0, 1],
       zenn: [2, 0, 0, 0],
       devio: [0, 0, 1, 1],
+      speakerdeck: [0, 0, 0, 0],
     });
     expect(result.rows).toEqual([
       { category: 'rust', counts: [0, 0, 0, 2], count: 2, diff: 2, isNew: true },
@@ -100,7 +125,12 @@ describe('compareYears', () => {
   test('進行中の年は、どの年も同じ月日までで数える', () => {
     const result = compareYears(articles, 2026, new Date('2026-03-31T15:00:00Z'));
     expect(result.until).toBe('04/01');
-    expect(result.totals).toEqual({ blog: [0, 0, 0, 1], zenn: [1, 0, 0, 0], devio: [0, 0, 1, 0] });
+    expect(result.totals).toEqual({
+      blog: [0, 0, 0, 1],
+      zenn: [1, 0, 0, 0],
+      devio: [0, 0, 1, 0],
+      speakerdeck: [0, 0, 0, 0],
+    });
     // 2023/08 の aws は本数に入らないが、初めてではない
     expect(result.rows.find((r) => r.category === 'aws')).toMatchObject({
       counts: [0, 0, 1, 1],

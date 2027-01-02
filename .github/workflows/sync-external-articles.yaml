@@ -1,6 +1,6 @@
 name: Sync external articles
 
-# Zenn と DevelopersIO に書いた記事を週 1 回取り込み、増減があれば PR を作る。
+# Zenn と DevelopersIO の記事、Speaker Deck のスライドを週 1 回取り込み、増減があれば PR を作る。
 # /admin/analytics が使う externalArticles.json を更新する
 on:
   schedule:
@@ -75,10 +75,10 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
           git add -- "$OUTPUT"
-          git commit -m "chore: sync Zenn and DevelopersIO articles"
+          git commit -m "chore: sync external articles"
           git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
           if [ "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq length)" = "0" ]; then
             gh pr create --base main --head "$BRANCH" \
-              --title "chore: sync Zenn and DevelopersIO articles" \
+              --title "chore: sync external articles" \
               --body "Update the publish dates and tags used by \`/admin/analytics\`. Created by \`sync-external-articles.yaml\`."
           fi
