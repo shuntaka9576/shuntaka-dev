@@ -19,7 +19,7 @@ type Load =
   | { status: 'ready'; articles: AnalyticsArticle[]; readAt: Date }
   | { status: 'error' };
 
-// analytics の画面。ブログは公開の記事一覧の API を 1 回読み、Zenn と DevelopersIO は取り込み済みの記録
+// analytics の画面。ブログは公開の記事一覧の API を 1 回読み、Zenn、DevelopersIO、Speaker Deck は取り込み済みの記録
 // （externalArticles.json）を使う。集計はブラウザでする
 export function AdminAnalytics() {
   const [load, setLoad] = useState<Load>({ status: 'loading' });

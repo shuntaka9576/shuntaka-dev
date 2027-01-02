@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2027-01-01T04:25:38.084Z",
+  "syncedAt": "2027-01-02T07:36:35.003Z",
   "articles": [
     {
       "site": "devio",
@@ -86,6 +86,13 @@
       "tags": ["github-copilot"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "until-github-copilot-cli-becomes-second-nature",
+      "publishedAt": "2026-05-25T00:00:00.000Z",
+      "tags": [],
+      "title": "GitHub Copilot CLI が マッスルに馴染むまで / Until GitHub Copilot CLI Becomes Second Nature"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-zizmor-sarif-code-scanning",
       "publishedAt": "2026-05-18T01:00:03.148Z",
@@ -128,6 +135,13 @@
       "tags": ["claude", "claude-code", "openai", "tmux"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "tools-to-bridge-the-gaps-and-pains-of-using-claude-code",
+      "publishedAt": "2026-03-09T00:00:00.000Z",
+      "tags": [],
+      "title": "Claude Code活用時のつらみと隙間を埋めるツール / Tools to bridge the gaps and pains of using Claude Code"
+    },
+    {
       "site": "zenn",
       "slug": "agentoast-tmux-ai-agent-menubar-app",
       "publishedAt": "2026-02-26T03:38:30.879Z",
@@ -144,6 +158,13 @@
       "slug": "shuntaka-tauri-macos-codesign-notarization-updater-github-releases",
       "publishedAt": "2026-02-23T07:38:50.671Z",
       "tags": ["apple", "macos", "rust", "tauri"]
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "simple-authenticated-website-built-with-cloudfront-oac-and-lambda-function-urls",
+      "publishedAt": "2026-02-23T00:00:00.000Z",
+      "tags": [],
+      "title": "CloudFront OAC × Lambda Function URLs で作る認証付き簡易サイト / Simple Authenticated Website Built with CloudFront OAC and Lambda Function URLs"
     },
     {
       "site": "devio",
@@ -206,6 +227,13 @@
       "tags": []
     },
     {
+      "site": "speakerdeck",
+      "slug": "introduction-to-ai-agents-starting-with-chatbots-to-accelerate-customer-experience",
+      "publishedAt": "2025-11-27T00:00:00.000Z",
+      "tags": [],
+      "title": "顧客体験を加速させるチャットボットで始めるAIエージェント入門 / Introduction to AI Agents: Starting with Chatbots to Accelerate Customer Experience"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-sqs-ecs-polling-task-protection",
       "publishedAt": "2025-10-12T04:45:13.739Z",
@@ -218,10 +246,24 @@
       "tags": []
     },
     {
+      "site": "speakerdeck",
+      "slug": "chatbot-development-with-ai-sdk",
+      "publishedAt": "2025-10-10T00:00:00.000Z",
+      "tags": [],
+      "title": "AI SDKで作るチャットボット開発 / Chatbot Development with AI SDK"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-current-state-of-claude-code-team-adoption-small-practices-and-future-prospects",
       "publishedAt": "2025-09-08T05:15:51.907Z",
       "tags": ["claude-code", "claude", "anthropic"]
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "current-state-of-claude-code-team-adoption-small-practices-and-future-prospects",
+      "publishedAt": "2025-09-08T00:00:00.000Z",
+      "tags": [],
+      "title": "Claude Codeチーム活用の現在地 〜小さな実践と今後の展望〜 / Current State of Claude Code Team Adoption - Small Practices and Future Prospects"
     },
     {
       "site": "devio",
@@ -242,16 +284,37 @@
       "tags": ["claude-code"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "lets-manage-claude-code-with-dotfiles",
+      "publishedAt": "2025-08-08T00:00:00.000Z",
+      "tags": [],
+      "title": "Claude Codeをdotfiles管理しよう！ / Let's Manage Claude Code with Dotfiles!"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-i-tried-migrating-my-personal-project-to-kiro-based",
       "publishedAt": "2025-08-01T11:37:19.598Z",
       "tags": []
     },
     {
+      "site": "speakerdeck",
+      "slug": "i-tried-migrating-my-personal-project-to-kiro-based",
+      "publishedAt": "2025-08-01T00:00:00.000Z",
+      "tags": [],
+      "title": "個人プロジェクトをKiroベースに 乗り換えてみた / I Tried Migrating My Personal Project to Kiro-based"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-250424-mcp-webinar",
       "publishedAt": "2025-07-18T05:44:12.798Z",
       "tags": []
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "innovation-and-practice-brought-by-ai-driven-development",
+      "publishedAt": "2025-07-18T00:00:00.000Z",
+      "tags": [],
+      "title": "AI駆動開発がもたらす革新と実践 / Innovation and Practice Brought by AI-Driven Development"
     },
     {
       "site": "devio",
@@ -270,6 +333,13 @@
       "slug": "shuntaka-mcp-remote-mcp-business-initiative-examples",
       "publishedAt": "2025-06-12T06:56:40.672Z",
       "tags": ["mcp", "generative-ai"]
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "remote-mcp-plus-mcp-business-initiative-examples",
+      "publishedAt": "2025-06-12T00:00:00.000Z",
+      "tags": [],
+      "title": "リモートMCP + MCP業務取り組み例 / Remote MCP + MCP Business Initiative Examples"
     },
     {
       "site": "devio",
@@ -308,6 +378,13 @@
       "tags": ["mcp"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "what-is-the-trending-mcp-introduction-to-basic-knowledge-and-practical-applications",
+      "publishedAt": "2025-04-24T00:00:00.000Z",
+      "tags": [],
+      "title": "話題のMCPとは何か？ 基礎知識と活用事例をご紹介 / What is the Trending MCP? Introduction to Basic Knowledge and Practical Applications"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-try-plamo-embedding-1b",
       "publishedAt": "2025-04-18T00:31:29.761Z",
@@ -326,6 +403,13 @@
       "tags": ["generative-ai", "mcp"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "introduction-to-mcp",
+      "publishedAt": "2025-04-04T00:00:00.000Z",
+      "tags": [],
+      "title": "MCPに入門する/ Introduction to MCP"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-nextjs-mastra-manufacturing",
       "publishedAt": "2025-03-21T23:10:37.675Z",
@@ -336,6 +420,13 @@
       "slug": "shuntaka-rust-google-calendar-mcp-model-context-protocol",
       "publishedAt": "2025-02-27T13:47:21.343Z",
       "tags": ["rust", "generative-ai", "mcp"]
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "implementing-google-calendar-mcp-in-rust",
+      "publishedAt": "2025-02-26T00:00:00.000Z",
+      "tags": [],
+      "title": "RustでGoogle CalendarのMCPを実装した話 / Implementing Google Calendar MCP in Rust"
     },
     {
       "site": "devio",
@@ -399,6 +490,13 @@
       "slug": "shuntaka-build-blog-with-nextjs-serverless-api",
       "publishedAt": "2024-07-20T07:29:25.024Z",
       "tags": []
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "build-blog-with-nextjs-serverless-api",
+      "publishedAt": "2024-07-18T00:00:00.000Z",
+      "tags": [],
+      "title": "サーバーレスAPI(API Gateway+Lambda)とNext.jsで 個人ブログを作ろう！"
     },
     {
       "site": "devio",
@@ -485,6 +583,20 @@
       "tags": ["devio2023"]
     },
     {
+      "site": "speakerdeck",
+      "slug": "nestjs-prisma-on-fargategou-cheng-dezuo-ruweb-apikai-fa-tips",
+      "publishedAt": "2023-07-08T00:00:00.000Z",
+      "tags": [],
+      "title": "NestJS Prisma on Fargate構成で作るWeb API開発Tips"
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "gotoserver-sent-events",
+      "publishedAt": "2023-06-30T00:00:00.000Z",
+      "tags": [],
+      "title": "GoとServer-Sent Events"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka-create-issue-for-github-projects",
       "publishedAt": "2023-06-12T21:32:48.000Z",
@@ -525,6 +637,13 @@
       "slug": "shuntaka-gha-cdk-stack-concurrency",
       "publishedAt": "2022-07-06T15:00:00.000Z",
       "tags": ["aws-cdk", "github-actions"]
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "godedynamodbfalsecli-bian-li-wozuo-tuta",
+      "publishedAt": "2022-06-11T00:00:00.000Z",
+      "tags": [],
+      "title": "GoでDynamoDBのCLI(便利)を作った"
     },
     {
       "site": "zenn",
@@ -652,6 +771,13 @@
       "tags": []
     },
     {
+      "site": "speakerdeck",
+      "slug": "20190827-auth0-rules-shi-tutemita",
+      "publishedAt": "2019-08-29T00:00:00.000Z",
+      "tags": [],
+      "title": "20190827_Auth0_Rules_使ってみた.pdf"
+    },
+    {
       "site": "devio",
       "slug": "shuntaka9576-rules2",
       "publishedAt": "2019-08-26T00:25:09.000Z",
@@ -674,6 +800,20 @@
       "slug": "join-shuntaka",
       "publishedAt": "2019-08-01T00:34:52.000Z",
       "tags": []
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "cdsabisuwoshi-sitemita",
+      "publishedAt": "2018-09-26T00:00:00.000Z",
+      "tags": [],
+      "title": "AWSのCI/CDサービスを試してみた！"
+    },
+    {
+      "site": "speakerdeck",
+      "slug": "godeburauzaye-wu-wozi-dong-hua-suru",
+      "publishedAt": "2018-09-18T00:00:00.000Z",
+      "tags": [],
+      "title": "Goでブラウザ業務を自動化する"
     }
   ]
 }

@@ -1,14 +1,15 @@
-/* cspell:ignore apprunner awsiot awslambda claudecode openaiapi cloudflarefuntions cloudflarepages cloudflareworkers githubcli githubprojects raspberrypi */
-// /admin の analytics の画面の集計。ブログ（tech の記事だけ）、Zenn、DevelopersIO に書いた記事を、
-// 年・サイト・カテゴリで数え、選んだ年を過去の各年と並べて比べる
+/* cspell:ignore apprunner awsiot awslambda claudecode openaiapi cloudflarefuntions cloudflarepages cloudflareworkers githubcli githubprojects kiro raspberrypi */
+// /admin の analytics の画面の集計。ブログ（tech の記事だけ）、Zenn、DevelopersIO に書いた記事と
+// Speaker Deck のスライドを、// 年・サイト・カテゴリで数え、選んだ年を過去の各年と並べて比べる
 import type { ExternalArticle } from '@/lib/admin/externalArticles';
 
-export type Site = 'blog' | 'zenn' | 'devio';
-export const SITES: readonly Site[] = ['blog', 'zenn', 'devio'];
+export type Site = 'blog' | 'zenn' | 'devio' | 'speakerdeck';
+export const SITES: readonly Site[] = ['blog', 'zenn', 'devio', 'speakerdeck'];
 export const SITE_LABELS: Record<Site, string> = {
   blog: 'shuntaka.dev',
   zenn: 'Zenn',
   devio: 'DevelopersIO',
+  speakerdeck: 'Speaker Deck',
 };
 
 /** 日付とカテゴリを決めた 1 本の記事 */
@@ -98,11 +99,33 @@ export function categoryOfExternalTag(tag: string): string {
   return TAG_ALIASES[name] ?? name;
 }
 
+/** スライドの題名に出てくる語と、そのカテゴリ。Speaker Deck にはタグが無いので、これで決める */
+const TITLE_CATEGORIES: readonly (readonly [RegExp, string])[] = [
+  [/\b(AWS|Lambda|CloudFront|DynamoDB|Fargate|API Gateway)\b/, 'aws'],
+  [/\b(AI|LLM)\b/, 'llm'],
+  [/Auth0/, 'auth0'],
+  [/\bClaude Code\b/, 'claude-code'],
+  [/\bGitHub Copilot\b/, 'github-copilot'],
+  [/\bGo\b/, 'go'],
+  [/\bKiro\b/, 'kiro'],
+  [/\bMCP\b/, 'mcp'],
+  [/\bNestJS\b/, 'nestjs'],
+  [/\bNext\.js\b/, 'next.js'],
+  [/\bRust\b/, 'rust'],
+];
+
+/** 題名からカテゴリを決める。当てはまる語が無ければ空（本数だけに数える） */
+export function categoriesOfTitle(title: string): string[] {
+  return TITLE_CATEGORIES.filter(([word]) => word.test(title)).map(([, category]) => category);
+}
+
 export function fromExternal(articles: readonly ExternalArticle[]): AnalyticsArticle[] {
-  return articles.map(({ site, publishedAt, tags }) => ({
+  return articles.map(({ site, publishedAt, tags, title }) => ({
     site,
     ...dayOf(new Date(publishedAt)),
-    categories: [...new Set(tags.map(categoryOfExternalTag))],
+    categories: [
+      ...new Set([...tags.map(categoryOfExternalTag), ...(title ? categoriesOfTitle(title) : [])]),
+    ],
   }));
 }
 
@@ -182,7 +205,12 @@ export function compareYears(
     year,
     years,
     until,
-    totals: { blog: totalOf('blog'), zenn: totalOf('zenn'), devio: totalOf('devio') },
+    totals: {
+      blog: totalOf('blog'),
+      zenn: totalOf('zenn'),
+      devio: totalOf('devio'),
+      speakerdeck: totalOf('speakerdeck'),
+    },
     rows,
   };
 }
